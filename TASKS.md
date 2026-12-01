@@ -26,9 +26,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - `[!]` Blocked (explain below)
 
 ## Current project status
-- Overall status: **Planning / repository initialization**
-- Current milestone: **Phase 1 — Research and repository initialization**
-- Active agent: **Unassigned**
+- Overall status: **Phase 1 — Research in progress**
+- Current milestone: **Research survey and architecture groundwork**
+- Active agent: **ChatGPT-assisted research/documentation**
 - Last updated: **2026-12-01**
 
 ## Acceptance criteria
@@ -47,19 +47,19 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 ## Phase plan and checklist
 
 ### Phase 1 — Research & repository initialization
-- [ ] Inspect repository, default branch, remotes, permissions, and existing files.
+- [x] Inspect repository, default branch, remotes, permissions, and existing files. **Evidence:** GitHub tree currently contains only `TASKS.md`; default branch `main`; repository is public; write permission confirmed through successful commits.
 - [ ] Research current AT-SPI2 interfaces and Rust implementation (`odilia-app/atspi`).
-- [ ] Research GTK GMenuModel, `org.gtk.Menus`, `org.gtk.Actions`, GAction, submenu-action, dynamic menus, and change signals.
-- [ ] Research DBusMenu protocol and maintained implementations: layout, AboutToShow, Event, updates, state, submenu lifecycle.
+- [x] Initial research: GTK GMenuModel, `org.gtk.Menus`, `org.gtk.Actions`, GAction, submenu/action namespaces and menu change concepts. **Evidence:** `docs/research/protocol-survey.md`; GLib GApplication DBusAPI and GTK4 menubar docs cited. Detailed version/fixture verification remains.
+- [x] Initial DBusMenu protocol survey: registrar distinction and layout/events/update lifecycle. **Evidence:** `docs/research/protocol-survey.md`; protocol details remain to be verified before implementation.
 - [ ] Research Qt 6 menu export, accessibility, DBusMenu, and Wayland conditions; document verified scope.
 - [ ] Research Wayland window/focus limitations and foreign-toplevel/activation protocols.
 - [ ] Research Hyprland, niri, and Sway IPC capabilities for adapters.
 - [ ] Inspect current Noctalia plugin APIs and `AmanCode22/global-menu` source; document compatibility findings.
 - [ ] Compare Rust crates/tooling (zbus, atspi, wayland-client/protocols, GIO/GLib FFI, Tokio, serde, tracing).
-- [ ] Document findings and sources under `docs/research/`.
-- [ ] Record architecture, alternatives, and rationale in `docs/architecture/technology-decisions.md`.
-- [ ] Define acceptance criteria and compatibility matrix.
-- [ ] Commit and push Phase 1 documents.
+- [x] Initial findings documented under `docs/research/`. **Evidence:** `docs/research/protocol-survey.md` pushed to main.
+- [x] Draft architecture/technology decision record created. **Evidence:** `docs/architecture/technology-decisions.md`; explicitly provisional, decisions not locked.
+- [ ] Define acceptance criteria and compatibility matrix (criteria listed above; matrix still to be written).
+- [/] Commit and push Phase 1 documents. **Evidence:** research and ADR files are on main; task ledger update pending this commit.
 
 ### Phase 2 — Core foundation
 - [ ] Initialize Rust workspace with only justified crates.
@@ -139,21 +139,23 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 ## Work log
 | Date (UTC) | Agent | Task / change | Tests / evidence | Commit / PR | Status |
 |---|---|---|---|---|
-| 2026-12-01 | Initial setup | Created project task ledger and handoff rules | Pending commit verification | In progress |
+| 2026-12-01 | Initial setup | Created project task ledger and handoff rules | TASKS.md committed; initial commit SHA `6311b3ad3ee16622666cbffa0b0354188b8fc627` | `6311b3a` | Verified |
+| 2026-12-01 | Research agent | Inspected repository and default branch; started GTK/DBusMenu protocol research; added initial survey and draft technology decisions | GitHub tree inspection; cited sources in docs; no build/tests yet | `7c8d649`, `6547753` | Research in progress |
+| 2026-12-01 | Research agent | Updated task ledger to reflect evidence-backed research status | Verified existing files via GitHub fetch; documentation commits already present | Pending this update | In progress |
 
 ## Active work / blockers
-- **Active tasks:** None assigned yet.
-- **Blockers:** None recorded.
-- **Next recommended task:** Begin Phase 1 research; inspect upstream protocols and repository, then create evidence-backed research notes and technology decisions.
+- **Active tasks:** Phase 1 research—AT-SPI, Qt6/Wayland, compositor IPC, Noctalia APIs/upstream comparison, crate evaluation, compatibility matrix.
+- **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
+- **Next recommended task:** Continue primary-source research and write the compatibility matrix, then proceed to architecture choices and repository foundation only after key interfaces are validated.
 
 ## Handoff note (update before pausing)
-- **Completed:**
-- **In progress:**
-- **Files changed:**
-- **Commands/tests and results:**
-- **Blockers:**
-- **Next step:**
-- **Last commit pushed:**
+- **Completed:** Repository inspection; initial GTK and DBusMenu survey; research and draft ADR committed.
+- **In progress:** Remaining Phase 1 protocol/platform research.
+- **Files changed:** `docs/research/protocol-survey.md`, `docs/architecture/technology-decisions.md`, `TASKS.md`.
+- **Commands/tests and results:** GitHub repository/tree and files inspected via API; no build/test commands run (no code workspace exists).
+- **Blockers:** No local Linux build/test environment accessed in this turn.
+- **Next step:** Verify AT-SPI and Qt/Wayland sources, inspect Noctalia/upstream project, build compatibility matrix, and refine architecture decision.
+- **Last commit pushed:** `6547753bfa8c069d05ae3a1bf4b0087ae04fe0c8` (ADR; task ledger update follows).
 
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
