@@ -31,7 +31,8 @@ The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and v
 - Provider errors: [crates/globalmenu-core/src/provider_error.rs](crates/globalmenu-core/src/provider_error.rs)
 - Provider lifecycle: [crates/globalmenu-core/src/lifecycle.rs](crates/globalmenu-core/src/lifecycle.rs)
 - IPC contract: [docs/architecture/ipc-contract.md](docs/architecture/ipc-contract.md)
-- AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)\n- GTK provider normalizer: [crates/globalmenu-gtk-provider](crates/globalmenu-gtk-provider)
+- AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)
+- GTK provider normalizer: [crates/globalmenu-gtk-provider](crates/globalmenu-gtk-provider)
 
 ### AT-SPI probe (Linux desktop)
 
