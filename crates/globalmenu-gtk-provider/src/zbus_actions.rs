@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use zbus::blocking::{Connection, Proxy};
-use zbus::zvariant::{OwnedSignature, OwnedValue};
+use zbus::zvariant::OwnedValue;
 
 const GTK_ACTIONS_INTERFACE: &str = "org.gtk.Actions";
 
 type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
-type WireActionDescription = (bool, OwnedSignature, Vec<OwnedValue>);
+type WireActionDescription = (bool, String, Vec<OwnedValue>);
 type WireActionDescriptions = BTreeMap<String, WireActionDescription>;
 
 /// Description of one exported GTK action.
@@ -63,7 +63,7 @@ impl ZbusGtkActionsTransport {
         Ok(wire
             .into_iter()
             .map(|(name, (enabled, parameter_type, state))| {
-                let parameter_type = parameter_type.to_string();
+                let parameter_type = parameter_type;
                 (
                     name,
                     GtkActionDescription {
