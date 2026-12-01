@@ -33,33 +33,65 @@ pub enum IpcRequest {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "result", content = "data", rename_all = "snake_case")]
 pub enum IpcResponse {
-    Status { running: bool, backend: String, providers: Vec<String> },
-    FocusedWindow { window: Option<Value> },
-    MenuSnapshot { snapshot: Value },
+    Status {
+        running: bool,
+        backend: String,
+        providers: Vec<String>,
+    },
+    FocusedWindow {
+        window: Option<Value>,
+    },
+    MenuSnapshot {
+        snapshot: Value,
+    },
     ActionAccepted,
-    Error { code: String, message: String, retryable: bool },
+    Error {
+        code: String,
+        message: String,
+        retryable: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum IpcEvent {
-    FocusChanged { window: Option<Value> },
-    MenuUpdated { window_id: String, snapshot: Value },
-    WindowClosed { window_id: String },
-    ProviderStatus { provider: String, available: bool, detail: Option<String> },
+    FocusChanged {
+        window: Option<Value>,
+    },
+    MenuUpdated {
+        window_id: String,
+        snapshot: Value,
+    },
+    WindowClosed {
+        window_id: String,
+    },
+    ProviderStatus {
+        provider: String,
+        available: bool,
+        detail: Option<String>,
+    },
 }
 
 impl IpcEnvelope {
     pub fn request(request: IpcRequest) -> Self {
-        Self { schema_version: IPC_SCHEMA_VERSION, message: IpcMessage::Request(request) }
+        Self {
+            schema_version: IPC_SCHEMA_VERSION,
+            message: IpcMessage::Request(request),
+        }
     }
 
     pub fn response(response: IpcResponse) -> Self {
-        Self { schema_version: IPC_SCHEMA_VERSION, message: IpcMessage::Response(response) }
+        Self {
+            schema_version: IPC_SCHEMA_VERSION,
+            message: IpcMessage::Response(response),
+        }
     }
 
     pub fn event(event: IpcEvent) -> Self {
-        Self { schema_version: IPC_SCHEMA_VERSION, message: IpcMessage::Event(event) }
+        Self {
+            schema_version: IPC_SCHEMA_VERSION,
+            message: IpcMessage::Event(event),
+        }
     }
 
     /// Reject unsupported contract versions rather than misinterpreting messages.
@@ -67,7 +99,10 @@ impl IpcEnvelope {
         if self.schema_version == IPC_SCHEMA_VERSION {
             Ok(())
         } else {
-            Err(IpcVersionError { expected: IPC_SCHEMA_VERSION, received: self.schema_version })
+            Err(IpcVersionError {
+                expected: IPC_SCHEMA_VERSION,
+                received: self.schema_version,
+            })
         }
     }
 }
@@ -80,7 +115,11 @@ pub struct IpcVersionError {
 
 impl std::fmt::Display for IpcVersionError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "unsupported IPC schema version {}; expected {}", self.received, self.expected)
+        write!(
+            formatter,
+            "unsupported IPC schema version {}; expected {}",
+            self.received, self.expected
+        )
     }
 }
 
@@ -106,12 +145,20 @@ mod tests {
     fn rejects_wrong_schema_version() {
         let mut envelope = IpcEnvelope::request(IpcRequest::GetStatus);
         envelope.schema_version = 999;
-        assert_eq!(envelope.validate_version(), Err(IpcVersionError { expected: IPC_SCHEMA_VERSION, received: 999 }));
+        assert_eq!(
+            envelope.validate_version(),
+            Err(IpcVersionError {
+                expected: IPC_SCHEMA_VERSION,
+                received: 999
+            })
+        );
     }
 
     #[test]
     fn events_are_tagged_and_round_trip() {
-        let event = IpcEnvelope::event(IpcEvent::WindowClosed { window_id: "w-2".into() });
+        let event = IpcEnvelope::event(IpcEvent::WindowClosed {
+            window_id: "w-2".into(),
+        });
         let json = serde_json::to_string(&event).unwrap();
         assert!(json.contains("window_closed"));
         assert_eq!(serde_json::from_str::<IpcEnvelope>(&json).unwrap(), event);
