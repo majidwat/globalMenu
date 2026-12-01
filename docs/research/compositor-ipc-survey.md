@@ -1,0 +1,49 @@
+# Compositor IPC survey: Hyprland, niri, Sway
+
+Date: 2026-12-01  
+Status: Initial comparison. Primary docs reviewed for Hyprland/Sway; niri behavior is based on upstream Noctalia AppMenu bridge documentation and must be checked against current official IPC docs/runtime.
+
+## Cross-compositor baseline
+
+First preference is capability discovery for `zwlr_foreign_toplevel_management_unstable_v1`, which can expose toplevel title, app_id, activated state, lifecycle, and outputs across supported compositors. It does not expose a PID in the described protocol, so it may be insufficient alone to associate AT-SPI application roots with focused windows. Keep this as an optional generic adapter; do not assume every compositor advertises it.
+
+## Hyprland
+
+Official IPC documentation describes two UNIX sockets:
+- command/request socket: `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock`
+- event socket: `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock`
+
+The event stream emits newline-delimited `EVENT>>DATA`. Events include `activewindow` / `activewindowv2`, open/close window, title changes, workspace/monitor events, and more. The active-window event can provide class/title or address. A dedicated adapter can be event-driven rather than polling.
+
+## Sway
+
+Sway IPC uses a UNIX socket whose path is exposed by `SWAYSOCK` (or `sway --get-socketpath`). Clients can query state and subscribe to events. The `window` event covers window lifecycle/focus/reparenting; workspace and output events are also available. Messages use an i3-compatible framed protocol and replies contain JSON.
+
+## niri
+
+The upstream Noctalia AppMenu bridge documents using `niri msg --json event-stream` for `WindowFocusChanged` and `niri msg --json windows` to map window IDs to PID/app_id/title. That is a useful documented example, but official niri IPC semantics and version compatibility have not yet been reviewed here. We must verify official docs before implementing an adapter.
+
+## Architecture recommendation
+
+- Define a `WindowTracker` trait/interface with snapshots and a focused-window event stream.
+- Generic Wayland protocol adapter: capability-based, no compositor-name assumptions.
+- Optional Hyprland, Sway, and niri adapters: only implement when required metadata (especially PID/window identity) cannot be reliably obtained from the generic protocol.
+- Normalize window IDs into opaque adapter-scoped IDs; don't treat IDs as portable across compositor restart.
+- Prefer events; periodically reconcile snapshots at a modest rate only for recovery.
+- On adapter disconnect/restart, clear stale focus and reinitialize without crashing the menu backend.
+- Preserve unknown/partial metadata. Focus selection should be explicit and confidence-aware; never silently choose the wrong menu when multiple windows share app identity.
+
+## Sources
+
+- Hyprland official IPC: https://wiki.hypr.land/ipc/
+- Hyprland official event list: https://wiki.hypr.land/0.52.0/plugins/development/event-list/
+- Sway official IPC manual: https://github.com/swaywm/sway/blob/master/sway/sway-ipc.7.scd
+- wlr foreign-toplevel protocol: https://wayland.app/protocols/wlr-foreign-toplevel-management-unstable-v1
+- niri IPC/event-stream implementation context (upstream reference, not official source review): https://github.com/yolo-labz/noctalia-appmenu/blob/main/docs/architecture/atspi.md
+
+## Remaining
+
+- Review current official niri IPC docs.
+- Confirm protocol advertisement and version in target compositor releases.
+- Determine if the generic foreign-toplevel protocol supplies sufficient focused-window identity; if not, prototype optional adapter data.
+- Validate the selected approach on Hyprland, niri, and Sway.
