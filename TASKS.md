@@ -71,7 +71,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`. **Evidence:** GitHub Actions run 4 succeeded after correcting rustfmt findings; `cargo doc --workspace --no-deps` also passed. Run: https://github.com/majidwat/globalMenu/actions/runs/46718300068.
 
 ### Phase 3 — GTK provider
-- [/] Implement GTK menu discovery and `org.gtk.Menus` retrieval. **Progress:** transport-independent normalizer plus a typed `GtkMenuTransport` boundary and `Start` result graph decoder are implemented. The decoder resolves `(group, menu)` section/submenu links, preserves action/target/accelerator attributes, and rejects missing targets, duplicate menu records, malformed links, and cycles. A concrete zbus session-bus adapter and real GTK discovery are still pending.
+- [/] Implement GTK menu discovery and `org.gtk.Menus` retrieval. **Progress:** transport-independent normalizer plus a typed `GtkMenuTransport` boundary and `Start` result graph decoder are implemented. The decoder resolves `(group, menu)` section/submenu links, preserves action/target/accelerator attributes, and rejects missing targets, duplicate menu records, malformed links, and cycles. A first concrete synchronous zbus session-bus adapter now calls `org.gtk.Menus.Start/End` and decodes string/bool attributes plus `(group, menu)` links. Runtime discovery, protocol fixture validation, and handling of additional GTK variant types remain pending.
 - [ ] Implement `org.gtk.Actions` and action/target mapping.
 - [ ] Preserve sections, links, action targets, state, and accelerators.
 - [ ] Implement verified dynamic submenu lifecycle (`submenu-action` semantics).
@@ -138,6 +138,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [ ] Update this file with release status, tag, and verification evidence.
 
 ## Work log
+| 2026-12-01 | ChatGPT-assisted implementation | Added a zbus blocking session-bus adapter for `org.gtk.Menus` Start/End and exposed it from the GTK provider crate | CI pending; no live GTK session-bus integration test yet |
 | Date (UTC) | Agent | Task / change | Tests / evidence | Commit / PR | Status |
 |---|---|---|---|---|
 | 2026-12-01 | Initial setup | Created project task ledger and handoff rules | TASKS.md committed; initial commit SHA `6311b3ad3ee16622666cbffa0b0354188b8fc627` | `6311b3a` | Verified |
@@ -150,7 +151,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | ChatGPT-assisted implementation | Created GTK provider normalizer, typed menu transport contract, and GTK menu graph decoder for nested group/menu links; added fixture tests for nested menus, missing targets, malformed links, duplicate records, and cycles | CI run 46725047277 passed for the normalizer milestone; protocol decoder CI is pending; no concrete D-Bus transport or real GTK app test |
 
 ## Active work / blockers
-- **Active tasks:** Implement concrete zbus adapter for GTK `org.gtk.Menus` Start/End and `org.gtk.Actions` Describe/Activate; native AT-SPI role/action/state extraction and events; structured logging setup/resource cleanup; DBusMenu provider; window tracking; IPC transport; Noctalia frontend.
+- **Active tasks:** Verify and complete the zbus GTK `org.gtk.Menus` Start/End adapter with D-Bus fixtures and real-session tests; then implement `org.gtk.Actions` Describe/Activate; native AT-SPI role/action/state extraction and events; structured logging setup/resource cleanup; DBusMenu provider; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
 - **Next recommended task:** Implement the concrete zbus session-bus transport for the typed GTK menu contract, then read `org.gtk.Actions` descriptions and add mock/session-bus integration tests. Do not claim runtime support until tested on Linux with AT-SPI enabled.
 
