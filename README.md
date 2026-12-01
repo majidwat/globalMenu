@@ -4,7 +4,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Project status
 
-**Early development.** The repository contains research docs, a provider-independent menu model, identity/IPC contracts, and a discovery-only AT-SPI registry probe. No live application menu provider, daemon transport, compositor tracker, or Noctalia UI is implemented yet.
+**Early development.** The repository contains research docs, a provider-independent menu model, identity/IPC contracts, shared provider error/lifecycle primitives, and an AT-SPI probe. No live application menu provider, daemon transport, compositor tracker, or Noctalia UI is implemented yet.
 
 - Project checklist and agent handoff: [TASKS.md](TASKS.md)
 - Initial architecture: [docs/architecture/architecture.md](docs/architecture/architecture.md)
@@ -28,7 +28,7 @@ The workspace includes `globalmenu-core` (menu model, identity and versioned IPC
 
 - Identity API: [crates/globalmenu-core/src/identity.rs](crates/globalmenu-core/src/identity.rs)
 - IPC types: [crates/globalmenu-core/src/ipc.rs](crates/globalmenu-core/src/ipc.rs)
-- Provider errors: [crates/globalmenu-core/src/provider_error.rs](crates/globalmenu-core/src/provider_error.rs)
+- Provider errors: [crates/globalmenu-core/src/provider_error.rs](crates/globalmenu-core/src/provider_error.rs)\n- Provider lifecycle: [crates/globalmenu-core/src/lifecycle.rs](crates/globalmenu-core/src/lifecycle.rs)
 - IPC contract: [docs/architecture/ipc-contract.md](docs/architecture/ipc-contract.md)
 - AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)
 
