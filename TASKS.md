@@ -26,9 +26,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - `[!]` Blocked (explain below)
 
 ## Current project status
-- Overall status: **Phase 1 — Research in progress**
-- Current milestone: **Research survey and architecture groundwork**
-- Active agent: **ChatGPT-assisted research/documentation**
+- Overall status: **Phase 1 research continues; Phase 2 foundation is underway**
+- Current milestone: **Rust workspace, canonical menu model, and CI verified**
+- Active agent: **ChatGPT-assisted implementation/documentation**
 - Last updated: **2026-12-01**
 
 ## Acceptance criteria
@@ -144,7 +144,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | Research agent | Added AT-SPI2 and Qt/KDE AppMenu research; reviewed upstream AT-SPI bridge and AmanCode22/global-menu README/plugin entry; restored full survey after correction | Source docs and README reviewed; no live compositor/code tests | `d8a41fd`, `f4d0c6b`, `d96e4f6`, `8fe396b`, `04223a4` | Research ongoing |
 
 ## Active work / blockers
-- **Active tasks:** Phase 1 research—AT-SPI prototype, Qt6 accessibility/runtime verification, Hyprland/niri/Sway version and live protocol checks, detailed Noctalia runtime/API verification, Wayland/Rust crate evaluation, compatibility matrix.
+- **Active tasks:** Phase 1 remaining research/runtime verification; Phase 2 app/window identity abstraction, backend lifecycle/logging, IPC schema; AT-SPI prototype.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
 - **Next recommended task:** Continue primary-source research and write the compatibility matrix, then proceed to architecture choices and repository foundation only after key interfaces are validated.
 
@@ -152,10 +152,10 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - **Completed:** Repository inspection; initial GTK/DBusMenu survey; AT-SPI2 interface/event review; Qt/KDE AppMenu Wayland protocol survey; upstream README/AT-SPI architecture review; AmanCode22 README/plugin-directory review.
 - **In progress:** Remaining Phase 1 protocol/platform research.
 - **Files changed:** `docs/research/protocol-survey.md`, `docs/research/qt-wayland-appmenu.md`, `docs/research/upstream-noctalia-appmenu-review.md`, `docs/research/amancode22-global-menu-review.md`, `docs/research/amancode22-source-review.md`, `docs/research/wayland-window-tracking.md`, `docs/research/compositor-ipc-survey.md`, `docs/research/noctalia-plugin-api.md`, `docs/research/rust-atspi-evaluation.md`, `docs/research/compatibility-matrix.md`, `docs/architecture/technology-decisions.md`, `TASKS.md`.
-- **Commands/tests and results:** GitHub repository/tree and files inspected via API; no build/test commands run (no code workspace exists).
-- **Blockers:** No local Linux build/test environment accessed in this turn.
-- **Next step:** Finish Qt accessibility research and AT-SPI Rust crate evaluation; verify Wayland appmenu protocol against live compositor capabilities; investigate Hyprland/niri/Sway; inspect Noctalia plugin/upstream project; produce compatibility matrix.
-- **Last commit pushed:** `f1960ed16978ece561c01fb097aa859a745edb27` (format fix; CI run 4 green).
+- **Commands/tests and results:** `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` PASS; `cargo doc --workspace --no-deps` PASS in GitHub Actions run 4. Local Rust toolchain unavailable in this environment.
+- **Blockers:** No local Rust/Linux Wayland environment available for runtime AT-SPI or compositor tests.
+- **Next step:** Implement app/window identity abstraction and IPC schema; then add the AT-SPI probe/provider prototype and live testing plan.
+- **Last commit pushed:** `fd13e47e966c2c2622f939eef55e17b3ca9f7c79` (TASKS update; CI run 4 verified green on `f1960ed`).
 
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
