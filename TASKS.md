@@ -90,9 +90,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [ ] Add mock protocol tests and real-app tests where available.
 
 ### Phase 5 — AT-SPI provider
-- [/] Add a discovery-only AT-SPI registry probe crate (compile/API verification in progress; no runtime accessibility bus testing yet).
-- [ ] Implement application discovery and object traversal.
-- [ ] Recognize menu/menu-item roles and action/state interfaces.
+- [x] Add a discovery-only AT-SPI registry probe crate (compile/API verified in CI; no runtime accessibility bus testing yet).
+- [/] Implement application discovery and object traversal. **Progress:** action-free bounded traversal model and JSON fixtures implemented/tested; live AT-SPI Accessible objects are not mapped into it yet.
+- [/] Recognize menu/menu-item roles and action/state interfaces. **Progress:** role/name/path tree representation exists; AT-SPI native role mapping and action/state interfaces are still pending.
 - [ ] Subscribe to accessible events and handle tree changes.
 - [ ] Avoid duplicate menu sources when native providers are also available.
 - [ ] Add tests for traversal, activation, disconnects, and event updates.
@@ -147,9 +147,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | ChatGPT-assisted implementation | Added minimal AT-SPI probe crate as first executable accessibility-provider spike; README run instructions updated | GitHub Actions run 46720838046 completed successfully: format, Clippy, tests, docs; no live AT-SPI runtime test | `599624d`, `ec87da7`, `d79937d`, `9db77a9`, `16bad08`, `45a3950`, `e5f5eba`, `a6ae47b`, `4bc9494`, `fba4e0e` | Probe API compile + workspace CI verified |
 
 ## Active work / blockers
-- **Active tasks:** AT-SPI probe CI validation; provider lifecycle/logging foundations; GTK/DBusMenu and AT-SPI providers; window tracking; IPC transport; Noctalia frontend.
+- **Active tasks:** Native AT-SPI node mapping; provider lifecycle/logging foundations; GTK/DBusMenu and AT-SPI providers; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
-- **Next recommended task:** Verify and correct the AT-SPI probe API in CI, then expand it from registry discovery into accessible-tree traversal. Do not claim runtime support until tested on Linux with AT-SPI enabled.
+- **Next recommended task:** Wire live AT-SPI Accessible objects into the bounded tree model, then add role/action/state extraction. Do not claim runtime support until tested on Linux with AT-SPI enabled.
 
 ## Handoff note (update before pausing)
 - **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
@@ -157,8 +157,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - **Files changed (latest):** `crates/globalmenu-atspi-probe/`, workspace `Cargo.toml`, `crates/globalmenu-core/src/identity.rs`, `ipc.rs`, README, `TASKS.md`, IPC contract doc.
 - **Commands/tests and results:** `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` PASS; `cargo doc --workspace --no-deps` PASS in GitHub Actions run 4. Local Rust toolchain unavailable in this environment.
 - **Blockers:** No local Rust/Linux Wayland environment available for runtime AT-SPI or compositor tests.
-- **Next step:** Get the probe compiling in CI, fix any API errors, then add a small tree walker with bounded depth and no action invocation. Desktop runtime verification requires a Linux Wayland/AT-SPI host.
-- **Latest milestone:** Added a minimal AT-SPI registry discovery executable. CI formatting and Clippy passed (Clippy compilation proves the probe API builds); full CI passed. No live accessibility-bus runtime test or menu extraction is implemented.
+- **Next step:** Run CI on this tree-model milestone, then map AT-SPI Accessible objects into `AccessibleNode` and use bounded traversal. Desktop runtime verification requires a Linux Wayland/AT-SPI host.
+- **Latest milestone:** Added an action-free bounded traversal abstraction and synthetic JSON tests (stable order/paths, depth and node caps, zero cap). It is not yet connected to live AT-SPI Accessible objects; no runtime bus/menu extraction test.
 
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
