@@ -6,8 +6,8 @@
 
 pub mod identity;
 pub mod ipc;
-pub mod provider_error;
 pub mod lifecycle;
+pub mod provider_error;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
