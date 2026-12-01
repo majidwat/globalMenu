@@ -4,8 +4,8 @@
 //! retrieved menu/action descriptions into the canonical model. It never guesses
 //! action availability or invokes application actions.
 use globalmenu_core::{
-    ActionRef, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance, MenuSnapshot,
-    MenuSource, ToggleState, MODEL_SCHEMA_VERSION,
+    ActionRef, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance,
+    MenuSnapshot, MenuSource, ToggleState,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -157,9 +157,20 @@ mod tests {
         );
         assert_eq!(snapshot.source.completeness, MenuCompleteness::Partial);
         assert_eq!(snapshot.items[0].kind, MenuItemKind::Submenu);
-        assert_eq!(snapshot.items[0].children[0].action.as_ref().unwrap().action_id, "app.open");
         assert_eq!(
-            snapshot.items[0].children[0].action.as_ref().unwrap().target,
+            snapshot.items[0].children[0]
+                .action
+                .as_ref()
+                .unwrap()
+                .action_id,
+            "app.open"
+        );
+        assert_eq!(
+            snapshot.items[0].children[0]
+                .action
+                .as_ref()
+                .unwrap()
+                .target,
             Some(serde_json::json!("document"))
         );
         assert_eq!(snapshot.items[0].children[1].kind, MenuItemKind::Section);
