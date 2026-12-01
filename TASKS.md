@@ -58,8 +58,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [ ] Compare Rust crates/tooling (zbus, atspi, wayland-client/protocols, GIO/GLib FFI, Tokio, serde, tracing).
 - [x] Initial findings documented under `docs/research/`. **Evidence:** `docs/research/protocol-survey.md` pushed to main.
 - [x] Draft architecture/technology decision record created. **Evidence:** `docs/architecture/technology-decisions.md`; explicitly provisional, decisions not locked.
-- [ ] Define acceptance criteria and compatibility matrix (criteria listed above; matrix still to be written).
-- [/] Commit and push Phase 1 documents. **Evidence:** research and ADR files are on main; task ledger update pending this commit.
+- [x] Define acceptance criteria and compatibility matrix. **Evidence:** acceptance criteria in this ledger and research baseline in `docs/research/compatibility-matrix.md`; runtime compatibility testing remains pending.
+- [x] Commit and push Phase 1 research documents. **Evidence:** research notes, draft ADR, and matrix are committed to `main`; see work log.
 
 ### Phase 2 — Core foundation
 - [ ] Initialize Rust workspace with only justified crates.
@@ -151,11 +151,11 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 ## Handoff note (update before pausing)
 - **Completed:** Repository inspection; initial GTK/DBusMenu survey; AT-SPI2 interface/event review; Qt/KDE AppMenu Wayland protocol survey; upstream README/AT-SPI architecture review; AmanCode22 README/plugin-directory review.
 - **In progress:** Remaining Phase 1 protocol/platform research.
-- **Files changed:** `docs/research/protocol-survey.md`, `docs/research/qt-wayland-appmenu.md`, `docs/research/upstream-noctalia-appmenu-review.md`, `docs/research/amancode22-global-menu-review.md`, `docs/research/amancode22-source-review.md`, `docs/research/wayland-window-tracking.md`, `docs/research/compositor-ipc-survey.md`, `docs/research/noctalia-plugin-api.md`, `docs/research/rust-atspi-evaluation.md`, `docs/architecture/technology-decisions.md`, `TASKS.md`.
+- **Files changed:** `docs/research/protocol-survey.md`, `docs/research/qt-wayland-appmenu.md`, `docs/research/upstream-noctalia-appmenu-review.md`, `docs/research/amancode22-global-menu-review.md`, `docs/research/amancode22-source-review.md`, `docs/research/wayland-window-tracking.md`, `docs/research/compositor-ipc-survey.md`, `docs/research/noctalia-plugin-api.md`, `docs/research/rust-atspi-evaluation.md`, `docs/research/compatibility-matrix.md`, `docs/architecture/technology-decisions.md`, `TASKS.md`.
 - **Commands/tests and results:** GitHub repository/tree and files inspected via API; no build/test commands run (no code workspace exists).
 - **Blockers:** No local Linux build/test environment accessed in this turn.
 - **Next step:** Finish Qt accessibility research and AT-SPI Rust crate evaluation; verify Wayland appmenu protocol against live compositor capabilities; investigate Hyprland/niri/Sway; inspect Noctalia plugin/upstream project; produce compatibility matrix.
-- **Last commit pushed:** `dd4d2611988ae67a354f01f94cccbfc1f3b38e25` (official niri IPC survey).
+- **Last commit pushed:** `89f088f931ca84a2cb2b418f51856debbfa9d75c` (compatibility matrix).
 
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
