@@ -91,8 +91,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 
 ### Phase 5 — AT-SPI provider
 - [x] Add a discovery-only AT-SPI registry probe crate (compile/API verified in CI; no runtime accessibility bus testing yet).
-- [/] Implement application discovery and object traversal. **Progress:** action-free bounded traversal model and JSON fixtures implemented/tested; live AT-SPI Accessible objects are not mapped into it yet.
-- [/] Recognize menu/menu-item roles and action/state interfaces. **Progress:** normalized menu-role classifier and fixture tests added; native AT-SPI role mapping and action/state interfaces are still pending.
+- [/] Implement application discovery and object traversal. **Progress:** live AT-SPI Accessible objects are now traversed using explicit depth/node caps and output as JSON diagnostics; CI/runtime validation pending.
+- [/] Recognize menu/menu-item roles and action/state interfaces. **Progress:** normalized role classifier and tests added; live tree output contains roles, but role classification is not yet integrated into extraction and action/state interfaces are pending.
 - [ ] Subscribe to accessible events and handle tree changes.
 - [ ] Avoid duplicate menu sources when native providers are also available.
 - [ ] Add tests for traversal, activation, disconnects, and event updates.
