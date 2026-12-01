@@ -70,7 +70,7 @@ mod tests {
     use super::*;
 
     fn fixture() -> AccessibleNode {
-        serde_json::from_str(r#"{
+        serde_json::from_str(\n            r#"{
             "role":"application","name":"Example",
             "children":[
               {"role":"menu bar","name":"Main","children":[
@@ -81,7 +81,7 @@ mod tests {
               ]},
               {"role":"button","name":"Help"}
             ]
-        }"#).expect("fixture parses")
+        }"#,\n        )\n        .expect("fixture parses")
     }
 
     #[test]
