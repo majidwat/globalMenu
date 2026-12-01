@@ -1,4 +1,8 @@
 //! Provider-independent data model for application menus.
+
+pub mod identity;
+pub mod ipc;
+
 //!
 //! Menu acquisition and activation live in provider adapters. This crate keeps
 //! provider-specific action identifiers opaque and carries source provenance so
