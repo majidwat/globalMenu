@@ -5,6 +5,7 @@
 //! action availability or invokes application actions.
 
 pub mod protocol;
+pub mod zbus_transport;
 use globalmenu_core::{
     ActionRef, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance,
     MenuSnapshot, MenuSource, ToggleState,
