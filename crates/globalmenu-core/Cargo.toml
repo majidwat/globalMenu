@@ -8,4 +8,4 @@ description = "Provider-independent menu model and validation for Global Menu"
 
 [dependencies]
 serde.workspace = true
-serde_json.workspace = true
+serde_json.workspace = true\ntracing.workspace = true
