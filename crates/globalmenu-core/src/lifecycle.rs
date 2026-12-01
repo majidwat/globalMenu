@@ -33,7 +33,11 @@ pub struct InvalidTransition {
 
 impl std::fmt::Display for InvalidTransition {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(\n            formatter,\n            "invalid provider lifecycle transition: {:?} -> {:?}",\n            self.from, self.to\n        )
+        write!(
+            formatter,
+            "invalid provider lifecycle transition: {:?} -> {:?}",
+            self.from, self.to
+        )
     }
 }
 
@@ -75,7 +79,10 @@ impl ProviderLifecycle {
         );
 
         if !valid {
-            return Err(InvalidTransition {\n                from: self.state,\n                to: next,\n            });
+            return Err(InvalidTransition {
+                from: self.state,
+                to: next,
+            });
         }
 
         if next == ProviderState::Starting {
@@ -120,7 +127,9 @@ mod tests {
     fn restart_increments_generation_and_rejects_stale_events() {
         let mut lifecycle = ProviderLifecycle::new("gtk_menus");
         lifecycle.transition(ProviderState::Starting, None).unwrap();
-        lifecycle\n            .transition(ProviderState::Failed, Some("bus disconnected".into()))\n            .unwrap();
+        lifecycle
+            .transition(ProviderState::Failed, Some("bus disconnected".into()))
+            .unwrap();
         lifecycle.transition(ProviderState::Starting, None).unwrap();
         lifecycle.transition(ProviderState::Ready, None).unwrap();
         assert_eq!(lifecycle.generation, 2);
@@ -131,7 +140,9 @@ mod tests {
     #[test]
     fn rejects_invalid_transition_without_mutating_state() {
         let mut lifecycle = ProviderLifecycle::new("dbusmenu");
-        let error = lifecycle\n            .transition(ProviderState::Ready, None)\n            .unwrap_err();
+        let error = lifecycle
+            .transition(ProviderState::Ready, None)
+            .unwrap_err();
         assert_eq!(error.from, ProviderState::Stopped);
         assert_eq!(lifecycle.state, ProviderState::Stopped);
         assert_eq!(lifecycle.generation, 0);
@@ -141,7 +152,9 @@ mod tests {
     fn degraded_provider_can_recover() {
         let mut lifecycle = ProviderLifecycle::new("atspi");
         lifecycle.transition(ProviderState::Starting, None).unwrap();
-        lifecycle\n            .transition(ProviderState::Degraded, Some("partial tree".into()))\n            .unwrap();
+        lifecycle
+            .transition(ProviderState::Degraded, Some("partial tree".into()))
+            .unwrap();
         assert!(lifecycle.accepts_generation(1));
         lifecycle.transition(ProviderState::Ready, None).unwrap();
         assert!(lifecycle.accepts_generation(1));
