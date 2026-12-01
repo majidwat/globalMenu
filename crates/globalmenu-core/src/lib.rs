@@ -4,9 +4,9 @@
 //! provider-specific action identifiers opaque and carries source provenance so
 //! native menus are not confused with heuristic/fallback entries.
 
-use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 
 /// Version of the serialized menu-model contract.
 pub const MODEL_SCHEMA_VERSION: u32 = 1;
@@ -111,8 +111,13 @@ pub enum MenuItemKind {
 pub enum ToggleState {
     #[default]
     None,
-    Check { checked: bool },
-    Radio { checked: bool, group_id: Option<String> },
+    Check {
+        checked: bool,
+    },
+    Radio {
+        checked: bool,
+        group_id: Option<String>,
+    },
 }
 
 /// Opaque action descriptor. The UI must not interpret or construct it.
@@ -158,7 +163,11 @@ pub fn validate_snapshot(snapshot: &MenuSnapshot) -> Result<(), Vec<String>> {
     let mut ids = HashSet::new();
     let mut errors = Vec::new();
     validate_items(&snapshot.items, "items", &mut ids, &mut errors);
-    if errors.is_empty() { Ok(()) } else { Err(errors) }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
 }
 
 fn validate_items(
@@ -175,7 +184,9 @@ fn validate_items(
             errors.push(format!("{path}: duplicate item ID `{}`", item.id));
         }
         if item.kind == MenuItemKind::Action && item.action.is_none() {
-            errors.push(format!("{path}: action item is missing its action reference"));
+            errors.push(format!(
+                "{path}: action item is missing its action reference"
+            ));
         }
         if item.kind == MenuItemKind::Separator && !item.children.is_empty() {
             errors.push(format!("{path}: separator must not have children"));
