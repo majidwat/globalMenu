@@ -24,14 +24,23 @@ pub struct ProviderError {
 }
 
 impl ProviderError {
-    pub fn new(provider: impl Into<String>, kind: ProviderErrorKind, message: impl Into<String>) -> Self {
+    pub fn new(
+        provider: impl Into<String>,
+        kind: ProviderErrorKind,
+        message: impl Into<String>,
+    ) -> Self {
         let retryable = matches!(
             kind,
             ProviderErrorKind::Unavailable
                 | ProviderErrorKind::Timeout
                 | ProviderErrorKind::Disconnected
         );
-        Self { provider: provider.into(), kind, message: message.into(), retryable }
+        Self {
+            provider: provider.into(),
+            kind,
+            message: message.into(),
+            retryable,
+        }
     }
 }
 
@@ -41,14 +50,24 @@ mod tests {
 
     #[test]
     fn transient_errors_are_retryable() {
-        for kind in [ProviderErrorKind::Unavailable, ProviderErrorKind::Timeout, ProviderErrorKind::Disconnected] {
+        for kind in [
+            ProviderErrorKind::Unavailable,
+            ProviderErrorKind::Timeout,
+            ProviderErrorKind::Disconnected,
+        ] {
             assert!(ProviderError::new("test", kind, "temporary").retryable);
         }
     }
 
     #[test]
     fn target_and_data_errors_are_not_retryable_by_default() {
-        for kind in [ProviderErrorKind::StaleTarget, ProviderErrorKind::InvalidData, ProviderErrorKind::PermissionDenied, ProviderErrorKind::Unsupported, ProviderErrorKind::Internal] {
+        for kind in [
+            ProviderErrorKind::StaleTarget,
+            ProviderErrorKind::InvalidData,
+            ProviderErrorKind::PermissionDenied,
+            ProviderErrorKind::Unsupported,
+            ProviderErrorKind::Internal,
+        ] {
             assert!(!ProviderError::new("test", kind, "failure").retryable);
         }
     }
