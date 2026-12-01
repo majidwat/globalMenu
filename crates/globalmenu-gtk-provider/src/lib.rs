@@ -1,0 +1,213 @@
+//! Transport-independent normalization of GTK exported menu model data.
+//!
+//! The D-Bus adapter is intentionally separate: this crate only converts already
+//! retrieved menu/action descriptions into the canonical model. It never guesses
+//! action availability or invokes application actions.
+use globalmenu_core::{
+    ActionRef, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance, MenuSnapshot,
+    MenuSource, ToggleState, MODEL_SCHEMA_VERSION,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// GTK menu link semantics. Sections group peers; submenus create nested menus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GtkLinkKind {
+    Section,
+    Submenu,
+}
+
+/// Already-decoded attributes for one GTK menu item.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GtkMenuEntry {
+    /// Stable source-local ID from the menu transport adapter.
+    pub id: String,
+    pub label: Option<String>,
+    /// Fully qualified GTK action name, e.g. app.open or win.close.
+    pub action: Option<String>,
+    pub target: Option<Value>,
+    /// State from org.gtk.Actions Describe/DescribeAll, if available.
+    pub action_enabled: Option<bool>,
+    pub action_state: Option<Value>,
+    /// GTK accelerator string, if exported.
+    pub accelerator: Option<String>,
+    /// GTK hidden-when semantics already evaluated by the adapter.
+    pub visible: bool,
+    /// Optional link and its children.
+    pub link: Option<GtkLinkKind>,
+    pub children: Vec<GtkMenuEntry>,
+}
+
+/// Decode an action namespace without changing the provider-owned action name.
+pub fn action_namespace(action: &str) -> Option<&'static str> {
+    if action.starts_with("app.") {
+        Some("app")
+    } else if action.starts_with("win.") {
+        Some("win")
+    } else {
+        None
+    }
+}
+
+/// Convert decoded GTK menu entries to the provider-independent snapshot.
+pub fn normalize_menu(
+    application_id: Option<String>,
+    application_name: Option<String>,
+    entries: &[GtkMenuEntry],
+    complete: bool,
+) -> MenuSnapshot {
+    MenuSnapshot {
+        schema_version: MODEL_SCHEMA_VERSION,
+        application: globalmenu_core::ApplicationIdentity {
+            app_id: application_id,
+            name: application_name,
+            pid: None,
+        },
+        window: None,
+        source: MenuSource {
+            provider: "gtk_menus".into(),
+            provenance: MenuProvenance::NativeExport,
+            completeness: if complete {
+                MenuCompleteness::Complete
+            } else {
+                MenuCompleteness::Partial
+            },
+            note: None,
+        },
+        captured_at_unix_ms: None,
+        items: entries.iter().map(normalize_entry).collect(),
+    }
+}
+
+fn normalize_entry(entry: &GtkMenuEntry) -> MenuItem {
+    let kind = match entry.link {
+        Some(GtkLinkKind::Section) => MenuItemKind::Section,
+        Some(GtkLinkKind::Submenu) => MenuItemKind::Submenu,
+        None if entry.action.is_some() => MenuItemKind::Action,
+        None => MenuItemKind::Unknown,
+    };
+    let toggle = match &entry.action_state {
+        Some(Value::Bool(checked)) => ToggleState::Check { checked: *checked },
+        _ => ToggleState::None,
+    };
+    MenuItem {
+        id: entry.id.clone(),
+        kind,
+        label: entry.label.clone().unwrap_or_default(),
+        enabled: entry.action_enabled.unwrap_or(false),
+        visible: entry.visible,
+        accelerator: entry.accelerator.clone(),
+        toggle,
+        action: entry.action.as_ref().map(|action| ActionRef {
+            provider: "gtk_menus".into(),
+            action_id: action.clone(),
+            target: entry.target.clone(),
+        }),
+        children: entry.children.iter().map(normalize_entry).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use globalmenu_core::validate_snapshot;
+
+    #[test]
+    fn preserves_nested_menu_sections_actions_and_targets() {
+        let entries = vec![GtkMenuEntry {
+            id: "file".into(),
+            label: Some("File".into()),
+            visible: true,
+            link: Some(GtkLinkKind::Submenu),
+            children: vec![
+                GtkMenuEntry {
+                    id: "open".into(),
+                    label: Some("Open".into()),
+                    action: Some("app.open".into()),
+                    target: Some(serde_json::json!("document")),
+                    action_enabled: Some(true),
+                    accelerator: Some("<Primary>o".into()),
+                    visible: true,
+                    ..GtkMenuEntry::default()
+                },
+                GtkMenuEntry {
+                    id: "recent-section".into(),
+                    label: None,
+                    visible: true,
+                    link: Some(GtkLinkKind::Section),
+                    children: vec![GtkMenuEntry {
+                        id: "close".into(),
+                        label: Some("Close".into()),
+                        action: Some("win.close".into()),
+                        action_enabled: Some(false),
+                        visible: true,
+                        ..GtkMenuEntry::default()
+                    }],
+                    ..GtkMenuEntry::default()
+                },
+            ],
+            ..GtkMenuEntry::default()
+        }];
+        let snapshot = normalize_menu(
+            Some("org.example.Editor".into()),
+            Some("Editor".into()),
+            &entries,
+            false,
+        );
+        assert_eq!(snapshot.source.completeness, MenuCompleteness::Partial);
+        assert_eq!(snapshot.items[0].kind, MenuItemKind::Submenu);
+        assert_eq!(snapshot.items[0].children[0].action.as_ref().unwrap().action_id, "app.open");
+        assert_eq!(
+            snapshot.items[0].children[0].action.as_ref().unwrap().target,
+            Some(serde_json::json!("document"))
+        );
+        assert_eq!(snapshot.items[0].children[1].kind, MenuItemKind::Section);
+        assert!(!snapshot.items[0].children[1].children[0].enabled);
+        assert!(validate_snapshot(&snapshot).is_ok());
+    }
+
+    #[test]
+    fn action_namespaces_are_explicit_and_unmodified() {
+        assert_eq!(action_namespace("app.save"), Some("app"));
+        assert_eq!(action_namespace("win.close"), Some("win"));
+        assert_eq!(action_namespace("save"), None);
+        assert_eq!(action_namespace("other.save"), None);
+    }
+
+    #[test]
+    fn preserves_visibility_accelerator_and_toggle_state() {
+        let entries = vec![GtkMenuEntry {
+            id: "bold".into(),
+            label: Some("Bold".into()),
+            action: Some("app.bold".into()),
+            action_enabled: Some(true),
+            action_state: Some(Value::Bool(true)),
+            accelerator: Some("<Primary>b".into()),
+            visible: false,
+            ..GtkMenuEntry::default()
+        }];
+        let snapshot = normalize_menu(None, None, &entries, true);
+        let item = &snapshot.items[0];
+        assert!(!item.visible);
+        assert_eq!(item.accelerator.as_deref(), Some("<Primary>b"));
+        assert_eq!(item.toggle, ToggleState::Check { checked: true });
+    }
+
+    #[test]
+    fn does_not_invent_an_action_for_plain_items() {
+        let snapshot = normalize_menu(
+            None,
+            None,
+            &[GtkMenuEntry {
+                id: "header".into(),
+                label: Some("Tools".into()),
+                visible: true,
+                ..GtkMenuEntry::default()
+            }],
+            true,
+        );
+        assert_eq!(snapshot.items[0].kind, MenuItemKind::Unknown);
+        assert!(snapshot.items[0].action.is_none());
+    }
+}
