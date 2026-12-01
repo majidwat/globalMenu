@@ -4,7 +4,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Project status
 
-**Early development.** The repository currently contains research documents and a first provider-independent Rust menu-model crate. No live application provider or Noctalia UI is implemented yet.
+**Early development.** The repository contains research docs, a provider-independent menu model, identity/IPC contracts, and a discovery-only AT-SPI registry probe. No live application menu provider, daemon transport, compositor tracker, or Noctalia UI is implemented yet.
 
 - Project checklist and agent handoff: [TASKS.md](TASKS.md)
 - Initial architecture: [docs/architecture/architecture.md](docs/architecture/architecture.md)
@@ -23,12 +23,24 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Current Rust workspace
 
-The `globalmenu-core` crate now contains the provider-independent menu model, explicit app/window identity and resolution types, a window-tracker adapter contract, and a typed/versioned JSON IPC schema. No D-Bus, AT-SPI, Wayland tracker, daemon transport, or Noctalia frontend is wired up yet.
+The workspace includes `globalmenu-core` (menu model, identity and versioned IPC contracts) and `globalmenu-atspi-probe` (registry connectivity/discovery only). The probe does not traverse menu trees or invoke accessible actions.
 
 
 - Identity API: [crates/globalmenu-core/src/identity.rs](crates/globalmenu-core/src/identity.rs)
 - IPC types: [crates/globalmenu-core/src/ipc.rs](crates/globalmenu-core/src/ipc.rs)
 - IPC contract: [docs/architecture/ipc-contract.md](docs/architecture/ipc-contract.md)
+- AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)
+
+### AT-SPI probe (Linux desktop)
+
+On a Linux session with the AT-SPI registry and Rust installed, run:
+
+
+```bash
+cargo run -p globalmenu-atspi-probe
+```
+
+This only checks registry connectivity and prints the number of registered application entries. It does not guarantee menu extraction support.
 
 ## Build and test
 
