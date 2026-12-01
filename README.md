@@ -4,7 +4,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Project status
 
-**Early development.** The repository contains research docs, a provider-independent menu model, identity/IPC contracts, shared provider error/lifecycle primitives, and an AT-SPI probe. No live application menu provider, daemon transport, compositor tracker, or Noctalia UI is implemented yet.
+**Early development.** The repository contains research docs, a provider-independent menu model, identity/IPC contracts, shared provider error/lifecycle primitives, an AT-SPI probe, and early GTK D-Bus transport adapters. These adapters are CI-verified but have not yet been tested against a live GTK application or session bus. No production daemon transport, compositor tracker, or Noctalia UI is implemented yet.
 
 - Project checklist and agent handoff: [TASKS.md](TASKS.md)
 - Initial architecture: [docs/architecture/architecture.md](docs/architecture/architecture.md)
@@ -23,7 +23,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Current Rust workspace
 
-The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and versioned IPC contracts), `globalmenu-atspi-probe`, and `globalmenu-gtk-provider` (GTK menu normalization plus a typed transport boundary and nested `org.gtk.Menus` graph decoder; a first zbus session-bus adapter for `org.gtk.Menus` Start/End is implemented; live discovery and `org.gtk.Actions` remain pending). The probe only checks AT-SPI registry connectivity; the reusable `tree` module includes an action-free, bounded traversal model with fixture tests, including a normalized classifier for common menu roles, and the probe now walks live accessible objects with depth/node limits and emits JSON diagnostics; live runtime testing is still pending.
+The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and versioned IPC contracts), `globalmenu-atspi-probe`, and `globalmenu-gtk-provider` (GTK menu normalization plus a typed transport boundary and nested `org.gtk.Menus` graph decoder; zbus session-bus adapters now cover `org.gtk.Menus` Start/End and read-only `org.gtk.Actions` List/DescribeAll metadata; live discovery, action activation, change signals, and D-Bus fixture tests remain pending). The probe only checks AT-SPI registry connectivity; the reusable `tree` module includes an action-free, bounded traversal model with fixture tests, including a normalized classifier for common menu roles, and the probe now walks live accessible objects with depth/node limits and emits JSON diagnostics; live runtime testing is still pending.
 
 
 - Identity API: [crates/globalmenu-core/src/identity.rs](crates/globalmenu-core/src/identity.rs)
