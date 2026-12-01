@@ -62,13 +62,13 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Commit and push Phase 1 research documents. **Evidence:** research notes, draft ADR, and matrix are committed to `main`; see work log.
 
 ### Phase 2 — Core foundation
-- [ ] Initialize Rust workspace with only justified crates.
-- [ ] Implement canonical menu model and stable source-specific IDs.
+- [/] Initialize Rust workspace with minimal justified model/serialization dependencies. **Evidence:** root Cargo workspace and `globalmenu-core` crate exist; CI is configured but has not run in this environment.
+- [/] Implement canonical menu model and stable source-specific IDs. **Evidence:** `crates/globalmenu-core/src/lib.rs` includes recursive menu types, opaque actions, source/completeness metadata, and validator; compilation/tests pending CI.
 - [ ] Implement application/window identity abstractions.
 - [ ] Implement logging, error types, and resource lifecycle foundations.
 - [ ] Define and document IPC message schema.
-- [ ] Add unit tests for model normalization and edge cases.
-- [ ] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`.
+- [/] Add unit tests for model validation and serialization edge cases. **Evidence:** tests authored in `globalmenu-core`; not yet executed.
+- [/] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`. **Evidence:** CI workflow `.github/workflows/rust-ci.yml` created; run results not available yet.
 
 ### Phase 3 — GTK provider
 - [ ] Implement GTK menu discovery and `org.gtk.Menus` retrieval.
@@ -155,7 +155,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - **Commands/tests and results:** GitHub repository/tree and files inspected via API; no build/test commands run (no code workspace exists).
 - **Blockers:** No local Linux build/test environment accessed in this turn.
 - **Next step:** Finish Qt accessibility research and AT-SPI Rust crate evaluation; verify Wayland appmenu protocol against live compositor capabilities; investigate Hyprland/niri/Sway; inspect Noctalia plugin/upstream project; produce compatibility matrix.
-- **Last commit pushed:** `89f088f931ca84a2cb2b418f51856debbfa9d75c` (compatibility matrix).
+- **Last commit pushed:** `3ad4740b52ac3e236799632532028d8d4cffbcca` (README and scaffold).
 
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
