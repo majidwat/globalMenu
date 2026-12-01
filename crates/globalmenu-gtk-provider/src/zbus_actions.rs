@@ -57,21 +57,28 @@ impl ZbusGtkActionsTransport {
         Ok(self.proxy()?.call("List", &())?)
     }
 
+    /// Fetch the description for one named action.
+    pub fn describe(&self, action_name: &str) -> TransportResult<GtkActionDescription> {
+        let wire: WireActionDescription = self.proxy()?.call("Describe", &(action_name,))?;
+        Ok(decode_description(wire))
+    }
+
     /// Fetch enabled state, parameter type, and optional state for all actions.
     pub fn describe_all(&self) -> TransportResult<BTreeMap<String, GtkActionDescription>> {
         let wire: WireActionDescriptions = self.proxy()?.call("DescribeAll", &())?;
         Ok(wire
             .into_iter()
-            .map(|(name, (enabled, parameter_type, state))| {
-                (
-                    name,
-                    GtkActionDescription {
-                        enabled,
-                        parameter_type: (!parameter_type.is_empty()).then_some(parameter_type),
-                        state,
-                    },
-                )
-            })
+            .map(|(name, description)| (name, decode_description(description)))
             .collect())
+    }
+}
+
+fn decode_description(
+    (enabled, parameter_type, state): WireActionDescription,
+) -> GtkActionDescription {
+    GtkActionDescription {
+        enabled,
+        parameter_type: (!parameter_type.is_empty()).then_some(parameter_type),
+        state,
     }
 }
