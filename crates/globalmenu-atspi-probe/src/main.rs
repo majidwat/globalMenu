@@ -10,24 +10,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "AT-SPI registry reachable; application entries: {}",
         children.len()
     );
-
-    for (index, child) in children.iter().enumerate() {
-        let accessible = connection.object_as_accessible(child).await?;
-        let name = accessible
-            .name()
-            .await
-            .unwrap_or_else(|_| "<unknown>".into());
-        let role = accessible
-            .get_role()
-            .await
-            .map(|role| format!("{role:?}"))
-            .unwrap_or_else(|_| "<unknown>".into());
-        let child_count = accessible
-            .get_children()
-            .await
-            .map(|items| items.len())
-            .unwrap_or_default();
-        println!("{index}: name={name:?} role={role} children={child_count}");
-    }
     Ok(())
 }
