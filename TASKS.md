@@ -64,9 +64,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 ### Phase 2 — Core foundation
 - [x] Initialize Rust workspace with minimal justified model/serialization dependencies. **Evidence:** root Cargo workspace and `globalmenu-core` crate committed.
 - [x] Implement canonical menu model and stable source-specific IDs. **Evidence:** `crates/globalmenu-core/src/lib.rs` contains recursive menu types, opaque actions, source/completeness metadata, and validator; CI passed.
-- [ ] Implement application/window identity abstractions.
-- [ ] Implement logging, error types, and resource lifecycle foundations.
-- [ ] Define and document IPC message schema.
+- [x] Implement application/window identity abstractions. **Evidence:** `crates/globalmenu-core/src/identity.rs` defines provider-scoped keys, association/resolution status, and a backend-independent `WindowTracker` contract; unit test covers explicit resolved/ambiguous/unresolved states.
+- [ ] Implement logging, provider error taxonomy, and resource lifecycle foundations.
+- [x] Define and document versioned IPC message schema. **Evidence:** typed request/response/event envelopes in `crates/globalmenu-core/src/ipc.rs`; v1 contract at `docs/architecture/ipc-contract.md`; serialization/version rejection tests.
 - [x] Add unit tests for model validation and serialization edge cases. **Evidence:** four test cases in `globalmenu-core`; `cargo test --workspace` passed in GitHub Actions.
 - [x] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`. **Evidence:** GitHub Actions run 4 succeeded after correcting rustfmt findings; `cargo doc --workspace --no-deps` also passed. Run: https://github.com/majidwat/globalMenu/actions/runs/46718300068.
 
@@ -142,20 +142,21 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | Initial setup | Created project task ledger and handoff rules | TASKS.md committed; initial commit SHA `6311b3ad3ee16622666cbffa0b0354188b8fc627` | `6311b3a` | Verified |
 | 2026-12-01 | Research agent | Inspected repository and default branch; started GTK/DBusMenu protocol research; added initial survey and draft technology decisions | GitHub tree inspection; cited sources in docs; no build/tests yet | `7c8d649`, `6547753` | Research in progress |
 | 2026-12-01 | Research agent | Added AT-SPI2 and Qt/KDE AppMenu research; reviewed upstream AT-SPI bridge and AmanCode22/global-menu README/plugin entry; restored full survey after correction | Source docs and README reviewed; no live compositor/code tests | `d8a41fd`, `f4d0c6b`, `d96e4f6`, `8fe396b`, `04223a4` | Research ongoing |
+| 2026-12-01 | ChatGPT-assisted implementation | Added app/window identity keys, explicit ambiguous/unresolved resolution, tracker contract, typed IPC v1 request/response/event schema, version validation, serialization tests, and contract documentation; updated README | Added identity + IPC tests; CI pending at time of ledger update; desktop runtime/transport not implemented | `b67c648`, `16c11cc`, `cf90ac0`, `60ac34f`, `dd437c1` | Implemented; awaiting CI |
 
 ## Active work / blockers
-- **Active tasks:** Phase 1 remaining research/runtime verification; Phase 2 app/window identity abstraction, backend lifecycle/logging, IPC schema; AT-SPI prototype.
+- **Active tasks:** Phase 1 remaining source/runtime verification; Phase 2 lifecycle/logging foundations; Phase 3–7 providers, daemon transport, and frontend; AT-SPI probe.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
-- **Next recommended task:** Continue primary-source research and write the compatibility matrix, then proceed to architecture choices and repository foundation only after key interfaces are validated.
+- **Next recommended task:** Add a minimal AT-SPI probe/provider spike with feature-gated dependencies and CI compile tests, then implement lifecycle/error/logging foundations. Do not claim desktop runtime support until tested.
 
 ## Handoff note (update before pausing)
-- **Completed:** Repository inspection; initial GTK/DBusMenu survey; AT-SPI2 interface/event review; Qt/KDE AppMenu Wayland protocol survey; upstream README/AT-SPI architecture review; AmanCode22 README/plugin-directory review.
-- **In progress:** Remaining Phase 1 protocol/platform research.
-- **Files changed:** `docs/research/protocol-survey.md`, `docs/research/qt-wayland-appmenu.md`, `docs/research/upstream-noctalia-appmenu-review.md`, `docs/research/amancode22-global-menu-review.md`, `docs/research/amancode22-source-review.md`, `docs/research/wayland-window-tracking.md`, `docs/research/compositor-ipc-survey.md`, `docs/research/noctalia-plugin-api.md`, `docs/research/rust-atspi-evaluation.md`, `docs/research/compatibility-matrix.md`, `docs/architecture/technology-decisions.md`, `TASKS.md`.
+- **Completed:** Repository inspection; initial GTK/DBusMenu survey; AT-SPI2 interface/event review; Qt/KDE AppMenu Wayland protocol survey; upstream README/AT-SPI architecture review; AmanCode22 README/plugin-directory review; app/window identity abstraction and IPC v1 contract.
+- **In progress:** Remaining Phase 1 protocol/platform verification; lifecycle/logging; provider and transport implementation.
+- **Files changed (current milestone):** `crates/globalmenu-core/src/identity.rs`, `crates/globalmenu-core/src/ipc.rs`, `crates/globalmenu-core/src/lib.rs`, `docs/architecture/ipc-contract.md`, `README.md`, `TASKS.md`; previous research files remain in repo.
 - **Commands/tests and results:** `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` PASS; `cargo doc --workspace --no-deps` PASS in GitHub Actions run 4. Local Rust toolchain unavailable in this environment.
 - **Blockers:** No local Rust/Linux Wayland environment available for runtime AT-SPI or compositor tests.
-- **Next step:** Implement app/window identity abstraction and IPC schema; then add the AT-SPI probe/provider prototype and live testing plan.
-- **Last commit pushed:** `fd13e47e966c2c2622f939eef55e17b3ca9f7c79` (TASKS update; CI run 4 verified green on `f1960ed`).
+- **Next step:** Add AT-SPI probe/provider spike, then lifecycle/error/logging primitives and transport framing. Desktop runtime verification requires a Linux Wayland/AT-SPI host.
+- **Latest milestone:** app/window identity abstraction and typed IPC v1 added. This is contract/foundation work only; no transport or live desktop tracking exists yet.
 
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
