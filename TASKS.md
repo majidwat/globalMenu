@@ -1,0 +1,159 @@
+# GLOBAL MENU — Project Task Ledger & Agent Handoff
+
+> **Single source of truth for project progress.** Every agent must read this file before starting, update it as work progresses, and commit/push its changes to `main`. Do not mark work complete without evidence.
+
+## Project goal
+Build a production-quality, independent Linux Global Menu engine primarily for Wayland, initially integrated with Noctalia Shell on Hyprland. The engine must expose real application menus, correctly support nested/dynamic submenus and actions, and remain compositor/frontend-independent. No fake menus or guessed shortcuts may be presented as native menus.
+
+## Agent handoff rules
+- [ ] Read `TASKS.md`, `README.md`, recent commits, and relevant docs before work.
+- [ ] Check repository state, branch, remote, and CI before changing files.
+- [ ] Work only on `main`; do not create extra branches unless the owner explicitly approves.
+- [ ] Pick a task that is not already completed or actively owned; avoid duplicating work.
+- [ ] Before implementation, add/update the task status, owner/agent, date, and scope below.
+- [ ] Keep changes focused. Follow existing architecture and coding conventions.
+- [ ] Run relevant tests/checks and record exact commands/results. Never claim unrun checks passed.
+- [ ] Update documentation and this ledger in the same change as the implementation.
+- [ ] Commit logical milestones with meaningful messages and push to GitHub regularly.
+- [ ] Do not force-push, rewrite history, commit secrets, or report a push/release that did not succeed.
+- [ ] If blocked, record the blocker, evidence, and next actionable step; continue with independent tasks.
+- [ ] When stopping or handing off, leave a concise handoff note: completed, in-progress, changed files, tests, blockers, and next step.
+
+## Status legend
+- `[ ]` Not started
+- `[/]` In progress
+- `[x]` Completed and verified (evidence required)
+- `[!]` Blocked (explain below)
+
+## Current project status
+- Overall status: **Planning / repository initialization**
+- Current milestone: **Phase 1 — Research and repository initialization**
+- Active agent: **Unassigned**
+- Last updated: **2026-12-01**
+
+## Acceptance criteria
+- [ ] Real application menu contents are acquired; no silently fabricated replacement menus.
+- [ ] Menu model preserves nested structure, sections, labels, stable IDs, action targets, enabled/visible states, toggle/radio state, shortcuts, and provider/source metadata as available.
+- [ ] Dynamic/lazy submenus are opened/populated through verified provider-specific semantics, with updates reflected in the model.
+- [ ] Actions invoke the correct application action and handle stale windows, disconnects, and application exit safely.
+- [ ] Active application/window association is reliable where compositor capabilities permit; limitations are explicitly surfaced.
+- [ ] Core daemon is independent from Noctalia and exposes documented IPC.
+- [ ] Noctalia integration is a thin presentation/client layer using real plugin APIs.
+- [ ] Tests cover model logic, protocol behavior, errors/disconnections, and supported real applications.
+- [ ] CI validates formatting, Clippy, tests, docs, dependency/security checks.
+- [ ] Installation, configuration, troubleshooting, and compatibility documentation are complete.
+- [ ] Release artifacts and claims match verified functionality.
+
+## Phase plan and checklist
+
+### Phase 1 — Research & repository initialization
+- [ ] Inspect repository, default branch, remotes, permissions, and existing files.
+- [ ] Research current AT-SPI2 interfaces and Rust implementation (`odilia-app/atspi`).
+- [ ] Research GTK GMenuModel, `org.gtk.Menus`, `org.gtk.Actions`, GAction, submenu-action, dynamic menus, and change signals.
+- [ ] Research DBusMenu protocol and maintained implementations: layout, AboutToShow, Event, updates, state, submenu lifecycle.
+- [ ] Research Qt 6 menu export, accessibility, DBusMenu, and Wayland conditions; document verified scope.
+- [ ] Research Wayland window/focus limitations and foreign-toplevel/activation protocols.
+- [ ] Research Hyprland, niri, and Sway IPC capabilities for adapters.
+- [ ] Inspect current Noctalia plugin APIs and `AmanCode22/global-menu` source; document compatibility findings.
+- [ ] Compare Rust crates/tooling (zbus, atspi, wayland-client/protocols, GIO/GLib FFI, Tokio, serde, tracing).
+- [ ] Document findings and sources under `docs/research/`.
+- [ ] Record architecture, alternatives, and rationale in `docs/architecture/technology-decisions.md`.
+- [ ] Define acceptance criteria and compatibility matrix.
+- [ ] Commit and push Phase 1 documents.
+
+### Phase 2 — Core foundation
+- [ ] Initialize Rust workspace with only justified crates.
+- [ ] Implement canonical menu model and stable source-specific IDs.
+- [ ] Implement application/window identity abstractions.
+- [ ] Implement logging, error types, and resource lifecycle foundations.
+- [ ] Define and document IPC message schema.
+- [ ] Add unit tests for model normalization and edge cases.
+- [ ] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`.
+
+### Phase 3 — GTK provider
+- [ ] Implement GTK menu discovery and `org.gtk.Menus` retrieval.
+- [ ] Implement `org.gtk.Actions` and action/target mapping.
+- [ ] Preserve sections, links, action targets, state, and accelerators.
+- [ ] Implement verified dynamic submenu lifecycle (`submenu-action` semantics).
+- [ ] Implement change notifications and safe subscription cleanup.
+- [ ] Test with fixtures/mock services.
+- [ ] Test against real GTK application(s), including LibreOffice where environment permits.
+- [ ] Record tested versions, commands, results, and known gaps.
+
+### Phase 4 — DBusMenu provider
+- [ ] Implement service discovery and protocol negotiation as applicable.
+- [ ] Implement layout retrieval and properties.
+- [ ] Implement `AboutToShow` / `AboutToShowGroup` lifecycle.
+- [ ] Implement `Event` activation with appropriate payloads.
+- [ ] Implement layout/property update signals.
+- [ ] Preserve icon, shortcut, toggle/radio, enabled/visible states.
+- [ ] Add mock protocol tests and real-app tests where available.
+
+### Phase 5 — AT-SPI provider
+- [ ] Implement application discovery and object traversal.
+- [ ] Recognize menu/menu-item roles and action/state interfaces.
+- [ ] Subscribe to accessible events and handle tree changes.
+- [ ] Avoid duplicate menu sources when native providers are also available.
+- [ ] Add tests for traversal, activation, disconnects, and event updates.
+- [ ] Test against real GTK/Qt apps and document provider limitations.
+
+### Phase 6 — Window tracking
+- [ ] Implement window tracker interface independent of compositor.
+- [ ] Implement Hyprland adapter and active-window/focus tracking.
+- [ ] Connect focused application/window to menu provider selection.
+- [ ] Investigate niri and Sway adapters; implement only verified capabilities.
+- [ ] Test focus changes, stale IDs, application exits, and recovery.
+- [ ] Document compositor compatibility and limitations.
+
+### Phase 7 — Noctalia frontend integration
+- [ ] Implement IPC client using documented protocol.
+- [ ] Follow current Noctalia plugin conventions and APIs.
+- [ ] Render recursive menu structure and sections.
+- [ ] Implement submenu open/close and loading states.
+- [ ] Render disabled, check, and radio states accurately.
+- [ ] Send activation requests and handle errors.
+- [ ] React to incremental updates and app/focus changes.
+- [ ] Keep menu acquisition logic out of the frontend.
+- [ ] Test installation and integration with Noctalia.
+
+### Phase 8 — Testing & stabilization
+- [ ] Complete unit tests for IDs, nesting, sections, dynamic state, action mapping, toggles, radios, shortcuts, Unicode, RTL, duplicate labels, and failures.
+- [ ] Complete mock D-Bus/protocol tests.
+- [ ] Test LibreOffice menu completeness, submenu behavior, states, and activation.
+- [ ] Test VSCodium independently.
+- [ ] Test supported GTK/Qt/Electron apps individually; do not generalize unsupported results.
+- [ ] Run format, Clippy, tests, docs, audit/security checks, and CI.
+- [ ] Review memory, subscriptions, polling, serialization, process spawning, and crash recovery.
+- [ ] Resolve critical/high issues or document release blockers.
+- [ ] Update compatibility matrix from actual test evidence.
+
+### Phase 9 — Release
+- [ ] Finalize README, installation, configuration, development, protocol, architecture, and troubleshooting documentation.
+- [ ] Verify CI green on the release commit.
+- [ ] Confirm license and changelog.
+- [ ] Prepare release notes and version.
+- [ ] Build and verify release artifacts.
+- [ ] Publish GitHub release only after acceptance criteria are met.
+- [ ] Update this file with release status, tag, and verification evidence.
+
+## Work log
+| Date (UTC) | Agent | Task / change | Tests / evidence | Commit / PR | Status |
+|---|---|---|---|---|
+| 2026-12-01 | Initial setup | Created project task ledger and handoff rules | Pending commit verification | In progress |
+
+## Active work / blockers
+- **Active tasks:** None assigned yet.
+- **Blockers:** None recorded.
+- **Next recommended task:** Begin Phase 1 research; inspect upstream protocols and repository, then create evidence-backed research notes and technology decisions.
+
+## Handoff note (update before pausing)
+- **Completed:**
+- **In progress:**
+- **Files changed:**
+- **Commands/tests and results:**
+- **Blockers:**
+- **Next step:**
+- **Last commit pushed:**
+
+## Update policy
+Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
