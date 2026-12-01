@@ -53,7 +53,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Initial DBusMenu protocol survey: registrar distinction and layout/events/update lifecycle. **Evidence:** `docs/research/protocol-survey.md`; protocol details remain to be verified before implementation.
 - [/] Research Qt 6 menu export, accessibility, DBusMenu, and Wayland conditions; initial KDE AppMenu/Qt Wayland protocol survey documented in `docs/research/qt-wayland-appmenu.md`; accessibility and runtime verification still pending.
 - [/] Research Wayland window/focus limitations and foreign-toplevel/activation protocols; protocol survey documented in `docs/research/wayland-window-tracking.md`, compositor runtime/version verification pending.
-- [/] Research Hyprland, niri, and Sway IPC capabilities for adapters; initial Hyprland/Sway primary-source and niri upstream-reference survey in `docs/research/compositor-ipc-survey.md`; niri official-source and live version verification pending.
+- [x] Research Hyprland, niri, and Sway IPC capabilities for adapters. **Evidence:** official IPC/event docs for all three and protocol survey in `docs/research/compositor-ipc-survey.md`; live version/protocol testing remains in Phase 6.
 - [/] Review Noctalia plugin APIs and `AmanCode22/global-menu`: README/registry, initial source audit, and official plugin API overview documented in `docs/research/amancode22-global-menu-review.md`, `docs/research/amancode22-source-review.md`, and `docs/research/noctalia-plugin-api.md`; live host/API-version verification remains pending.
 - [ ] Compare Rust crates/tooling (zbus, atspi, wayland-client/protocols, GIO/GLib FFI, Tokio, serde, tracing).
 - [x] Initial findings documented under `docs/research/`. **Evidence:** `docs/research/protocol-survey.md` pushed to main.
@@ -155,7 +155,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - **Commands/tests and results:** GitHub repository/tree and files inspected via API; no build/test commands run (no code workspace exists).
 - **Blockers:** No local Linux build/test environment accessed in this turn.
 - **Next step:** Finish Qt accessibility research and AT-SPI Rust crate evaluation; verify Wayland appmenu protocol against live compositor capabilities; investigate Hyprland/niri/Sway; inspect Noctalia plugin/upstream project; produce compatibility matrix.
-- **Last commit pushed:** `2b630eec7bf01fe3ef1e30dc1095519a7fe0a0cd` (compositor IPC survey).
+- **Last commit pushed:** `dd4d2611988ae67a354f01f94cccbfc1f3b38e25` (official niri IPC survey).
 
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
