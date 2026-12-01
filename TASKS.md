@@ -144,21 +144,21 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | Research agent | Inspected repository and default branch; started GTK/DBusMenu protocol research; added initial survey and draft technology decisions | GitHub tree inspection; cited sources in docs; no build/tests yet | `7c8d649`, `6547753` | Research in progress |
 | 2026-12-01 | Research agent | Added AT-SPI2 and Qt/KDE AppMenu research; reviewed upstream AT-SPI bridge and AmanCode22/global-menu README/plugin entry; restored full survey after correction | Source docs and README reviewed; no live compositor/code tests | `d8a41fd`, `f4d0c6b`, `d96e4f6`, `8fe396b`, `04223a4` | Research ongoing |
 | 2026-12-01 | ChatGPT-assisted implementation | Added identity keys, window tracker contract, IPC v1 schema, version rejection, and serialization tests | CI run 13 passed for format, Clippy, tests, and docs; no desktop runtime yet | `cfca7b3`, `e9a0bc7` | Verified |
-| 2026-12-01 | ChatGPT-assisted implementation | Added minimal AT-SPI probe crate as first executable accessibility-provider spike | CI format failure diagnosed; formatting fixes being applied; API/runtime checks pending | `599624d`, `ec87da7`, `d79937d`, `9db77a9`, `16bad08` | In progress |
+| 2026-12-01 | ChatGPT-assisted implementation | Added minimal AT-SPI probe crate as first executable accessibility-provider spike; README run instructions updated | CI formatting and Clippy passed for latest probe commits; tests/docs still running in latest workflow at handoff; no live AT-SPI runtime test | `599624d`, `ec87da7`, `d79937d`, `9db77a9`, `16bad08`, `45a3950`, `e5f5eba`, `a6ae47b`, `4bc9494`, `fba4e0e` | Probe API compiled under Clippy; verification pending |
 
 ## Active work / blockers
-- **Active tasks:** AT-SPI probe compilation/API validation; provider lifecycle/logging foundations; GTK/DBusMenu and AT-SPI providers; window tracking; IPC transport; Noctalia frontend.
+- **Active tasks:** AT-SPI probe CI validation; provider lifecycle/logging foundations; GTK/DBusMenu and AT-SPI providers; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
 - **Next recommended task:** Verify and correct the AT-SPI probe API in CI, then expand it from registry discovery into accessible-tree traversal. Do not claim runtime support until tested on Linux with AT-SPI enabled.
 
 ## Handoff note (update before pausing)
 - **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
-- **In progress:** AT-SPI probe compilation/API validation; provider and transport implementation; lifecycle/logging.
+- **In progress:** AT-SPI probe CI tests/docs; provider and transport implementation; lifecycle/logging.
 - **Files changed (latest):** `crates/globalmenu-atspi-probe/`, workspace `Cargo.toml`, `crates/globalmenu-core/src/identity.rs`, `ipc.rs`, README, `TASKS.md`, IPC contract doc.
 - **Commands/tests and results:** `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` PASS; `cargo doc --workspace --no-deps` PASS in GitHub Actions run 4. Local Rust toolchain unavailable in this environment.
 - **Blockers:** No local Rust/Linux Wayland environment available for runtime AT-SPI or compositor tests.
 - **Next step:** Get the probe compiling in CI, fix any API errors, then add a small tree walker with bounded depth and no action invocation. Desktop runtime verification requires a Linux Wayland/AT-SPI host.
-- **Latest milestone:** app/window identity abstraction and typed IPC v1 added. This is contract/foundation work only; no transport or live desktop tracking exists yet.
+- **Latest milestone:** Added a minimal AT-SPI registry discovery executable. CI formatting and Clippy passed (Clippy compilation proves the probe API builds); full test/docs checks were still running. No live accessibility-bus runtime test or menu extraction is implemented.
 
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
