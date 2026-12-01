@@ -108,7 +108,10 @@ mod tests {
             namespace: "desktop_id".into(),
             value: "org.example.App".into(),
         };
-        assert_eq!(ApplicationResolution::resolved(key.clone()).candidates, vec![key]);
+        assert_eq!(
+            ApplicationResolution::resolved(key.clone()).candidates,
+            vec![key]
+        );
         assert_eq!(
             ApplicationResolution::unresolved("missing app id").status,
             ResolutionStatus::Unresolved
