@@ -65,7 +65,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Initialize Rust workspace with minimal justified model/serialization dependencies. **Evidence:** root Cargo workspace and `globalmenu-core` crate committed.
 - [x] Implement canonical menu model and stable source-specific IDs. **Evidence:** `crates/globalmenu-core/src/lib.rs` contains recursive menu types, opaque actions, source/completeness metadata, and validator; CI passed.
 - [x] Implement application/window identity abstractions. **Evidence:** `crates/globalmenu-core/src/identity.rs` defines provider-scoped keys, association/resolution status, and a backend-independent `WindowTracker` contract; unit test covers explicit resolved/ambiguous/unresolved states.
-- [/] Implement logging, provider error taxonomy, and resource lifecycle foundations. **Progress:** shared serializable error kinds with retryable classification implemented and unit-tested; logging/resource lifecycle still pending.
+- [/] Implement logging, provider error taxonomy, and resource lifecycle foundations. **Progress:** shared serializable error taxonomy and validated provider lifecycle state machine implemented; transition tracing and generation-based stale-event rejection added. Structured subscriber/log output configuration and resource cleanup orchestration remain pending.
 - [x] Define and document versioned IPC message schema. **Evidence:** typed request/response/event envelopes in `crates/globalmenu-core/src/ipc.rs`; v1 contract at `docs/architecture/ipc-contract.md`; serialization/version rejection tests.
 - [x] Add unit tests for model validation and serialization edge cases. **Evidence:** four test cases in `globalmenu-core`; `cargo test --workspace` passed in GitHub Actions.
 - [x] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`. **Evidence:** GitHub Actions run 4 succeeded after correcting rustfmt findings; `cargo doc --workspace --no-deps` also passed. Run: https://github.com/majidwat/globalMenu/actions/runs/46718300068.
@@ -146,10 +146,10 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | ChatGPT-assisted implementation | Added identity keys, window tracker contract, IPC v1 schema, version rejection, and serialization tests | CI run 13 passed for format, Clippy, tests, and docs; no desktop runtime yet | `cfca7b3`, `e9a0bc7` | Verified |
 | 2026-12-01 | ChatGPT-assisted implementation | Added minimal AT-SPI probe crate as first executable accessibility-provider spike; README run instructions updated | GitHub Actions run 46720838046 completed successfully: format, Clippy, tests, docs; no live AT-SPI runtime test | `599624d`, `ec87da7`, `d79937d`, `9db77a9`, `16bad08`, `45a3950`, `e5f5eba`, `a6ae47b`, `4bc9494`, `fba4e0e` | Probe API compile + workspace CI verified |
 
-## Active work / blockers
-- **Active tasks:** Native AT-SPI tree mapping/action-state extraction; provider lifecycle/logging foundations; GTK/DBusMenu and AT-SPI providers; window tracking; IPC transport; Noctalia frontend.
+| 2026-12-01 | ChatGPT-assisted implementation | Added provider lifecycle state machine (start/ready/degraded/stop/fail), transition validation, generation counter to reject stale provider events, tracing transition events, and four unit tests | CI pending for lifecycle commit |\n\n## Active work / blockers
+- **Active tasks:** Native AT-SPI role/action/state extraction and event updates; structured logging setup and resource cleanup; GTK/DBusMenu providers; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
-- **Next recommended task:** Wire live AT-SPI Accessible objects into the bounded tree model, then add role/action/state extraction. Do not claim runtime support until tested on Linux with AT-SPI enabled.
+- **Next recommended task:** Implement the first GTK exported-menu provider (`org.gtk.Menus`/`org.gtk.Actions`) using mock D-Bus fixtures; continue AT-SPI action/state extraction as a parallel provider task. Do not claim runtime support until tested on Linux with AT-SPI enabled.
 
 ## Handoff note (update before pausing)
 - **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
@@ -158,7 +158,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - **Commands/tests and results:** `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` PASS; `cargo doc --workspace --no-deps` PASS in GitHub Actions run 4. Local Rust toolchain unavailable in this environment.
 - **Blockers:** No local Rust/Linux Wayland environment available for runtime AT-SPI or compositor tests.
 - **Next step:** Run CI on this tree-model milestone, then map AT-SPI Accessible objects into `AccessibleNode` and use bounded traversal. Desktop runtime verification requires a Linux Wayland/AT-SPI host.
-- **Latest milestone:** Added an action-free bounded traversal abstraction and synthetic JSON tests (stable order/paths, depth and node caps, zero cap). It is not yet connected to live AT-SPI Accessible objects; no runtime bus/menu extraction test.
+- **Latest milestone:** Added provider lifecycle state transitions, generation-scoped event acceptance, transition tracing, and tests. CI validation is pending; no runtime provider daemon exists yet.
 
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
