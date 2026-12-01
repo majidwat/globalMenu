@@ -146,7 +146,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | ChatGPT-assisted implementation | Added identity keys, window tracker contract, IPC v1 schema, version rejection, and serialization tests | CI run 13 passed for format, Clippy, tests, and docs; no desktop runtime yet | `cfca7b3`, `e9a0bc7` | Verified |
 | 2026-12-01 | ChatGPT-assisted implementation | Added minimal AT-SPI probe crate as first executable accessibility-provider spike; README run instructions updated | GitHub Actions run 46720838046 completed successfully: format, Clippy, tests, docs; no live AT-SPI runtime test | `599624d`, `ec87da7`, `d79937d`, `9db77a9`, `16bad08`, `45a3950`, `e5f5eba`, `a6ae47b`, `4bc9494`, `fba4e0e` | Probe API compile + workspace CI verified |
 
-| 2026-12-01 | ChatGPT-assisted implementation | Added provider lifecycle state machine (start/ready/degraded/stop/fail), transition validation, generation counter to reject stale provider events, tracing transition events, and four unit tests | CI pending for lifecycle commit |\n\n## Active work / blockers
+| 2026-12-01 | ChatGPT-assisted implementation | Added provider lifecycle state machine (start/ready/degraded/stop/fail), transition validation, generation counter to reject stale provider events, tracing transition events, and four unit tests | CI pending for lifecycle commit |
+
+## Active work / blockers
 - **Active tasks:** Native AT-SPI role/action/state extraction and event updates; structured logging setup and resource cleanup; GTK/DBusMenu providers; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
 - **Next recommended task:** Implement the first GTK exported-menu provider (`org.gtk.Menus`/`org.gtk.Actions`) using mock D-Bus fixtures; continue AT-SPI action/state extraction as a parallel provider task. Do not claim runtime support until tested on Linux with AT-SPI enabled.
