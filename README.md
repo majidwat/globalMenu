@@ -28,7 +28,8 @@ The workspace includes `globalmenu-core` (menu model, identity and versioned IPC
 
 - Identity API: [crates/globalmenu-core/src/identity.rs](crates/globalmenu-core/src/identity.rs)
 - IPC types: [crates/globalmenu-core/src/ipc.rs](crates/globalmenu-core/src/ipc.rs)
-- Provider errors: [crates/globalmenu-core/src/provider_error.rs](crates/globalmenu-core/src/provider_error.rs)\n- Provider lifecycle: [crates/globalmenu-core/src/lifecycle.rs](crates/globalmenu-core/src/lifecycle.rs)
+- Provider errors: [crates/globalmenu-core/src/provider_error.rs](crates/globalmenu-core/src/provider_error.rs)
+- Provider lifecycle: [crates/globalmenu-core/src/lifecycle.rs](crates/globalmenu-core/src/lifecycle.rs)
 - IPC contract: [docs/architecture/ipc-contract.md](docs/architecture/ipc-contract.md)
 - AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)
 
