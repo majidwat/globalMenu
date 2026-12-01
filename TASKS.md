@@ -26,8 +26,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - `[!]` Blocked (explain below)
 
 ## Current project status
-- Overall status: **Phase 1 research continues; Phase 2 foundation is underway**
-- Current milestone: **Rust workspace, canonical menu model, and CI verified**
+- Overall status: **Phase 2 foundations underway; provider/runtime work has started**
+- Current milestone: **Identity and IPC contracts verified; AT-SPI probe spike added, CI compilation in progress**
 - Active agent: **ChatGPT-assisted implementation/documentation**
 - Last updated: **2026-12-01**
 
@@ -90,6 +90,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [ ] Add mock protocol tests and real-app tests where available.
 
 ### Phase 5 — AT-SPI provider
+- [/] Add a discovery-only AT-SPI registry probe crate (compile/API verification in progress; no runtime accessibility bus testing yet).
 - [ ] Implement application discovery and object traversal.
 - [ ] Recognize menu/menu-item roles and action/state interfaces.
 - [ ] Subscribe to accessible events and handle tree changes.
@@ -142,20 +143,21 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | Initial setup | Created project task ledger and handoff rules | TASKS.md committed; initial commit SHA `6311b3ad3ee16622666cbffa0b0354188b8fc627` | `6311b3a` | Verified |
 | 2026-12-01 | Research agent | Inspected repository and default branch; started GTK/DBusMenu protocol research; added initial survey and draft technology decisions | GitHub tree inspection; cited sources in docs; no build/tests yet | `7c8d649`, `6547753` | Research in progress |
 | 2026-12-01 | Research agent | Added AT-SPI2 and Qt/KDE AppMenu research; reviewed upstream AT-SPI bridge and AmanCode22/global-menu README/plugin entry; restored full survey after correction | Source docs and README reviewed; no live compositor/code tests | `d8a41fd`, `f4d0c6b`, `d96e4f6`, `8fe396b`, `04223a4` | Research ongoing |
-| 2026-12-01 | ChatGPT-assisted implementation | Added app/window identity keys, explicit ambiguous/unresolved resolution, tracker contract, typed IPC v1 request/response/event schema, version validation, serialization tests, and contract documentation; updated README | Added identity + IPC tests; CI pending at time of ledger update; desktop runtime/transport not implemented | `b67c648`, `16c11cc`, `cf90ac0`, `60ac34f`, `dd437c1` | Implemented; awaiting CI |
+| 2026-12-01 | ChatGPT-assisted implementation | Added identity keys, window tracker contract, IPC v1 schema, version rejection, and serialization tests | CI run 13 passed for format, Clippy, tests, and docs; no desktop runtime yet | `cfca7b3`, `e9a0bc7` | Verified |
+| 2026-12-01 | ChatGPT-assisted implementation | Added minimal AT-SPI probe crate as first executable accessibility-provider spike | CI format failure diagnosed; formatting fixes being applied; API/runtime checks pending | `599624d`, `ec87da7`, `d79937d`, `9db77a9`, `16bad08` | In progress |
 
 ## Active work / blockers
-- **Active tasks:** Phase 1 remaining source/runtime verification; Phase 2 lifecycle/logging foundations; Phase 3–7 providers, daemon transport, and frontend; AT-SPI probe.
+- **Active tasks:** AT-SPI probe compilation/API validation; provider lifecycle/logging foundations; GTK/DBusMenu and AT-SPI providers; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
-- **Next recommended task:** Add a minimal AT-SPI probe/provider spike with feature-gated dependencies and CI compile tests, then implement lifecycle/error/logging foundations. Do not claim desktop runtime support until tested.
+- **Next recommended task:** Verify and correct the AT-SPI probe API in CI, then expand it from registry discovery into accessible-tree traversal. Do not claim runtime support until tested on Linux with AT-SPI enabled.
 
 ## Handoff note (update before pausing)
-- **Completed:** Repository inspection; initial GTK/DBusMenu survey; AT-SPI2 interface/event review; Qt/KDE AppMenu Wayland protocol survey; upstream README/AT-SPI architecture review; AmanCode22 README/plugin-directory review; app/window identity abstraction and IPC v1 contract.
-- **In progress:** Remaining Phase 1 protocol/platform verification; lifecycle/logging; provider and transport implementation.
-- **Files changed (current milestone):** `crates/globalmenu-core/src/identity.rs`, `crates/globalmenu-core/src/ipc.rs`, `crates/globalmenu-core/src/lib.rs`, `docs/architecture/ipc-contract.md`, `README.md`, `TASKS.md`; previous research files remain in repo.
+- **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
+- **In progress:** AT-SPI probe compilation/API validation; provider and transport implementation; lifecycle/logging.
+- **Files changed (latest):** `crates/globalmenu-atspi-probe/`, workspace `Cargo.toml`, `crates/globalmenu-core/src/identity.rs`, `ipc.rs`, README, `TASKS.md`, IPC contract doc.
 - **Commands/tests and results:** `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` PASS; `cargo doc --workspace --no-deps` PASS in GitHub Actions run 4. Local Rust toolchain unavailable in this environment.
 - **Blockers:** No local Rust/Linux Wayland environment available for runtime AT-SPI or compositor tests.
-- **Next step:** Add AT-SPI probe/provider spike, then lifecycle/error/logging primitives and transport framing. Desktop runtime verification requires a Linux Wayland/AT-SPI host.
+- **Next step:** Get the probe compiling in CI, fix any API errors, then add a small tree walker with bounded depth and no action invocation. Desktop runtime verification requires a Linux Wayland/AT-SPI host.
 - **Latest milestone:** app/window identity abstraction and typed IPC v1 added. This is contract/foundation work only; no transport or live desktop tracking exists yet.
 
 ## Update policy
