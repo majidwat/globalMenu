@@ -71,8 +71,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`. **Evidence:** GitHub Actions run 4 succeeded after correcting rustfmt findings; `cargo doc --workspace --no-deps` also passed. Run: https://github.com/majidwat/globalMenu/actions/runs/46718300068.
 
 ### Phase 3 — GTK provider
-- [/] Implement GTK menu discovery and `org.gtk.Menus` retrieval. **Progress:** transport-independent normalizer plus a typed `GtkMenuTransport` boundary and `Start` result graph decoder are implemented. The decoder resolves `(group, menu)` section/submenu links, preserves action/target/accelerator attributes, and rejects missing targets, duplicate menu records, malformed links, and cycles. A concrete synchronous zbus session-bus adapter calls `org.gtk.Menus.Start/End` and decodes string/bool attributes plus `(group, menu)` links. CI run 46734082216 passed format, Clippy, tests, and docs. Runtime discovery, protocol fixture validation, and handling of additional GTK variant types remain pending.
-- [ ] Implement `org.gtk.Actions` and action/target mapping.
+- [/] Implement GTK menu discovery and `org.gtk.Menus` retrieval. **Progress:** transport-independent normalizer plus a typed `GtkMenuTransport` boundary and `Start` result graph decoder are implemented. The decoder resolves `(group, menu)` section/submenu links, preserves action/target/accelerator attributes, and rejects missing targets, duplicate menu records, malformed links, and cycles. A concrete synchronous zbus session-bus adapter calls `org.gtk.Menus.Start/End` and decodes string/bool attributes plus `(group, menu)` links. A separate read-only `org.gtk.Actions` adapter calls `List` and `DescribeAll`, preserving enabled state, parameter type, and raw variant state values. CI run 46734082216 passed the menu transport; CI run 46734386263 passed the actions adapter (format, Clippy, tests, docs). Runtime discovery, protocol fixture validation, action activation, change signals, and handling of additional GTK variant types remain pending.
+- [/] Implement `org.gtk.Actions` and action/target mapping. **Progress:** read-only zbus calls for `List` and `DescribeAll` are implemented; enabled state, parameter type, and raw state variants are retained. `Describe`, `Activate`, `SetState`, change-signal subscriptions, action/menu namespace merging, and mapping into the canonical menu model remain pending.
 - [ ] Preserve sections, links, action targets, state, and accelerators.
 - [ ] Implement verified dynamic submenu lifecycle (`submenu-action` semantics).
 - [ ] Implement change notifications and safe subscription cleanup.
@@ -139,6 +139,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 
 ## Work log
 | 2026-12-01 | ChatGPT-assisted implementation | Added a zbus blocking session-bus adapter for `org.gtk.Menus` Start/End and exposed it from the GTK provider crate | CI run 46734082216 PASS: format, Clippy, tests, docs; no live GTK session-bus integration test yet | `cf815ba` | CI verified |
+| 2026-12-01 | ChatGPT-assisted implementation | Added a read-only zbus adapter for `org.gtk.Actions` List/DescribeAll; preserves enabled flags, declared parameter signatures, and raw state variants; updated README and ledger | CI run 46734386263 PASS: format, Clippy, tests, docs; no D-Bus fixture or live GTK app test yet | `1652fa8`, `b59e51c`, `a54c30a` | CI verified; runtime pending |
 | Date (UTC) | Agent | Task / change | Tests / evidence | Commit / PR | Status |
 |---|---|---|---|---|
 | 2026-12-01 | Initial setup | Created project task ledger and handoff rules | TASKS.md committed; initial commit SHA `6311b3ad3ee16622666cbffa0b0354188b8fc627` | `6311b3a` | Verified |
@@ -153,7 +154,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 ## Active work / blockers
 - **Active tasks:** Add D-Bus fixtures and real-session tests for the zbus GTK `org.gtk.Menus` Start/End adapter; then implement `org.gtk.Actions` List/Describe/DescribeAll/Activate/SetState; native AT-SPI role/action/state extraction and events; structured logging setup/resource cleanup; DBusMenu provider; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
-- **Next recommended task:** Add D-Bus fixture tests for the concrete zbus `org.gtk.Menus` transport, then implement the verified `org.gtk.Actions` description/state/activation contract and mock/session-bus integration tests. Do not claim runtime support until tested on Linux with AT-SPI enabled.
+- **Next recommended task:** Add D-Bus fixture tests for the concrete zbus menu/actions transports, then implement typed `Activate`/`SetState` and Changed-signal subscriptions with safe action namespace merging. Do not claim runtime support until tested on Linux with AT-SPI enabled.
 
 ## Handoff note (update before pausing)
 - **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
