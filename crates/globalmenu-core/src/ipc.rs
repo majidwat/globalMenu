@@ -149,7 +149,7 @@ mod tests {
             envelope.validate_version(),
             Err(IpcVersionError {
                 expected: IPC_SCHEMA_VERSION,
-                received: 999
+                received: 999,
             })
         );
     }
