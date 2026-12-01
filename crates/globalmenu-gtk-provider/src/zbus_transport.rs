@@ -21,7 +21,10 @@ pub struct ZbusGtkMenuTransport {
 
 impl ZbusGtkMenuTransport {
     /// Connect to the user's session bus and bind to the application's menu object.
-    pub fn session(destination: impl Into<String>, object_path: impl Into<String>) -> TransportResult<Self> {
+    pub fn session(
+        destination: impl Into<String>,
+        object_path: impl Into<String>,
+    ) -> TransportResult<Self> {
         Ok(Self {
             connection: Connection::session()?,
             destination: destination.into(),
@@ -53,7 +56,9 @@ impl GtkMenuTransport for ZbusGtkMenuTransport {
                     .map(|attributes| GtkWireItem {
                         attributes: attributes
                             .into_iter()
-                            .filter_map(|(name, value)| decode_attribute(&name, value).map(|v| (name, v)))
+                            .filter_map(|(name, value)| {
+                                decode_attribute(&name, value).map(|v| (name, v))
+                            })
                             .collect(),
                     })
                     .collect();
