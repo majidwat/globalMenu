@@ -1,9 +1,10 @@
-pub mod protocol;
 //! Transport-independent normalization of GTK exported menu model data.
 //!
 //! The D-Bus adapter is intentionally separate: this crate only converts already
 //! retrieved menu/action descriptions into the canonical model. It never guesses
 //! action availability or invokes application actions.
+
+pub mod protocol;
 use globalmenu_core::{
     ActionRef, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance,
     MenuSnapshot, MenuSource, ToggleState,
