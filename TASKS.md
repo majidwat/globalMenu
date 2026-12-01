@@ -65,7 +65,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Initialize Rust workspace with minimal justified model/serialization dependencies. **Evidence:** root Cargo workspace and `globalmenu-core` crate committed.
 - [x] Implement canonical menu model and stable source-specific IDs. **Evidence:** `crates/globalmenu-core/src/lib.rs` contains recursive menu types, opaque actions, source/completeness metadata, and validator; CI passed.
 - [x] Implement application/window identity abstractions. **Evidence:** `crates/globalmenu-core/src/identity.rs` defines provider-scoped keys, association/resolution status, and a backend-independent `WindowTracker` contract; unit test covers explicit resolved/ambiguous/unresolved states.
-- [ ] Implement logging, provider error taxonomy, and resource lifecycle foundations.
+- [/] Implement logging, provider error taxonomy, and resource lifecycle foundations. **Progress:** shared serializable error kinds with retryable classification implemented and unit-tested; logging/resource lifecycle still pending.
 - [x] Define and document versioned IPC message schema. **Evidence:** typed request/response/event envelopes in `crates/globalmenu-core/src/ipc.rs`; v1 contract at `docs/architecture/ipc-contract.md`; serialization/version rejection tests.
 - [x] Add unit tests for model validation and serialization edge cases. **Evidence:** four test cases in `globalmenu-core`; `cargo test --workspace` passed in GitHub Actions.
 - [x] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`. **Evidence:** GitHub Actions run 4 succeeded after correcting rustfmt findings; `cargo doc --workspace --no-deps` also passed. Run: https://github.com/majidwat/globalMenu/actions/runs/46718300068.
