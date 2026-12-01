@@ -1,7 +1,7 @@
 //! Read-only zbus transport for GTK's exported action groups.
- //!
+//!
 //! Action activation is intentionally not exposed yet: callers must validate
- //! the action's declared parameter type and construct a matching GVariant.
+//! the action's declared parameter type and construct a matching GVariant.
 use std::collections::BTreeMap;
 use std::error::Error;
 use zbus::blocking::{Connection, Proxy};
