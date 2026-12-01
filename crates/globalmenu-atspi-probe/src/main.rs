@@ -1,7 +1,7 @@
 //! AT-SPI registry discovery and bounded, action-free accessibility-tree probe.
 use atspi::{
-    proxy::accessible::ObjectRefExt,
     AccessibilityConnection,
+    proxy::accessible::ObjectRefExt,
 };
 use globalmenu_atspi_probe::tree::{NodeRecord, TraversalReport};
 
