@@ -63,7 +63,6 @@ impl ZbusGtkActionsTransport {
         Ok(wire
             .into_iter()
             .map(|(name, (enabled, parameter_type, state))| {
-                let parameter_type = parameter_type;
                 (
                     name,
                     GtkActionDescription {
