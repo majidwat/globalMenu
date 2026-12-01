@@ -81,7 +81,7 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
         }
         return None;
     }
-    if let Ok(value) = String::try_from(value) {
+    if let Ok(value) = String::try_from(value.clone()) {
         return Some(GtkAttribute::String(value));
     }
     if let Ok(value) = bool::try_from(value) {
