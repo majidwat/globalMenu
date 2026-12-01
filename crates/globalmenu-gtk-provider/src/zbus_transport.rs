@@ -49,8 +49,7 @@ impl GtkMenuTransport for ZbusGtkMenuTransport {
 
     fn start(&mut self, groups: &[u32]) -> Result<Vec<GtkWireMenu>, Self::Error> {
         let proxy = self.proxy()?;
-        let wire: GtkWireResponse =
-            proxy.call("Start", &(groups,))?;
+        let wire: GtkWireResponse = proxy.call("Start", &(groups,))?;
         wire.into_iter()
             .map(|(group, id, items)| {
                 let items = items
