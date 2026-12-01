@@ -16,7 +16,12 @@ pub enum MenuRoleKind {
 /// Normalize AT-SPI role text to menu-oriented categories. Role text remains stored
 /// alongside the category because provider implementations may use differing labels.
 pub fn classify_role(role: &str) -> MenuRoleKind {
-    match role.trim().to_ascii_lowercase().replace(['_', '-'], " ").as_str() {
+    match role
+        .trim()
+        .to_ascii_lowercase()
+        .replace(['_', '-'], " ")
+        .as_str()
+    {
         "menu bar" | "menubar" => MenuRoleKind::MenuBar,
         "menu" | "popup menu" => MenuRoleKind::Menu,
         "menu item" | "menuitem" => MenuRoleKind::MenuItem,
