@@ -23,7 +23,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Current Rust workspace
 
-The workspace includes `globalmenu-core` (menu model, identity and versioned IPC contracts) and `globalmenu-atspi-probe` (registry connectivity/discovery only). The probe only checks AT-SPI registry connectivity; the reusable `tree` module includes an action-free, bounded traversal model with fixture tests, including a normalized classifier for common menu roles, and the probe now walks live accessible objects with depth/node limits and emits JSON diagnostics; live runtime testing is still pending.
+The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and versioned IPC contracts), `globalmenu-atspi-probe`, and `globalmenu-gtk-provider` (transport-independent normalization of decoded GTK menu entries; D-Bus retrieval is not yet implemented). The probe only checks AT-SPI registry connectivity; the reusable `tree` module includes an action-free, bounded traversal model with fixture tests, including a normalized classifier for common menu roles, and the probe now walks live accessible objects with depth/node limits and emits JSON diagnostics; live runtime testing is still pending.
 
 
 - Identity API: [crates/globalmenu-core/src/identity.rs](crates/globalmenu-core/src/identity.rs)
@@ -31,7 +31,7 @@ The workspace includes `globalmenu-core` (menu model, identity and versioned IPC
 - Provider errors: [crates/globalmenu-core/src/provider_error.rs](crates/globalmenu-core/src/provider_error.rs)
 - Provider lifecycle: [crates/globalmenu-core/src/lifecycle.rs](crates/globalmenu-core/src/lifecycle.rs)
 - IPC contract: [docs/architecture/ipc-contract.md](docs/architecture/ipc-contract.md)
-- AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)
+- AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)\n- GTK provider normalizer: [crates/globalmenu-gtk-provider](crates/globalmenu-gtk-provider)
 
 ### AT-SPI probe (Linux desktop)
 
