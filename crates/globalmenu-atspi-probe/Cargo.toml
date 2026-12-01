@@ -9,3 +9,5 @@ description = "Discovery-only AT-SPI registry probe for Global Menu"
 [dependencies]
 atspi = "0.30"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
