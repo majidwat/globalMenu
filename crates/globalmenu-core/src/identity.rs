@@ -104,9 +104,18 @@ mod tests {
 
     #[test]
     fn application_resolution_states_are_explicit() {
-        let key = ApplicationKey { namespace: "desktop_id".into(), value: "org.example.App".into() };
+        let key = ApplicationKey {
+            namespace: "desktop_id".into(),
+            value: "org.example.App".into(),
+        };
         assert_eq!(ApplicationResolution::resolved(key.clone()).candidates, vec![key]);
-        assert_eq!(ApplicationResolution::unresolved("missing app id").status, ResolutionStatus::Unresolved);
-        assert_eq!(ApplicationResolution::ambiguous(vec![], "multiple matches").status, ResolutionStatus::Ambiguous);
+        assert_eq!(
+            ApplicationResolution::unresolved("missing app id").status,
+            ResolutionStatus::Unresolved
+        );
+        assert_eq!(
+            ApplicationResolution::ambiguous(vec![], "multiple matches").status,
+            ResolutionStatus::Ambiguous
+        );
     }
 }
