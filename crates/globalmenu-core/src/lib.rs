@@ -4,6 +4,9 @@
 //! provider-specific action identifiers opaque and carries source provenance so
 //! native menus are not confused with heuristic/fallback entries.
 
+pub mod identity;
+pub mod ipc;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
