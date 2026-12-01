@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/globalmenu-core"]
+members = ["crates/globalmenu-core", "crates/globalmenu-atspi-probe"]
 
 [workspace.package]
 version = "0.1.0"
