@@ -147,7 +147,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | ChatGPT-assisted implementation | Added minimal AT-SPI probe crate as first executable accessibility-provider spike; README run instructions updated | GitHub Actions run 46720838046 completed successfully: format, Clippy, tests, docs; no live AT-SPI runtime test | `599624d`, `ec87da7`, `d79937d`, `9db77a9`, `16bad08`, `45a3950`, `e5f5eba`, `a6ae47b`, `4bc9494`, `fba4e0e` | Probe API compile + workspace CI verified |
 
 ## Active work / blockers
-- **Active tasks:** Native AT-SPI node mapping; provider lifecycle/logging foundations; GTK/DBusMenu and AT-SPI providers; window tracking; IPC transport; Noctalia frontend.
+- **Active tasks:** Native AT-SPI tree mapping/action-state extraction; provider lifecycle/logging foundations; GTK/DBusMenu and AT-SPI providers; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
 - **Next recommended task:** Wire live AT-SPI Accessible objects into the bounded tree model, then add role/action/state extraction. Do not claim runtime support until tested on Linux with AT-SPI enabled.
 
