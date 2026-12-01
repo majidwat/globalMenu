@@ -73,8 +73,8 @@ pub fn decode_menu_graph(
     decode_one(&index, (root_group, root_menu), &mut HashSet::new())
 }
 
-fn decode_one<'a>(
-    menus: &HashMap<(u32, u32), &'a GtkWireMenu>,
+fn decode_one(
+    menus: &HashMap<(u32, u32), &GtkWireMenu>,
     key: (u32, u32),
     active: &mut HashSet<(u32, u32)>,
 ) -> Result<Vec<GtkMenuEntry>, GtkProtocolError> {
@@ -136,9 +136,12 @@ fn string_attr(attrs: &BTreeMap<String, GtkAttribute>, name: &str) -> Option<Str
         _ => None,
     }
 }
+type GtkMenuKey = (u32, u32);
+type GtkMenuLink = (GtkLinkKind, GtkMenuKey);
+
 fn link_attr(
     attrs: &BTreeMap<String, GtkAttribute>,
-) -> Result<Option<(GtkLinkKind, (u32, u32))>, GtkProtocolError> {
+) -> Result<Option<GtkMenuLink>, GtkProtocolError> {
     for (name, kind) in [
         (":submenu", GtkLinkKind::Submenu),
         (":section", GtkLinkKind::Section),
