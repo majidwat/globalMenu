@@ -1,7 +1,7 @@
 # Compositor IPC survey: Hyprland, niri, Sway
 
 Date: 2026-12-01  
-Status: Initial comparison. Primary docs reviewed for Hyprland/Sway; niri behavior is based on upstream Noctalia AppMenu bridge documentation and must be checked against current official IPC docs/runtime.
+Status: Initial comparison. Primary docs reviewed for all three compositor IPCs; protocol/runtime/version compatibility and target release testing remain.
 
 ## Cross-compositor baseline
 
@@ -21,7 +21,7 @@ Sway IPC uses a UNIX socket whose path is exposed by `SWAYSOCK` (or `sway --get-
 
 ## niri
 
-The upstream Noctalia AppMenu bridge documents using `niri msg --json event-stream` for `WindowFocusChanged` and `niri msg --json windows` to map window IDs to PID/app_id/title. That is a useful documented example, but official niri IPC semantics and version compatibility have not yet been reviewed here. We must verify official docs before implementing an adapter.
+Official niri IPC provides JSON requests/replies over the UNIX socket in `$NIRI_SOCKET`. Requests are newline-delimited JSON; replies are JSON `Ok` or `Err). The `--json event-stream` request continuously emits events and provides the complete current state up-front, followed by updates, which is intended to avoid desynchronization and polling. Official IPC includes `FocusedWindow`, `Windows`, and `EventStream` requests. Existing upstream Noctalia AppMenu uses niri event stream and window list to associate focused window with PID/app_id/title; this is reference implementation evidence, not our runtime test.
 
 ## Architecture recommendation
 
@@ -38,12 +38,12 @@ The upstream Noctalia AppMenu bridge documents using `niri msg --json event-stre
 - Hyprland official IPC: https://wiki.hypr.land/ipc/
 - Hyprland official event list: https://wiki.hypr.land/0.52.0/plugins/development/event-list/
 - Sway official IPC manual: https://github.com/swaywm/sway/blob/master/sway/sway-ipc.7.scd
+- niri official IPC docs: https://niri-wm.github.io/niri/IPC.html
+- niri IPC request types: https://niri-wm.github.io/niri/niri_ipc/enum.Request.html
 - wlr foreign-toplevel protocol: https://wayland.app/protocols/wlr-foreign-toplevel-management-unstable-v1
-- niri IPC/event-stream implementation context (upstream reference, not official source review): https://github.com/yolo-labz/noctalia-appmenu/blob/main/docs/architecture/atspi.md
 
 ## Remaining
 
-- Review current official niri IPC docs.
 - Confirm protocol advertisement and version in target compositor releases.
 - Determine if the generic foreign-toplevel protocol supplies sufficient focused-window identity; if not, prototype optional adapter data.
 - Validate the selected approach on Hyprland, niri, and Sway.
