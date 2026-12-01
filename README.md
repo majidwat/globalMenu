@@ -23,7 +23,12 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Current Rust workspace
 
-The first crate is `globalmenu-core`, a provider-independent serialized menu model and basic invariant validator. It does not connect to D-Bus, AT-SPI, Wayland, or Noctalia yet.
+The `globalmenu-core` crate now contains the provider-independent menu model, explicit app/window identity and resolution types, a window-tracker adapter contract, and a typed/versioned JSON IPC schema. No D-Bus, AT-SPI, Wayland tracker, daemon transport, or Noctalia frontend is wired up yet.
+
+
+- Identity API: [crates/globalmenu-core/src/identity.rs](crates/globalmenu-core/src/identity.rs)
+- IPC types: [crates/globalmenu-core/src/ipc.rs](crates/globalmenu-core/src/ipc.rs)
+- IPC contract: [docs/architecture/ipc-contract.md](docs/architecture/ipc-contract.md)
 
 ## Build and test
 
