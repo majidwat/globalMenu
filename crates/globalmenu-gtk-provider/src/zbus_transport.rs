@@ -11,6 +11,8 @@ use zbus::zvariant::OwnedValue;
 const GTK_MENUS_INTERFACE: &str = "org.gtk.Menus";
 
 type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
+type GtkWireAttributes = BTreeMap<String, OwnedValue>;
+type GtkWireResponse = Vec<(u32, u32, Vec<GtkWireAttributes>)>;
 
 /// A session-bus client bound to one GTK application's exported menu object.
 pub struct ZbusGtkMenuTransport {
@@ -47,7 +49,7 @@ impl GtkMenuTransport for ZbusGtkMenuTransport {
 
     fn start(&mut self, groups: &[u32]) -> Result<Vec<GtkWireMenu>, Self::Error> {
         let proxy = self.proxy()?;
-        let wire: Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)> =
+        let wire: GtkWireResponse =
             proxy.call("Start", &(groups,))?;
         wire.into_iter()
             .map(|(group, id, items)| {
