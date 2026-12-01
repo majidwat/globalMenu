@@ -1,0 +1,12 @@
+[package]
+name = "globalmenu-gtk-provider"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "GTK exported menu/action normalization for Global Menu"
+
+[dependencies]
+globalmenu-core = { path = "../globalmenu-core" }
+serde.workspace = true
+serde_json.workspace = true
