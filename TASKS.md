@@ -71,7 +71,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`. **Evidence:** GitHub Actions run 4 succeeded after correcting rustfmt findings; `cargo doc --workspace --no-deps` also passed. Run: https://github.com/majidwat/globalMenu/actions/runs/46718300068.
 
 ### Phase 3 — GTK provider
-- [/] Implement GTK menu discovery and `org.gtk.Menus` retrieval. **Progress:** transport-independent normalizer added for decoded menu entries, nested sections/submenus, action names/targets, enabled/visible state, accelerators, and boolean toggle state. D-Bus discovery/retrieval is not wired yet.
+- [/] Implement GTK menu discovery and `org.gtk.Menus` retrieval. **Progress:** transport-independent normalizer plus a typed `GtkMenuTransport` boundary and `Start` result graph decoder are implemented. The decoder resolves `(group, menu)` section/submenu links, preserves action/target/accelerator attributes, and rejects missing targets, duplicate menu records, malformed links, and cycles. A concrete zbus session-bus adapter and real GTK discovery are still pending.
 - [ ] Implement `org.gtk.Actions` and action/target mapping.
 - [ ] Preserve sections, links, action targets, state, and accelerators.
 - [ ] Implement verified dynamic submenu lifecycle (`submenu-action` semantics).
@@ -147,12 +147,12 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | ChatGPT-assisted implementation | Added minimal AT-SPI probe crate as first executable accessibility-provider spike; README run instructions updated | GitHub Actions run 46720838046 completed successfully: format, Clippy, tests, docs; no live AT-SPI runtime test | `599624d`, `ec87da7`, `d79937d`, `9db77a9`, `16bad08`, `45a3950`, `e5f5eba`, `a6ae47b`, `4bc9494`, `fba4e0e` | Probe API compile + workspace CI verified |
 
 | 2026-12-01 | ChatGPT-assisted implementation | Added provider lifecycle state machine (start/ready/degraded/stop/fail), transition validation, generation counter to reject stale provider events, tracing transition events, and four unit tests | CI run 46724397797 PASS: format, Clippy, tests, docs |
-| 2026-12-01 | ChatGPT-assisted implementation | Created GTK provider crate with a transport-independent decoder/normalizer preserving nested sections/submenus, GTK action namespace and target, action enabled state, visibility, accelerators, and boolean toggle state; added fixture tests | CI pending for this commit; no D-Bus transport or real GTK app test |
+| 2026-12-01 | ChatGPT-assisted implementation | Created GTK provider normalizer, typed menu transport contract, and GTK menu graph decoder for nested group/menu links; added fixture tests for nested menus, missing targets, malformed links, duplicate records, and cycles | CI run 46725047277 passed for the normalizer milestone; protocol decoder CI is pending; no concrete D-Bus transport or real GTK app test |
 
 ## Active work / blockers
-- **Active tasks:** GTK `org.gtk.Menus` D-Bus discovery/retrieval and `org.gtk.Actions` mapping; native AT-SPI role/action/state extraction and events; structured logging setup/resource cleanup; DBusMenu provider; window tracking; IPC transport; Noctalia frontend.
+- **Active tasks:** Implement concrete zbus adapter for GTK `org.gtk.Menus` Start/End and `org.gtk.Actions` Describe/Activate; native AT-SPI role/action/state extraction and events; structured logging setup/resource cleanup; DBusMenu provider; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
-- **Next recommended task:** Implement the first GTK exported-menu provider (`org.gtk.Menus`/`org.gtk.Actions`) using mock D-Bus fixtures; continue AT-SPI action/state extraction as a parallel provider task. Do not claim runtime support until tested on Linux with AT-SPI enabled.
+- **Next recommended task:** Implement the concrete zbus session-bus transport for the typed GTK menu contract, then read `org.gtk.Actions` descriptions and add mock/session-bus integration tests. Do not claim runtime support until tested on Linux with AT-SPI enabled.
 
 ## Handoff note (update before pausing)
 - **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
