@@ -1,6 +1,32 @@
 //! Bounded, action-free traversal model for AT-SPI menu tree diagnostics.
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MenuRoleKind {
+    MenuBar,
+    Menu,
+    MenuItem,
+    CheckMenuItem,
+    RadioMenuItem,
+    Separator,
+    Other,
+}
+
+/// Normalize AT-SPI role text to menu-oriented categories. Role text remains stored
+/// alongside the category because provider implementations may use differing labels.
+pub fn classify_role(role: &str) -> MenuRoleKind {
+    match role.trim().to_ascii_lowercase().replace(['_', '-'], " ").as_str() {
+        "menu bar" | "menubar" => MenuRoleKind::MenuBar,
+        "menu" | "popup menu" => MenuRoleKind::Menu,
+        "menu item" | "menuitem" => MenuRoleKind::MenuItem,
+        "check menu item" | "checkmenuitem" => MenuRoleKind::CheckMenuItem,
+        "radio menu item" | "radiomenuitem" => MenuRoleKind::RadioMenuItem,
+        "separator" | "menu separator" => MenuRoleKind::Separator,
+        _ => MenuRoleKind::Other,
+    }
+}
+
 /// JSON-shaped accessibility node. The live AT-SPI adapter will map native objects into this
 /// representation before traversal, so traversal policy can be tested without a desktop session.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
