@@ -274,7 +274,6 @@ mod registrar_tests {
     }
 }
 
-
 #[cfg(test)]
 mod property_value_tests {
     use super::*;
@@ -296,6 +295,9 @@ mod property_value_tests {
         let decoded = decode_properties(properties);
         assert_eq!(decoded["shortcut"], serde_json::json!([["CTRL", "O"]]));
         assert_eq!(decoded["icon-data"], serde_json::json!([0, 127, 255]));
-        assert_eq!(decoded["custom-counter"], serde_json::json!(4_294_967_296_i64));
+        assert_eq!(
+            decoded["custom-counter"],
+            serde_json::json!(4_294_967_296_i64)
+        );
     }
 }
