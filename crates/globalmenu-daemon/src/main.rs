@@ -97,7 +97,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 for window in windows {
                     match provider.endpoint_key(&window) {
                         Ok(Some(key)) if key == endpoint_key => {
-                            if let Err(error) = handler.handle_dbusmenu_signal(&window, signal.clone()) {
+                            if let Err(error) =
+                                handler.handle_dbusmenu_signal(&window, signal.clone())
+                            {
                                 eprintln!("DBusMenu event handling failed: {error:?}");
                             }
                         }
