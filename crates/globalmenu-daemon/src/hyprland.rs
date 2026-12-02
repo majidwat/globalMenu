@@ -70,7 +70,9 @@ impl HyprlandWindowTracker {
     fn socket_path(runtime_dir: &Path, signature: &str) -> Result<PathBuf, WindowTrackerError> {
         let mut components = Path::new(signature).components();
         if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() {
-            return Err(Self::error("HYPRLAND_INSTANCE_SIGNATURE must be a single path component"));
+            return Err(Self::error(
+                "HYPRLAND_INSTANCE_SIGNATURE must be a single path component",
+            ));
         }
         Ok(runtime_dir
             .join("hypr")
@@ -255,7 +257,14 @@ mod tests {
     #[test]
     fn rejects_hyprland_signatures_that_escape_the_runtime_directory() {
         let runtime = Path::new("/run/user/1000");
-        for signature in ["", ".", "..", "../other", "nested/session", "/tmp/elsewhere"] {
+        for signature in [
+            "",
+            ".",
+            "..",
+            "../other",
+            "nested/session",
+            "/tmp/elsewhere",
+        ] {
             assert!(HyprlandWindowTracker::socket_path(runtime, signature).is_err());
         }
         assert_eq!(
