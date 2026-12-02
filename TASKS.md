@@ -108,6 +108,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [ ] Test against real GTK/Qt apps and document provider limitations.
 
 ### Phase 6 — Window tracking
+- [x] Implement Hyprland adapter and active-window/focus tracking. **Evidence:** `crates/globalmenu-daemon/src/hyprland.rs` reads the Hyprland command socket, parses `j/clients` and `j/activewindow`, maps address/class/title/PID/focus to WindowAssociation, bounds response size/timeouts, and stops reading when complete JSON arrives. The daemon auto-registers this tracker when Hyprland environment/socket are present. Parser and socket-framing tests pass; CI run 46828663316 passed format, Clippy, workspace tests, and docs. No live Hyprland session test.
 - [x] Implement window tracker interface independent of compositor. **Evidence:** `globalmenu-core::identity::WindowTracker` is backend-independent and covered by core tests.
 - [x] Implement Hyprland adapter and active-window/focus tracking. **Evidence:** `crates/globalmenu-daemon/src/hyprland.rs` queries `j/activewindow` and `j/clients`, maps window address/class/PID/title, filters unmapped windows, and marks focus; fixture tests cover focus and invalid JSON. CI run 46828338463 passed format, Clippy, tests, and docs. Live Hyprland session validation pending.
 - [/] Connect focused application/window to menu provider selection. **Progress:** daemon dispatcher resolves requested window IDs through the registered tracker and passes associations to providers; automatic endpoint discovery and focus-change event fan-out remain pending.
@@ -218,3 +219,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 
 
 | 2026-12-02 | ChatGPT-assisted implementation | Added Hyprland IPC window tracker, registered GTK/DBusMenu adapters at daemon startup, and made Hyprland tracker initialization optional from session environment; fixed rustfmt and added the missing serde dependency | CI run 46828338463 PASS: format, Clippy, workspace tests, docs. Follow-up duplicate-dependency cleanup run pending; no live Hyprland/GTK/DBusMenu session test | `e1062065`, `a88788c`, `50907d4`, `fa2281a`, `50c3c96` | Code CI verified; live runtime and endpoint discovery pending |
+
+| 2026-12-02 | ChatGPT-assisted implementation | Added Hyprland window tracker using the command socket, bounded JSON parsing, active-window focus mapping, optional startup registration, and tests for client parsing and JSON completion without peer EOF | CI run 46828663316 PASS: format, Clippy, workspace tests, docs; no live Hyprland session | `e106206`, `a88788c`, `50907d4`, `18cea08`, `fa2281a`, `20df693`, `450d6a1`, `0b86883` | Tracker CI verified; live session and other compositors pending |
