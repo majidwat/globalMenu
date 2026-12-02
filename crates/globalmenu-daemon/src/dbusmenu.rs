@@ -271,6 +271,20 @@ mod tests {
     }
 
     #[test]
+    fn application_id_is_filled_from_the_configuration_key_when_missing() {
+        let provider = DbusMenuProvider::new();
+        let mut configured = endpoint();
+        configured.application_id = None;
+        provider
+            .register_application_endpoint("org.example.App", configured)
+            .unwrap();
+        assert_eq!(
+            provider.endpoint(&application_window()).unwrap().application_id.as_deref(),
+            Some("org.example.App")
+        );
+    }
+
+    #[test]
     fn endpoint_registry_rejects_empty_and_duplicate_bindings() {
         let provider = DbusMenuProvider::new();
         assert!(provider.register_endpoint("window-1", endpoint()).is_ok());
