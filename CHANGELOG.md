@@ -29,11 +29,10 @@ claim of broad desktop runtime compatibility.
   provenance/completeness, async submenu loading, and daemon errors.
 
 ### Known limitations
-- Automatic GTK/DBusMenu endpoint discovery and registrar integration are not
-  implemented; endpoint bus names and object paths must be configured manually.
-- AT-SPI is a bounded diagnostic probe, not yet a menu provider.
-- GTK actions requiring GVariant parameters are not activated.
-- Provider signal-to-cache updates and daemon event broadcasting are not wired.
-- Only Hyprland has a window tracker; niri/Sway and other compositors are not
-  implemented.
-- Live GTK/DBusMenu/Hyprland/Noctalia desktop testing has not yet been performed.
+- The release is a development preview, not a fully certified desktop product.
+- GTK automatic discovery supports PID-verified XWayland window properties and the native-Wayland GApplication application-wide convention. Native-Wayland DBusMenu has no standard registrar and needs explicit endpoint configuration.
+- GTK action targets support common scalar and composite GVariant signatures; unsupported signatures fail explicitly rather than being coerced.
+- AT-SPI is a partial fallback. Its live GTK fixture validates discovery, action activation, event delivery, registry restart recovery, and stale-action rejection; a live Qt AT-SPI fixture and broad application compatibility remain unverified.
+- Hyprland is the only implemented compositor tracker. niri/Sway adapters are not included.
+- End-to-end Noctalia/Hyprland focus switching, multi-window behavior, and interactive menu actions still require acceptance testing in a real desktop session.
+- LibreOffice CI verifies GTK VCL export presence, not full menu completeness or Rust-provider activation.
