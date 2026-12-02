@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::io::{Error as IoError, ErrorKind};
 use zbus::blocking::{Connection, Proxy};
+use zbus::blocking::proxy::SignalIterator;
+use zbus::message::Message;
 use zbus::zvariant::OwnedValue;
 
 const GTK_ACTIONS_INTERFACE: &str = "org.gtk.Actions";
@@ -13,6 +15,21 @@ const GTK_ACTIONS_INTERFACE: &str = "org.gtk.Actions";
 type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 type WireActionDescription = (bool, String, Vec<OwnedValue>);
 type WireActionDescriptions = BTreeMap<String, WireActionDescription>;
+type WireChanged = (
+    Vec<String>,
+    BTreeMap<String, bool>,
+    BTreeMap<String, OwnedValue>,
+    WireActionDescriptions,
+);
+
+/// Decoded payload of the GTK `org.gtk.Actions.Changed` signal.
+#[derive(Default)]
+pub struct GtkActionsChanged {
+    pub removed: Vec<String>,
+    pub enabled: BTreeMap<String, bool>,
+    pub state: BTreeMap<String, OwnedValue>,
+    pub descriptions: BTreeMap<String, GtkActionDescription>,
+}
 
 /// Description of one exported GTK action.
 ///
@@ -115,6 +132,15 @@ impl ZbusGtkActionsTransport {
         Ok(())
     }
 
+    /// Subscribe to GTK action-group change notifications.
+    ///
+    /// The returned iterator owns its D-Bus match subscription; dropping it
+    /// unregisters the listener. Signal payloads can be decoded with
+    /// [`decode_changed`].
+    pub fn receive_changed(&self) -> TransportResult<SignalIterator<'static>> {
+        Ok(self.proxy()?.receive_signal("Changed")?)
+    }
+
     /// Fetch enabled state, parameter type, and optional state for all actions.
     pub fn describe_all(&self) -> TransportResult<BTreeMap<String, GtkActionDescription>> {
         let wire: WireActionDescriptions = self.proxy()?.call("DescribeAll", &())?;
@@ -133,4 +159,18 @@ fn decode_description(
         parameter_type: (!parameter_type.is_empty()).then_some(parameter_type),
         state,
     }
+}
+
+/// Decode one `org.gtk.Actions.Changed` message into typed update categories.
+pub fn decode_changed(message: &Message) -> TransportResult<GtkActionsChanged> {
+    let (removed, enabled, state, descriptions): WireChanged = message.body().deserialize()?;
+    Ok(GtkActionsChanged {
+        removed,
+        enabled,
+        state,
+        descriptions: descriptions
+            .into_iter()
+            .map(|(name, description)| (name, decode_description(description)))
+            .collect(),
+    })
 }
