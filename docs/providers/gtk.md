@@ -1,0 +1,88 @@
+# GTK menu provider
+
+The GTK provider reads menus and actions exported through the documented
+`org.gtk.Menus` and `org.gtk.Actions` session-bus interfaces. It does not
+invent fallback menus.
+
+## Endpoint discovery
+
+Discovery uses two verified paths:
+
+1. **X11/XWayland:** the daemon first resolves the focused Hyprland XWayland
+   window and checks its PID against the X11 active-window PID. It then reads
+   GTK's `_GTK_APPLICATION_ID`, `_GTK_UNIQUE_BUS_NAME`,
+   `_GTK_APPLICATION_OBJECT_PATH`, `_GTK_MENUBAR_OBJECT_PATH`,
+   `_GTK_APP_MENU_OBJECT_PATH`, and `_GTK_WINDOW_OBJECT_PATH` properties.
+   The menubar is preferred; the app menu is used when no menubar is exported.
+2. **Native Wayland fallback:** when no verified X11 properties are available,
+   the daemon tries the compositor application ID as a GApplication session-bus
+   name, resolves its current unique owner, derives the documented application
+   object path, and probes the standard `/menus/menubar` and
+   `/menus/appmenu` exports. This fallback can discover application-wide
+   actions and menus. It does not guess a window-action object path; snapshots
+   remain partial when window-specific action metadata is unavailable.
+
+The native Wayland fallback is conditional: the app ID must match the GTK
+application's well-known D-Bus name and the application must export a standard
+GApplication menu. GTK applications that do not export a GMenuModel are not
+supported by this provider.
+
+## Dynamic submenus
+
+A menu item may export a `submenu-action` attribute. The provider requires a
+namespace-qualified action (`app.*` or `win.*`) whose state is exactly one
+boolean and has no parameter. Opening the submenu sends `org.gtk.Actions.SetState`
+with `true`; closing it sends `false`. The provider then invalidates the
+cached menu graph and retrieves a fresh graph so application-populated lazy
+children are reflected. Invalid, missing, or non-boolean submenu actions are
+reported rather than silently treated as a successful dynamic expansion.
+
+The IPC protocol exposes both `OpenSubmenu` and `CloseSubmenu`. The CLI
+commands are:
+
+```sh
+globalmenuctl submenu WINDOW_ID ITEM_ID
+globalmenuctl close-submenu WINDOW_ID ITEM_ID
+```
+
+## Incremental updates and cache recovery
+
+The daemon holds `org.gtk.Menus.Start` subscriptions for linked menu groups
+while signal monitors are active. Each `org.gtk.Menus.Changed` signal is
+decoded and applied to the cached graph using its group, menu, position,
+removed-count, and added-item records. Out-of-range edits, unknown menu IDs,
+or malformed link attributes invalidate the cache; the next read performs a
+full `Start`/graph fetch. Reconnection also replaces the cache from a fresh
+subscription snapshot. `org.gtk.Actions.Changed` refreshes action metadata
+without discarding a valid menu graph.
+
+## Action targets
+
+Scalar signatures `s`, `b`, `i`, `u`, `x`, `t`, and `d` are supported.
+Common composite targets are also supported: arrays `as`, `ab`, `ai`,
+`au`, `ax`, `at`, `ad`, `ay`; dictionaries `a{ss}` and `a{si}`;
+and tuples `(ss)` and `(ii)`. JSON values are type-checked against the
+advertised GVariant signature before a D-Bus activation call. Unsupported
+signatures and mismatched values are rejected before D-Bus I/O; this is not a
+claim of support for every possible GVariant type.
+
+## Live verification
+
+With a GTK application window open under X11/XWayland, obtain its XID and run:
+
+```sh
+xprop -root _NET_ACTIVE_WINDOW
+./scripts/gtk-live-check.sh 0x04600007
+```
+
+The diagnostic checks the GTK window properties and calls `Start`,
+`List`, and `DescribeAll` with bounded timeouts. It verifies that the
+application exports the relevant D-Bus interfaces; it does not prove menu
+completeness or that every action behaves correctly.
+
+Automated tests use mock session-bus services to verify discovery, menu/action
+transport, submenu state transitions, and incremental menu deltas. A live
+LibreOffice/GTK desktop session has not been available in the implementation
+environment, so no real-application compatibility result is claimed. Run the
+diagnostic with LibreOffice focused and record its exact version and output
+before marking that acceptance test complete.
