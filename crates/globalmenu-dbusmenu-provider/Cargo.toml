@@ -1,0 +1,10 @@
+[package]
+name = "globalmenu-dbusmenu-provider"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+globalmenu-core = { path = "../globalmenu-core" }
+serde_json.workspace = true
