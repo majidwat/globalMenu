@@ -3,7 +3,7 @@
 //! Endpoints are injected by a future registrar/discovery component. The
 //! adapter never guesses object paths from process names or window titles.
 
-use crate::MenuProvider;
+use crate::{MenuProvider, endpoint::validate_gtk_endpoints};
 use globalmenu_core::{
     ActionRef, MenuItem, MenuItemKind, MenuSnapshot, WindowIdentity,
     identity::WindowAssociation,
@@ -54,14 +54,16 @@ impl GtkProvider {
         endpoint: GtkEndpoint,
     ) -> Result<(), String> {
         let window_id = window_id.into();
-        if window_id.trim().is_empty()
-            || endpoint.menu_destination.trim().is_empty()
-            || endpoint.menu_object_path.trim().is_empty()
-            || endpoint.actions_destination.trim().is_empty()
-            || endpoint.app_actions_object_path.trim().is_empty()
-        {
-            return Err("window ID and GTK bus/object paths must be non-empty".into());
+        if window_id.trim().is_empty() {
+            return Err("window ID must not be empty".into());
         }
+        validate_gtk_endpoints(
+            &endpoint.menu_destination,
+            &endpoint.menu_object_path,
+            &endpoint.actions_destination,
+            &endpoint.app_actions_object_path,
+            endpoint.window_actions_object_path.as_deref(),
+        )?;
         let mut endpoints = self
             .endpoints
             .write()
