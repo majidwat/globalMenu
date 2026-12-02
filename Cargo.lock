@@ -393,6 +393,7 @@ dependencies = [
 name = "globalmenu-daemon"
 version = "0.1.0"
 dependencies = [
+ "atspi",
  "globalmenu-core",
  "globalmenu-dbusmenu-provider",
  "globalmenu-gtk-provider",
