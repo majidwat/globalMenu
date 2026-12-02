@@ -344,7 +344,7 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
         "i" => target
             .as_i64()
             .and_then(|value| i32::try_from(value).ok())
-            .map(convert)
+            .map(|value| convert!(value))
             .unwrap_or_else(|| {
                 Err(GtkProvider::error(
                     ProviderErrorKind::InvalidData,
@@ -354,26 +354,26 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
         "u" => target
             .as_u64()
             .and_then(|value| u32::try_from(value).ok())
-            .map(convert)
+            .map(|value| convert!(value))
             .unwrap_or_else(|| {
                 Err(GtkProvider::error(
                     ProviderErrorKind::InvalidData,
                     "GTK action target must be an unsigned 32-bit integer",
                 ))
             }),
-        "x" => target.as_i64().map(convert).unwrap_or_else(|| {
+        "x" => target.as_i64().map(|value| convert!(value)).unwrap_or_else(|| {
             Err(GtkProvider::error(
                 ProviderErrorKind::InvalidData,
                 "GTK action target must be a signed 64-bit integer",
             ))
         }),
-        "t" => target.as_u64().map(convert).unwrap_or_else(|| {
+        "t" => target.as_u64().map(|value| convert!(value)).unwrap_or_else(|| {
             Err(GtkProvider::error(
                 ProviderErrorKind::InvalidData,
                 "GTK action target must be an unsigned 64-bit integer",
             ))
         }),
-        "d" => target.as_f64().map(convert).unwrap_or_else(|| {
+        "d" => target.as_f64().map(|value| convert!(value)).unwrap_or_else(|| {
             Err(GtkProvider::error(
                 ProviderErrorKind::InvalidData,
                 "GTK action target must be a floating-point number",
