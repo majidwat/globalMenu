@@ -571,7 +571,8 @@ impl MenuProvider for DbusMenuProvider {
         transport
             .about_to_show(native_id)
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
-        transport.event(native_id, DbusMenuEvent::Opened, OwnedValue::from(0u32), 0)
+        transport
+            .event(native_id, DbusMenuEvent::Opened, OwnedValue::from(0u32), 0)
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
         self.fetch_snapshot(&endpoint_key, &endpoint, window)
             .map(Some)
@@ -603,7 +604,8 @@ impl MenuProvider for DbusMenuProvider {
             ));
         }
         let transport = Self::transport(&endpoint)?;
-        transport.event(native_id, DbusMenuEvent::Closed, OwnedValue::from(0u32), 0)
+        transport
+            .event(native_id, DbusMenuEvent::Closed, OwnedValue::from(0u32), 0)
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
         self.fetch_snapshot(&endpoint_key, &endpoint, window)
             .map(Some)
