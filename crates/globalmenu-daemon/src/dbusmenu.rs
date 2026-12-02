@@ -767,6 +767,18 @@ mod tests {
     }
 
     #[test]
+    fn monitor_resync_request_invalidates_cached_layout() {
+        let (provider, window) = provider_with_seeded_cache();
+        assert!(
+            provider
+                .apply_signal(&window, &DbusMenuSignal::ResyncRequired)
+                .unwrap()
+                .is_none()
+        );
+        assert!(provider.caches.lock().unwrap()["0xabc"].refresh_required());
+    }
+
+    #[test]
     fn unknown_property_signal_invalidates_cache_and_requests_full_refresh() {
         let (provider, window) = provider_with_seeded_cache();
         let result = provider
