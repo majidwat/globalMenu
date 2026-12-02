@@ -4,7 +4,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Project status
 
-**Early development.** The repository contains a provider-independent menu model, a CI-verified Unix socket transport, a bootstrap daemon executable, early GTK and DBusMenu D-Bus adapters (including a manually bound DBusMenu daemon provider), and an AT-SPI diagnostic probe. The daemon includes a thread-safe provider registry and request dispatcher that validates/caches native snapshots and routes activation through each item's opaque provider reference. A DBusMenu MenuProvider adapter can be bound to verified bus-name/object-path endpoints per tracked window; automatic registrar discovery and live D-Bus validation are still pending. Synchronous provider calls run on Tokio's blocking pool so blocking D-Bus adapters do not stall async socket handling. The shipped executable currently registers no concrete provider or window tracker, so it reports an empty provider list and returns explicit capability errors; it never fabricates menus. Concrete GTK/DBusMenu/AT-SPI registration, compositor tracking, live desktop tests, and the Noctalia frontend remain unimplemented.
+**Early development.** The repository contains a provider-independent menu model, a CI-verified Unix socket transport, a bootstrap daemon executable, early GTK and DBusMenu D-Bus adapters (including manually bound daemon providers for both), and an AT-SPI diagnostic probe. The daemon includes a thread-safe provider registry and request dispatcher that validates/caches native snapshots and routes activation through each item's opaque provider reference. DBusMenu and GTK MenuProvider adapters can be bound to verified bus-name/object-path endpoints per tracked window. The GTK adapter resolves linked menu groups, merges app/window action metadata, and supports no-parameter action activation; parameterized actions, automatic discovery, signal-driven updates, and live D-Bus validation remain pending. Synchronous provider calls run on Tokio's blocking pool so blocking D-Bus adapters do not stall async socket handling. The shipped executable currently registers no concrete provider or window tracker, so it reports an empty provider list and returns explicit capability errors; it never fabricates menus. Concrete GTK/DBusMenu/AT-SPI registration, compositor tracking, live desktop tests, and the Noctalia frontend remain unimplemented.
 
 - Project checklist and agent handoff: [TASKS.md](TASKS.md)
 - Initial architecture: [docs/architecture/architecture.md](docs/architecture/architecture.md)
@@ -38,6 +38,7 @@ The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and v
 - AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)
 - GTK provider: [crates/globalmenu-gtk-provider](crates/globalmenu-gtk-provider)
 - DBusMenu provider: [crates/globalmenu-dbusmenu-provider](crates/globalmenu-dbusmenu-provider)
+- Daemon GTK adapter: [crates/globalmenu-daemon/src/gtk.rs](crates/globalmenu-daemon/src/gtk.rs)
 
 ### Bootstrap daemon
 
