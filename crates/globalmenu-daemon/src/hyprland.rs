@@ -52,11 +52,7 @@ impl Drop for HyprlandEventMonitor {
     }
 }
 
-fn run_command_with_timeout(
-    program: &str,
-    args: &[&str],
-    timeout: Duration,
-) -> Option<Output> {
+fn run_command_with_timeout(program: &str, args: &[&str], timeout: Duration) -> Option<Output> {
     let mut child = Command::new(program)
         .args(args)
         .stdout(Stdio::piped())
@@ -439,12 +435,8 @@ mod tests {
     fn command_timeout_kills_a_stalled_helper_process() {
         let started = Instant::now();
         assert!(
-            run_command_with_timeout(
-                "/bin/sh",
-                &["-c", "sleep 2"],
-                Duration::from_millis(50)
-            )
-            .is_none()
+            run_command_with_timeout("/bin/sh", &["-c", "sleep 2"], Duration::from_millis(50))
+                .is_none()
         );
         assert!(started.elapsed() < Duration::from_secs(1));
     }
