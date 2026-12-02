@@ -86,7 +86,7 @@ fn transport_calls_a_real_session_bus_service() {
             &(18_u32, 0_i32),
         )
         .unwrap();
-    let layout_message = layout_signals.next().unwrap().unwrap();
+    let layout_message = layout_signals.next().unwrap();
     assert_eq!(
         decode_layout_updated(&layout_message).unwrap(),
         globalmenu_dbusmenu_provider::zbus_transport::LayoutUpdated {
@@ -107,7 +107,7 @@ fn transport_calls_a_real_session_bus_service() {
             &(empty_updates, empty_removals),
         )
         .unwrap();
-    let properties_message = property_signals.next().unwrap().unwrap();
+    let properties_message = property_signals.next().unwrap();
     let properties = decode_items_properties_updated(&properties_message).unwrap();
     assert!(properties.updated.is_empty());
     assert!(properties.removed.is_empty());
@@ -122,7 +122,7 @@ fn transport_calls_a_real_session_bus_service() {
             &(31_i32, 987_u32),
         )
         .unwrap();
-    let activation_message = activation_signals.next().unwrap().unwrap();
+    let activation_message = activation_signals.next().unwrap();
     assert_eq!(
         decode_item_activation_requested(&activation_message).unwrap(),
         globalmenu_dbusmenu_provider::zbus_transport::ItemActivationRequested {
