@@ -156,7 +156,10 @@ mod tests {
             timestamp: 1234,
         });
         let json = serde_json::to_string(&envelope).unwrap();
-        assert_eq!(serde_json::from_str::<IpcEnvelope>(&json).unwrap(), envelope);
+        assert_eq!(
+            serde_json::from_str::<IpcEnvelope>(&json).unwrap(),
+            envelope
+        );
     }
 
     #[test]
