@@ -138,7 +138,7 @@ async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnaps
         let role = accessible.get_role().await.map(|r| format!("{r:?}")).unwrap_or_else(|_| "unknown".into());
         let name = accessible.name().await.unwrap_or_default();
         let state = accessible.get_state().await.unwrap_or_default();
-        let interfaces = accessible.get_interfaces().await.unwrap_or_default();
+        let has_action_interface = accessible.get_interfaces().await\n            .map(|set| set.contains(Interface::Action)).unwrap_or(false);
         let is_menu_role = matches!(
             atspi_role_kind(&role),
             AtspiRoleKind::MenuBar
@@ -148,7 +148,7 @@ async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnaps
                 | crate::AtspiRoleKind::RadioMenuItem
                 | crate::AtspiRoleKind::Separator
         );
-        let actions = if is_menu_role && interfaces.contains(Interface::Action) {
+        let actions = if is_menu_role && has_action_interface {
             action_list(&connection, &bus_name, &object_path).await
         } else {
             Vec::new()
