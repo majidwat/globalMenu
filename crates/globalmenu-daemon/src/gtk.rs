@@ -226,12 +226,12 @@ impl GtkProvider {
                                             }
                                         }
                                         Err(error) => {
-                                            eprintln!("GTK action signal subscription failed for {key}: {error}");
+                                            eprintln!("GTK action signal subscription failed for {callback_key}: {error}");
                                         }
                                     }
                                 }
                                 Err(error) => {
-                                    eprintln!("GTK action signal connection failed for {key}: {error}");
+                                    eprintln!("GTK action signal connection failed for {callback_key}: {error}");
                                 }
                             }
                             if let Ok(mut active) = thread_connection.lock() {
@@ -303,12 +303,12 @@ impl GtkProvider {
                                         }
                                     }
                                     Err(error) => {
-                                        eprintln!("GTK menu signal subscription failed for {key}: {error}");
+                                        eprintln!("GTK menu signal subscription failed for {callback_key}: {error}");
                                     }
                                 }
                             }
                             Err(error) => {
-                                eprintln!("GTK menu signal connection failed for {key}: {error}");
+                                eprintln!("GTK menu signal connection failed for {callback_key}: {error}");
                             }
                         }
                         if let Ok(mut active) = thread_connection.lock() {
