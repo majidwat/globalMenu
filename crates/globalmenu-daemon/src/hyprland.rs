@@ -15,6 +15,7 @@ use std::{
 };
 
 const TRACKER_ID: &str = "hyprland";
+const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct HyprlandWindowTracker {
@@ -98,9 +99,25 @@ impl HyprlandWindowTracker {
             .shutdown(std::net::Shutdown::Write)
             .map_err(|error| Self::error(format!("close command stream failed: {error}")))?;
         let mut response = Vec::new();
-        stream
-            .read_to_end(&mut response)
-            .map_err(|error| Self::error(format!("read response failed: {error}")))?;
+        let mut chunk = [0_u8; 8192];
+        loop {
+            let count = stream
+                .read(&mut chunk)
+                .map_err(|error| Self::error(format!("read response failed: {error}")))?;
+            if count == 0 {
+                break;
+            }
+            response.extend_from_slice(&chunk[..count]);
+            if response.len() > MAX_RESPONSE_BYTES {
+                return Err(Self::error("Hyprland IPC response exceeded 16 MiB"));
+            }
+            if serde_json::from_slice::<serde_json::Value>(&response).is_ok() {
+                break;
+            }
+        }
+        if response.is_empty() {
+            return Err(Self::error("Hyprland IPC returned an empty response"));
+        }
         Ok(response)
     }
 
