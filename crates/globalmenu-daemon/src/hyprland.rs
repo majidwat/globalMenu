@@ -421,10 +421,8 @@ mod tests {
         use std::os::unix::net::UnixListener;
         use std::sync::mpsc;
 
-        let directory = std::env::temp_dir().join(format!(
-            "globalmenu-hyprland-events-{}",
-            std::process::id()
-        ));
+        let directory =
+            std::env::temp_dir().join(format!("globalmenu-hyprland-events-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
         let event_path = directory.join(".socket2.sock");
         let _ = std::fs::remove_file(&event_path);
@@ -439,9 +437,7 @@ mod tests {
 
         let (mut server, _) = listener.accept().unwrap();
         server
-            .write_all(
-                b"workspace>>2\nactivewindowv2>>0x1234\nclosewindow>>0x5678\n",
-            )
+            .write_all(b"workspace>>2\nactivewindowv2>>0x1234\nclosewindow>>0x5678\n")
             .unwrap();
         assert_eq!(
             receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
