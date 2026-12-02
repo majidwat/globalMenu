@@ -25,6 +25,7 @@ pub enum IpcMessage {
 pub enum IpcRequest {
     GetStatus,
     GetFocusedWindow,
+    SubscribeEvents,
     GetMenu { window_id: String },
     ActivateItem { window_id: String, item_id: String },
     OpenSubmenu { window_id: String, item_id: String },
@@ -45,6 +46,7 @@ pub enum IpcResponse {
         snapshot: Value,
     },
     ActionAccepted,
+    EventsSubscribed,
     Error {
         code: String,
         message: String,
@@ -139,6 +141,13 @@ mod tests {
         let decoded: IpcEnvelope = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded, envelope);
         assert_eq!(decoded.validate_version(), Ok(()));
+    }
+
+    #[test]
+    fn event_subscription_request_round_trips() {
+        let envelope = IpcEnvelope::request(IpcRequest::SubscribeEvents);
+        let json = serde_json::to_string(&envelope).unwrap();
+        assert_eq!(serde_json::from_str::<IpcEnvelope>(&json).unwrap(), envelope);
     }
 
     #[test]
