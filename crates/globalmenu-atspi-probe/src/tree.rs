@@ -49,6 +49,7 @@ pub struct NodeRecord {
     pub path: Vec<usize>,
     pub depth: usize,
     pub role: String,
+    pub role_kind: MenuRoleKind,
     pub name: String,
 }
 
@@ -81,6 +82,7 @@ pub fn walk_bounded(root: &AccessibleNode, max_depth: usize, max_nodes: usize) -
             path: path.clone(),
             depth,
             role: node.role.clone(),
+            role_kind: classify_role(&node.role),
             name: node.name.clone(),
         });
         if depth >= max_depth && !node.children.is_empty() {
@@ -124,6 +126,10 @@ mod tests {
         let names: Vec<_> = report.nodes.iter().map(|n| n.name.as_str()).collect();
         assert_eq!(names, ["Example", "Main", "File", "Open", "Exit", "Help"]);
         assert_eq!(report.nodes[3].path, [0, 0, 0]);
+        assert_eq!(report.nodes[1].role_kind, MenuRoleKind::MenuBar);
+        assert_eq!(report.nodes[2].role_kind, MenuRoleKind::Menu);
+        assert_eq!(report.nodes[3].role_kind, MenuRoleKind::MenuItem);
+        assert_eq!(report.nodes[5].role_kind, MenuRoleKind::Other);
         assert!(!report.truncated_by_depth);
         assert!(!report.truncated_by_node_limit);
     }
