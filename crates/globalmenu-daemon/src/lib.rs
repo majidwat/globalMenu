@@ -232,7 +232,8 @@ impl DaemonHandler {
         &self,
         window: &WindowAssociation,
     ) -> Result<(), IpcResponse> {
-        let is_owned_by_native_provider = self.snapshots
+        let is_owned_by_native_provider = self
+            .snapshots
             .lock()
             .map_err(|_| Self::error("internal", "snapshot cache lock is poisoned", false))?
             .get(&window.window.value)
@@ -922,9 +923,14 @@ mod tests {
             }))
             .unwrap();
 
-        handler.refresh_provider_window(&window(), "gtk_menus").unwrap();
+        handler
+            .refresh_provider_window(&window(), "gtk_menus")
+            .unwrap();
         handler.refresh_atspi_fallback_window(&window()).unwrap();
-        assert_eq!(handler.snapshot("window-1").unwrap().source.provider, "gtk_menus");
+        assert_eq!(
+            handler.snapshot("window-1").unwrap().source.provider,
+            "gtk_menus"
+        );
     }
 
     #[test]
@@ -946,7 +952,10 @@ mod tests {
             .unwrap();
 
         handler.refresh_atspi_fallback_window(&window()).unwrap();
-        assert_eq!(handler.snapshot("window-1").unwrap().source.provider, "atspi");
+        assert_eq!(
+            handler.snapshot("window-1").unwrap().source.provider,
+            "atspi"
+        );
     }
 
     #[test]

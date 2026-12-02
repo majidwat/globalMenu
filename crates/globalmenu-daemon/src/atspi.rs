@@ -57,7 +57,10 @@ const MAX_NODES: usize = 750;
 const EVENT_QUIET_PERIOD: Duration = Duration::from_millis(120);
 const EVENT_MAX_BURST: Duration = Duration::from_millis(500);
 
-fn next_event_flush(now: tokio::time::Instant, max_flush: tokio::time::Instant) -> tokio::time::Instant {
+fn next_event_flush(
+    now: tokio::time::Instant,
+    max_flush: tokio::time::Instant,
+) -> tokio::time::Instant {
     (now + EVENT_QUIET_PERIOD).min(max_flush)
 }
 
@@ -125,9 +128,7 @@ pub struct AtspiEventMonitor {
 }
 
 impl AtspiEventMonitor {
-    pub fn start(
-        on_change: Arc<dyn Fn() + Send + Sync + 'static>,
-    ) -> std::io::Result<Self> {
+    pub fn start(on_change: Arc<dyn Fn() + Send + Sync + 'static>) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
         let thread = thread::Builder::new()
@@ -452,7 +453,11 @@ async fn snapshot_for_pid(
         schema_version: MODEL_SCHEMA_VERSION,
         application: globalmenu_core::ApplicationIdentity {
             app_id: window.application.as_ref().map(|a| a.value.clone()),
-            name: if application_name.is_empty() { window.application.as_ref().map(|a| a.value.clone()) } else { Some(application_name) },
+            name: if application_name.is_empty() {
+                window.application.as_ref().map(|a| a.value.clone())
+            } else {
+                Some(application_name)
+            },
             pid: Some(pid),
         },
         window: Some(WindowIdentity {
@@ -1058,8 +1063,14 @@ mod tests {
     fn role_aliases_are_case_and_separator_insensitive() {
         assert_eq!(atspi_role_kind("MENU_BAR"), AtspiRoleKind::MenuBar);
         assert_eq!(atspi_role_kind("popup-menu"), AtspiRoleKind::Menu);
-        assert_eq!(atspi_role_kind("CHECK_MENU_ITEM"), AtspiRoleKind::CheckMenuItem);
-        assert_eq!(atspi_role_kind("radio-menu-item"), AtspiRoleKind::RadioMenuItem);
+        assert_eq!(
+            atspi_role_kind("CHECK_MENU_ITEM"),
+            AtspiRoleKind::CheckMenuItem
+        );
+        assert_eq!(
+            atspi_role_kind("radio-menu-item"),
+            AtspiRoleKind::RadioMenuItem
+        );
         assert_eq!(atspi_role_kind("menu separator"), AtspiRoleKind::Separator);
     }
 

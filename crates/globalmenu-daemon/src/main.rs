@@ -1,11 +1,11 @@
 use globalmenu_core::{identity::WindowTracker, ipc::IpcEvent};
 use globalmenu_daemon::{
     BootstrapHandler, MenuProvider,
+    atspi::{AtspiEventMonitor, AtspiProvider},
     config::DaemonConfig,
     dbusmenu::{DbusMenuEndpoint, DbusMenuProvider, SignalMonitor},
     endpoint,
     gtk::{GtkEndpoint, GtkProvider, GtkSignalMonitor},
-    atspi::{AtspiEventMonitor, AtspiProvider},
     hyprland::{HyprlandEvent, HyprlandWindowTracker},
 };
 use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuSignal, ZbusDbusMenuTransport};
@@ -244,10 +244,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let Ok(windows) = tracker.windows() else {
                 return;
             };
-            if let Some(window) = windows
-                .into_iter()
-                .find(|window| window.window == focused)
-            {
+            if let Some(window) = windows.into_iter().find(|window| window.window == focused) {
                 if let Err(error) = handler.refresh_atspi_fallback_window(&window) {
                     eprintln!("AT-SPI event refresh failed: {error:?}");
                 }
