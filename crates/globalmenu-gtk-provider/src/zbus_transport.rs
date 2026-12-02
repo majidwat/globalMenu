@@ -164,3 +164,61 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
     }
     None
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::GtkAttribute;
+    use zbus::zvariant::Value;
+
+    fn item(label: &str) -> GtkWireItem {
+        GtkWireItem {
+            attributes: BTreeMap::from([(
+                "label".into(),
+                GtkAttribute::String(label.into()),
+            )]),
+        }
+    }
+
+    #[test]
+    fn applies_gtk_menu_insert_replace_and_remove_deltas() {
+        let mut menus = vec![GtkWireMenu {
+            group: 2,
+            id: 7,
+            items: vec![item("One"), item("Two")],
+        }];
+        let added = BTreeMap::from([(
+            "label".into(),
+            Value::new("Inserted".to_owned()).try_into_owned().unwrap(),
+        )]);
+        apply_menu_changes(&mut menus, vec![(2, 7, 1, 1, vec![added])]).unwrap();
+        let labels = menus[0]
+            .items
+            .iter()
+            .map(|item| match item.attributes.get("label") {
+                Some(GtkAttribute::String(label)) => label.as_str(),
+                _ => "",
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(labels, vec!["One", "Inserted"]);
+
+        apply_menu_changes(&mut menus, vec![(2, 7, 1, 1, Vec::new())]).unwrap();
+        assert_eq!(menus[0].items.len(), 1);
+        assert_eq!(
+            menus[0].items[0].attributes.get("label"),
+            Some(&GtkAttribute::String("One".into()))
+        );
+    }
+
+    #[test]
+    fn rejects_deltas_for_unknown_menus_and_out_of_bounds_ranges() {
+        let mut menus = vec![GtkWireMenu {
+            group: 2,
+            id: 7,
+            items: vec![item("One")],
+        }];
+        assert!(apply_menu_changes(&mut menus, vec![(3, 7, 0, 0, Vec::new())]).is_err());
+        assert!(apply_menu_changes(&mut menus, vec![(2, 7, 2, 0, Vec::new())]).is_err());
+    }
+}
