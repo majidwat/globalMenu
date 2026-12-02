@@ -1,6 +1,6 @@
 --!nonstrict
--- Event-driven Noctalia bridge. The Rust CLI owns the Unix socket protocol;
--- this service reacts to compositor focus changes and publishes native snapshots.
+-- Event-driven Noctalia bridge. The daemon owns compositor/provider events;
+-- this service consumes the IPC stream and publishes native snapshots.
 
 local refreshPending = false
 local refreshAgain = false
@@ -10,7 +10,6 @@ local refresh
 local function publishError(message)
   noctalia.state.set("globalmenu.error", message)
 end
-
 
 local function finishRefresh()
   refreshPending = false
@@ -115,8 +114,6 @@ end
 
 function onResume()
   noctalia.setUpdateInterval(1500)
-  stopSubscription()
-  subscribe()
   refresh()
   startEventStream()
 end
