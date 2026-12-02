@@ -39,7 +39,6 @@ The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and v
 - GTK provider: [crates/globalmenu-gtk-provider](crates/globalmenu-gtk-provider)
 - DBusMenu provider: [crates/globalmenu-dbusmenu-provider](crates/globalmenu-dbusmenu-provider)
 - Daemon GTK adapter: [crates/globalmenu-daemon/src/gtk.rs](crates/globalmenu-daemon/src/gtk.rs)
-- Hyprland window tracker: [crates/globalmenu-daemon/src/hyprland.rs](crates/globalmenu-daemon/src/hyprland.rs)
 - Daemon DBusMenu adapter: [crates/globalmenu-daemon/src/dbusmenu.rs](crates/globalmenu-daemon/src/dbusmenu.rs)
 - Hyprland window tracker: [crates/globalmenu-daemon/src/hyprland.rs](crates/globalmenu-daemon/src/hyprland.rs)
 
