@@ -122,8 +122,11 @@ impl DbusMenuCache {
         &mut self,
         signal: &zbus_transport::ItemsPropertiesUpdated,
     ) -> PropertyUpdateResult {
-        let result =
-            apply_property_updates(&mut self.root_children, &signal.updated, &signal.removed);
+        let result = apply_property_updates(
+            &mut self.root_children,
+            &signal.updated,
+            &signal.removed,
+        );
         // A delta for an unknown item means our cached tree and the server's
         // tree have diverged. Do not present the cache as complete; the caller
         // must fetch a fresh layout before relying on it.
