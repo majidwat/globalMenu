@@ -66,7 +66,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .register_provider(dbusmenu_provider)
         .map_err(std::io::Error::other)?;
     handler
-        .register_provider(gtk)
+        .register_provider(gtk.clone())
         .map_err(std::io::Error::other)?;
 
     let tracker = match HyprlandWindowTracker::from_env() {
@@ -83,7 +83,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
     };
 
-    let _signal_monitors = if let Some(tracker) = tracker {
+    let _signal_monitors = if let Some(tracker) = tracker.as_ref() {
+        let tracker = Arc::clone(tracker);
         let weak_handler = Arc::downgrade(&handler);
         let provider = Arc::clone(&dbusmenu);
         dbusmenu
@@ -108,6 +109,33 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 }
             }))
             .map_err(std::io::Error::other)?
+    } else {
+        Vec::new()
+    };
+
+    let _gtk_signal_monitors = if let Some(tracker) = tracker.as_ref() {
+        let tracker = Arc::clone(tracker);
+        let weak_handler = Arc::downgrade(&handler);
+        let provider = Arc::clone(&gtk);
+        gtk.start_signal_monitors(Arc::new(move |endpoint_key| {
+            let Some(handler) = weak_handler.upgrade() else {
+                return;
+            };
+            let Ok(windows) = tracker.windows() else {
+                return;
+            };
+            for window in windows {
+                match provider.endpoint_key(&window) {
+                    Ok(Some(key)) if key == endpoint_key => {
+                        if let Err(error) = handler.refresh_provider_window(&window, "gtk_menus") {
+                            eprintln!("GTK action-change refresh failed: {error:?}");
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }))
+        .map_err(std::io::Error::other)?
     } else {
         Vec::new()
     };
