@@ -43,6 +43,27 @@ pub struct ItemActivationRequested {
     pub timestamp: u32,
 }
 
+/// Protocol-defined DBusMenu event names. Keeping this typed prevents callers
+/// from accidentally sending misspelled or implementation-specific event strings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DbusMenuEvent {
+    Clicked,
+    Hovered,
+    Opened,
+    Closed,
+}
+
+impl DbusMenuEvent {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Clicked => "clicked",
+            Self::Hovered => "hovered",
+            Self::Opened => "opened",
+            Self::Closed => "closed",
+        }
+    }
+}
+
 /// A DBusMenu client bound to a discovered service and object path.
 ///
 /// Service discovery/registrar integration is intentionally outside this
@@ -139,16 +160,25 @@ impl ZbusDbusMenuTransport {
             .collect()
     }
 
-    /// Dispatch a DBusMenu event. For a normal menu activation use "clicked".
+    /// Dispatch a protocol-defined DBusMenu event.
+    ///
+    /// Timestamp is the originating input-event timestamp in milliseconds.
+    /// Pass zero when the caller does not have a native input timestamp.
     pub fn event(
         &self,
         item_id: i32,
-        event_name: &str,
+        event: DbusMenuEvent,
         data: OwnedValue,
         timestamp: u32,
     ) -> TransportResult<()> {
+        if item_id < 0 {
+            return Err(Box::new(IoError::new(
+                ErrorKind::InvalidInput,
+                "DBusMenu item ID must not be negative",
+            )));
+        }
         self.proxy()?
-            .call::<_, _, ()>("Event", &(item_id, event_name, data, timestamp))?;
+            .call::<_, _, ()>("Event", &(item_id, event.as_str(), data, timestamp))?;
         Ok(())
     }
 
@@ -261,6 +291,19 @@ fn decode_wire_node(value: OwnedValue) -> TransportResult<WireNode> {
         .collect::<TransportResult<BTreeMap<_, _>>>()?;
     let children = Vec::<OwnedValue>::try_from(OwnedValue::try_from(fields.remove(0))?)?;
     Ok((id, properties, children))
+}
+
+#[cfg(test)]
+mod event_tests {
+    use super::DbusMenuEvent;
+
+    #[test]
+    fn exposes_only_protocol_defined_event_names() {
+        assert_eq!(DbusMenuEvent::Clicked.as_str(), "clicked");
+        assert_eq!(DbusMenuEvent::Hovered.as_str(), "hovered");
+        assert_eq!(DbusMenuEvent::Opened.as_str(), "opened");
+        assert_eq!(DbusMenuEvent::Closed.as_str(), "closed");
+    }
 }
 
 #[cfg(test)]
