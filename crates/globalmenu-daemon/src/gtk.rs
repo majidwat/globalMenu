@@ -789,9 +789,9 @@ mod tests {
         }
     }
 
-    type MockGtkMenuContent = Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)>;
-    
-    #[derive(Clone, Default)]
+    type MockGtkMenuContent = Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>> )>;
+
+    #[derive(Clone, Default)
     struct MockGtkMenuCalls {
         started: Arc<Mutex<Vec<Vec<u32>>>>,
     }
