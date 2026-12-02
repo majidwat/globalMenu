@@ -235,15 +235,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let tracker = Arc::clone(tracker);
         let weak_handler = Arc::downgrade(&handler);
         Some(AtspiEventMonitor::start(Arc::new(move || {
-            let Some(handler) = weak_handler.upgrade() else { return; };
-            let Ok(Some(focused)) = tracker.focused_window() else { return; };
-            let Ok(windows) = tracker.windows() else { return; };
-            if let Some(window) = windows.into_iter().find(|window| window.window == focused) {
+            let Some(handler) = weak_handler.upgrade() else {
+                return;
+            };
+            let Ok(Some(focused)) = tracker.focused_window() else {
+                return;
+            };
+            let Ok(windows) = tracker.windows() else {
+                return;
+            };
+            if let Some(window) = windows
+                .into_iter()
+                .find(|window| window.window == focused)
+            {
                 if let Err(error) = handler.refresh_atspi_fallback_window(&window) {
                     eprintln!("AT-SPI event refresh failed: {error:?}");
                 }
             }
-        })))
+        }))?)
     } else {
         None
     };
