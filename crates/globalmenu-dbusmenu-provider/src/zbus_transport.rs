@@ -43,6 +43,14 @@ pub struct ItemActivationRequested {
     pub timestamp: u32,
 }
 
+/// A decoded DBusMenu signal from the bound service and object path.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DbusMenuSignal {
+    LayoutUpdated(LayoutUpdated),
+    ItemsPropertiesUpdated(ItemsPropertiesUpdated),
+    ItemActivationRequested(ItemActivationRequested),
+}
+
 /// Protocol-defined DBusMenu event names. Keeping this typed prevents callers
 /// from accidentally sending misspelled or implementation-specific event strings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,6 +203,27 @@ impl ZbusDbusMenuTransport {
     /// Subscribe to server-requested menu item activation.
     pub fn receive_item_activation_requested(&self) -> TransportResult<SignalIterator<'static>> {
         Ok(self.proxy()?.receive_signal("ItemActivationRequested")?)
+    }
+
+    /// Subscribe to all signals emitted by this DBusMenu object.
+    pub fn receive_all_signals(&self) -> TransportResult<SignalIterator<'static>> {
+        Ok(self.proxy()?.receive_all_signals()?)
+    }
+}
+
+/// Decode a known DBusMenu signal by its D-Bus member name.
+pub fn decode_signal(message: &Message) -> TransportResult<Option<DbusMenuSignal>> {
+    match message.header().member().map(|member| member.as_str()) {
+        Some("LayoutUpdated") => Ok(Some(DbusMenuSignal::LayoutUpdated(
+            decode_layout_updated(message)?,
+        ))),
+        Some("ItemsPropertiesUpdated") => Ok(Some(DbusMenuSignal::ItemsPropertiesUpdated(
+            decode_items_properties_updated(message)?,
+        ))),
+        Some("ItemActivationRequested") => Ok(Some(DbusMenuSignal::ItemActivationRequested(
+            decode_item_activation_requested(message)?,
+        ))),
+        _ => Ok(None),
     }
 }
 
