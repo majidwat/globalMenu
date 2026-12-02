@@ -44,21 +44,30 @@ libreoffice "-env:UserInstallation=file://$tmp/profile" \
 office_pid=$!
 
 xid=""
+window_tree=""
 for _ in $(seq 1 60); do
-  xid="$(xwininfo -root -tree 2>/dev/null | awk '$1 ~ /^0x[[:xdigit:]]+$/ && tolower($0) ~ /libreoffice/ { print $1; exit }')"
-  if [[ -n "$xid" ]]; then
-    break
-  fi
+  window_tree="$(xwininfo -root -tree 2>/dev/null || true)"
+  while IFS= read -r line; do
+    [[ "$line" =~ ^[[:space:]]*(0x[[:xdigit:]]+) ]] || continue
+    candidate="${BASH_REMATCH[1]}"
+    grep -qi "libreoffice" <<<"$line" || continue
+    app_property="$(xprop -id "$candidate" _GTK_APPLICATION_ID 2>/dev/null || true)"
+    if grep -q '"org.libreoffice"' <<<"$app_property"; then
+      xid="$candidate"
+      break
+    fi
+  done <<<"$window_tree"
+  [[ -n "$xid" ]] && break
   sleep 1
 done
 
 if [[ -z "$xid" ]]; then
-  echo "LibreOffice GTK window was not created under Xvfb." >&2
+  echo "LibreOffice did not publish its GTK application ID on an X11 window." >&2
   cat "$tmp/registrar.log" >&2 || true
   cat "$tmp/libreoffice.log" >&2 || true
-  xwininfo -root -tree >&2 || true
+  printf '%s\\n' "$window_tree" >&2
   exit 1
 fi
 
-echo "LibreOffice X11 window discovered: $xid"
+echo "LibreOffice GTK-exporting X11 window discovered: $xid"
 bash "$root/scripts/gtk-live-check.sh" "$xid"
