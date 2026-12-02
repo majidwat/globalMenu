@@ -144,3 +144,51 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     print_json(&response)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::{io::AsyncWriteExt, net::UnixListener};
+
+    #[tokio::test]
+    async fn client_round_trips_a_versioned_request_and_response() {
+        let path = env::temp_dir().join(format!("globalmenuctl-test-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read_half, mut write_half) = stream.into_split();
+            let mut reader = BufReader::new(read_half);
+            let mut frame = String::new();
+            reader.read_line(&mut frame).await.unwrap();
+            let envelope: IpcEnvelope = serde_json::from_str(frame.trim_end()).unwrap();
+            assert_eq!(
+                envelope.message,
+                IpcMessage::Request(IpcRequest::GetStatus)
+            );
+            let response = IpcEnvelope::response(IpcResponse::Status {
+                running: true,
+                backend: "fixture".into(),
+                providers: vec!["gtk_menus".into()],
+            });
+            write_half
+                .write_all(serde_json::to_string(&response).unwrap().as_bytes())
+                .await
+                .unwrap();
+            write_half.write_all(b"\\n").await.unwrap();
+        });
+
+        let response = request(&path, IpcRequest::GetStatus).await.unwrap();
+        assert_eq!(
+            response,
+            IpcResponse::Status {
+                running: true,
+                backend: "fixture".into(),
+                providers: vec!["gtk_menus".into()],
+            }
+        );
+        server.await.unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+}
