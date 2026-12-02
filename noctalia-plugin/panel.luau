@@ -231,6 +231,14 @@ render = function()
     end
   end
 
+  local sourceLabel = menu and menu.source and menu.source.provider or "No menu"
+  if menu and menu.source and menu.source.completeness == "partial" then
+    sourceLabel ..= " · Partial"
+  end
+  if menu and menu.source and menu.source.note then
+    sourceLabel ..= " — " .. menu.source.note
+  end
+
   panel.render(ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, {
     ui.row({ align = "center", justify = "space_between" }, {
       ui.label({ text = heading, fontSize = 16, fontWeight = "bold", flexGrow = 1 }),
@@ -244,7 +252,7 @@ render = function()
     ui.separator({ orientation = "horizontal" }),
     ui.scroll({ flexGrow = 1, gap = 3, align = "stretch" }, body),
     ui.row({ justify = "space_between", align = "center" }, {
-      ui.label({ text = menu and (menu.source and menu.source.provider or "native") or "No menu", color = "on_surface_variant" }),
+      ui.label({ text = sourceLabel, color = "on_surface_variant" }),
       ui.button({ text = "Refresh", variant = "secondary", onClick = refresh }),
     }),
   }))
