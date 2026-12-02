@@ -675,6 +675,7 @@ mod tests {
                 enabled: true,
                 visible: true,
                 accelerator: None,
+                icon: None,
                 toggle: ToggleState::None,
                 action: Some(ActionRef {
                     provider: "fake".into(),
