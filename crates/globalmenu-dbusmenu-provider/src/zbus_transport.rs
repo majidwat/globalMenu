@@ -207,8 +207,14 @@ fn decode_properties(properties: WireProperties) -> serde_json::Value {
             decoded.insert(name, value.into());
         } else if let Ok(value) = bool::try_from(value.clone()) {
             decoded.insert(name, value.into());
-        } else if let Ok(value) = i32::try_from(value) {
+        } else if let Ok(value) = i32::try_from(value.clone()) {
             decoded.insert(name, value.into());
+        } else if let Ok(value) = i64::try_from(value.clone()) {
+            decoded.insert(name, value.into());
+        } else if let Ok(value) = Vec::<Vec<String>>::try_from(value.clone()) {
+            decoded.insert(name, serde_json::json!(value));
+        } else if let Ok(value) = Vec::<u8>::try_from(value) {
+            decoded.insert(name, serde_json::json!(value));
         }
     }
     decoded.into()
@@ -265,5 +271,31 @@ mod registrar_tests {
     fn registrar_lookup_rejects_zero_x11_window_id_before_bus_access() {
         let error = ZbusDbusMenuTransport::discover_x11_window(0).unwrap_err();
         assert_eq!(error.to_string(), "X11 window ID must be non-zero");
+    }
+}
+
+
+#[cfg(test)]
+mod property_value_tests {
+    use super::*;
+    use zbus::zvariant::Value;
+
+    #[test]
+    fn decodes_dbusmenu_shortcuts_icon_data_and_wide_integers() {
+        let shortcut = Value::new(vec![vec!["CTRL".to_owned(), "O".to_owned()]])
+            .try_into_owned()
+            .unwrap();
+        let icon_data = Value::new(vec![0_u8, 127, 255]).try_into_owned().unwrap();
+        let wide_integer = OwnedValue::from(4_294_967_296_i64);
+        let properties = BTreeMap::from([
+            ("shortcut".to_owned(), shortcut),
+            ("icon-data".to_owned(), icon_data),
+            ("custom-counter".to_owned(), wide_integer),
+        ]);
+
+        let decoded = decode_properties(properties);
+        assert_eq!(decoded["shortcut"], serde_json::json!([["CTRL", "O"]]));
+        assert_eq!(decoded["icon-data"], serde_json::json!([0, 127, 255]));
+        assert_eq!(decoded["custom-counter"], serde_json::json!(4_294_967_296_i64));
     }
 }
