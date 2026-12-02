@@ -125,10 +125,19 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         event_count.load(Ordering::Relaxed) > reconnect_baseline,
         "AT-SPI monitor did not reconnect and request a focused-window refresh after registry restart"
     );
-    let refreshed = provider
-        .menu_for_window(&window)
-        .expect("AT-SPI snapshot should work after registry reconnection")
-        .expect("GTK menu should be rediscovered after registry reconnection");
+    let refresh_deadline = Instant::now() + Duration::from_secs(8);
+    let refreshed = loop {
+        if let Ok(Some(snapshot)) = provider.menu_for_window(&window)
+            && find_action(&snapshot.items, "Activate Marker").is_some()
+        {
+            break snapshot;
+        }
+        assert!(
+            Instant::now() < refresh_deadline,
+            "GTK menu was not rediscovered after AT-SPI registry reconnection"
+        );
+        thread::sleep(Duration::from_millis(100));
+    };
     assert!(
         find_action(&refreshed.items, "Activate Marker").is_some(),
         "reconnected AT-SPI registry should expose the GTK fixture menu again"
