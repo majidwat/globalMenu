@@ -1,6 +1,6 @@
 //! AT-SPI registry discovery and bounded, action-free accessibility-tree probe.
 use atspi::{AccessibilityConnection, proxy::accessible::ObjectRefExt};
-use globalmenu_atspi_probe::tree::{NodeRecord, TraversalReport};
+use globalmenu_atspi_probe::tree::{NodeRecord, TraversalReport, classify_role};
 
 const MAX_DEPTH: usize = 8;
 const MAX_NODES: usize = 500;
@@ -31,6 +31,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         report.nodes.push(NodeRecord {
             path: path.clone(),
             depth,
+            role_kind: classify_role(&role),
             role,
             name,
         });
