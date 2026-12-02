@@ -160,6 +160,29 @@ impl GtkProvider {
             .iter()
             .map(|(key, endpoint)| (key.clone(), endpoint.clone()))
             .collect::<Vec<_>>();
+        Self::start_signal_monitors_for_endpoints(endpoints, on_changed)
+    }
+
+    /// Start reconnecting signal monitors for one dynamically discovered window.
+    pub fn start_signal_monitors_for_endpoint(
+        &self,
+        key: &str,
+        on_changed: Arc<dyn Fn(String) + Send + Sync>,
+    ) -> Result<Vec<GtkSignalMonitor>, String> {
+        let endpoint = self
+            .endpoints
+            .read()
+            .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())?
+            .get(key)
+            .cloned()
+            .ok_or_else(|| format!("GTK endpoint {key} is not registered"))?;
+        Self::start_signal_monitors_for_endpoints(vec![(key.to_owned(), endpoint)], on_changed)
+    }
+
+    fn start_signal_monitors_for_endpoints(
+        endpoints: Vec<(String, GtkEndpoint)>,
+        on_changed: Arc<dyn Fn(String) + Send + Sync>,
+    ) -> Result<Vec<GtkSignalMonitor>, String> {
         let mut monitors = Vec::new();
 
         for (key, endpoint) in endpoints {
