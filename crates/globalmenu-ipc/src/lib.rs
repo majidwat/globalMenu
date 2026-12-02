@@ -1,0 +1,285 @@
+//! Length-bounded newline-delimited JSON IPC over a private Unix-domain socket.
+#![cfg(unix)]
+
+use globalmenu_core::ipc::{
+    IpcEnvelope, IpcMessage, IpcRequest, IpcResponse, IPC_SCHEMA_VERSION,
+};
+use std::io;
+use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{UnixListener, UnixStream};
+
+/// Maximum encoded envelope size, excluding the trailing newline.
+pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
+
+/// Synchronous request dispatch boundary; implementations should not block on
+/// slow provider operations and should return structured acceptance/errors.
+pub trait IpcRequestHandler: Send + Sync + 'static {
+    fn handle(&self, request: IpcRequest) -> IpcResponse;
+}
+
+/// Bound socket. Dropping the server removes only the socket path it created.
+pub struct UnixIpcServer {
+    listener: UnixListener,
+    socket_path: PathBuf,
+}
+
+impl UnixIpcServer {
+    /// Bind a socket with owner-only permissions (0600).
+    ///
+    /// An existing socket is removed to support crash recovery. Existing
+    /// regular files and symlinks are never removed.
+    pub fn bind(path: impl AsRef<Path>) -> io::Result<Self> {
+        let socket_path = path.as_ref().to_path_buf();
+        if let Some(parent) = socket_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        match std::fs::symlink_metadata(&socket_path) {
+            Ok(metadata) if metadata.file_type().is_socket() => {
+                std::fs::remove_file(&socket_path)?;
+            }
+            Ok(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "refusing to replace a non-socket IPC path",
+                ));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+
+        let listener = UnixListener::bind(&socket_path)?;
+        if let Err(error) = std::fs::set_permissions(
+            &socket_path,
+            std::fs::Permissions::from_mode(0o600),
+        ) {
+            let _ = std::fs::remove_file(&socket_path);
+            return Err(error);
+        }
+        Ok(Self {
+            listener,
+            socket_path,
+        })
+    }
+
+    /// Accept connections indefinitely. Each client is isolated in its own task.
+    pub async fn run<H>(self, handler: Arc<H>) -> io::Result<()>
+    where
+        H: IpcRequestHandler,
+    {
+        loop {
+            let (stream, _) = self.listener.accept().await?;
+            let handler = Arc::clone(&handler);
+            tokio::spawn(async move {
+                let _ = serve_connection(stream, handler.as_ref()).await;
+            });
+        }
+    }
+
+    pub fn socket_path(&self) -> &Path {
+        &self.socket_path
+    }
+}
+
+impl Drop for UnixIpcServer {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.socket_path);
+    }
+}
+
+/// Serve one client until EOF or a framing/IO error.
+pub async fn serve_connection<H>(stream: UnixStream, handler: &H) -> io::Result<()>
+where
+    H: IpcRequestHandler,
+{
+    let (read_half, mut write_half) = stream.into_split();
+    let mut reader = BufReader::new(read_half);
+    while let Some(frame) = read_bounded_frame(&mut reader).await? {
+        let response = match serde_json::from_slice::<IpcEnvelope>(&frame) {
+            Ok(envelope) => match envelope.validate_version() {
+                Ok(()) => match envelope.message {
+                    IpcMessage::Request(request) => handler.handle(request),
+                    _ => IpcResponse::Error {
+                        code: "invalid_message".into(),
+                        message: "client messages must contain a request".into(),
+                        retryable: false,
+                    },
+                },
+                Err(error) => IpcResponse::Error {
+                    code: "unsupported_version".into(),
+                    message: error.to_string(),
+                    retryable: false,
+                },
+            },
+            Err(error) => IpcResponse::Error {
+                code: "invalid_json".into(),
+                message: error.to_string(),
+                retryable: false,
+            },
+        };
+        let encoded = serde_json::to_vec(&IpcEnvelope::response(response))
+            .map_err(io::Error::other)?;
+        write_half.write_all(&encoded).await?;
+        write_half.write_all(b"\n").await?;
+        write_half.flush().await?;
+    }
+    Ok(())
+}
+
+async fn read_bounded_frame<R>(reader: &mut R) -> io::Result<Option<Vec<u8>>>
+where
+    R: AsyncBufRead + Unpin,
+{
+    let mut frame = Vec::new();
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            return if frame.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(frame))
+            };
+        }
+        let length = available
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(available.len(), |index| index + 1);
+        if frame.len() + length > MAX_FRAME_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "IPC frame exceeds the configured size limit",
+            ));
+        }
+        let complete = available[length - 1] == b'\n';
+        frame.extend_from_slice(&available[..length]);
+        reader.consume(length);
+        if complete {
+            frame.pop();
+            return Ok(Some(frame));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use globalmenu_core::ipc::{IpcEnvelope, IpcRequest, IpcResponse};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+
+    struct TestHandler(AtomicUsize);
+
+    impl IpcRequestHandler for TestHandler {
+        fn handle(&self, request: IpcRequest) -> IpcResponse {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            match request {
+                IpcRequest::GetStatus => IpcResponse::Status {
+                    running: true,
+                    backend: "test".into(),
+                    providers: vec!["dbusmenu".into()],
+                },
+                _ => IpcResponse::ActionAccepted,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn serves_versioned_request_and_returns_response() {
+        let (client, server) = UnixStream::pair().expect("socket pair");
+        let handler = Arc::new(TestHandler(AtomicUsize::new(0)));
+        let server_task = tokio::spawn({
+            let handler = Arc::clone(&handler);
+            async move { serve_connection(server, handler.as_ref()).await }
+        });
+        let (read, mut write) = client.into_split();
+        let mut reader = BufReader::new(read);
+        let request = IpcEnvelope::request(IpcRequest::GetStatus);
+        let mut bytes = serde_json::to_vec(&request).unwrap();
+        bytes.push(b'\n');
+        write.write_all(&bytes).await.unwrap();
+        write.shutdown().await.unwrap();
+
+        let mut response = String::new();
+        reader.read_line(&mut response).await.unwrap();
+        let decoded: IpcEnvelope = serde_json::from_str(response.trim()).unwrap();
+        assert_eq!(
+            decoded.message,
+            IpcMessage::Response(IpcResponse::Status {
+                running: true,
+                backend: "test".into(),
+                providers: vec!["dbusmenu".into()],
+            })
+        );
+        server_task.await.unwrap().unwrap();
+        assert_eq!(handler.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn rejects_unsupported_schema_versions() {
+        let (client, server) = UnixStream::pair().expect("socket pair");
+        let handler = TestHandler(AtomicUsize::new(0));
+        let server_task = tokio::spawn(async move { serve_connection(server, &handler).await });
+        let (read, mut write) = client.into_split();
+        let mut reader = BufReader::new(read);
+        let mut request = IpcEnvelope::request(IpcRequest::GetStatus);
+        request.schema_version = IPC_SCHEMA_VERSION + 1;
+        let mut bytes = serde_json::to_vec(&request).unwrap();
+        bytes.push(b'\n');
+        write.write_all(&bytes).await.unwrap();
+        write.shutdown().await.unwrap();
+
+        let mut response = String::new();
+        reader.read_line(&mut response).await.unwrap();
+        let decoded: IpcEnvelope = serde_json::from_str(response.trim()).unwrap();
+        assert!(matches!(
+            decoded.message,
+            IpcMessage::Response(IpcResponse::Error { code, .. })
+                if code == "unsupported_version"
+        ));
+        server_task.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn rejects_oversized_frames_before_json_parsing() {
+        let (client, server) = UnixStream::pair().expect("socket pair");
+        let handler = TestHandler(AtomicUsize::new(0));
+        let server_task = tokio::spawn(async move { serve_connection(server, &handler).await });
+        let (read, mut write) = client.into_split();
+        let mut reader = BufReader::new(read);
+        write
+            .write_all(&vec![b'x'; MAX_FRAME_BYTES + 1])
+            .await
+            .unwrap();
+        write.write_all(b"\n").await.unwrap();
+        write.shutdown().await.unwrap();
+        let mut byte = [0u8; 1];
+        assert_eq!(reader.read(&mut byte).await.unwrap(), 0);
+        let error = server_task.await.unwrap().unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn refuses_to_replace_regular_files_and_sets_private_socket_mode() {
+        let path = std::env::temp_dir().join(format!(
+            "globalmenu-ipc-test-{}-{}",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("test")
+        ));
+        let _ = std::fs::remove_file(&path);
+        std::fs::write(&path, "keep").unwrap();
+        assert_eq!(
+            UnixIpcServer::bind(&path).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "keep");
+        std::fs::remove_file(&path).unwrap();
+
+        let server = UnixIpcServer::bind(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        drop(server);
+        assert!(!path.exists());
+    }
+}
