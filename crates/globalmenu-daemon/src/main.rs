@@ -1,7 +1,7 @@
 use globalmenu_core::identity::WindowTracker;
 use globalmenu_daemon::{
-    BootstrapHandler, MenuProvider, config::DaemonConfig, dbusmenu::DbusMenuProvider, endpoint, gtk::GtkProvider,
-    hyprland::HyprlandWindowTracker,
+    BootstrapHandler, MenuProvider, config::DaemonConfig, dbusmenu::DbusMenuProvider, endpoint,
+    gtk::GtkProvider, hyprland::HyprlandWindowTracker,
 };
 use globalmenu_ipc::UnixIpcServer;
 use std::error::Error;
