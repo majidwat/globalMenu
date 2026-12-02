@@ -136,6 +136,16 @@ pub struct ActionRef {
     pub target: Option<Value>,
 }
 
+/// Optional icon metadata preserved from a native menu exporter.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MenuIcon {
+    /// Theme icon name, when supplied by the provider.
+    pub name: Option<String>,
+    /// Raw icon bytes, when supplied by the provider (usually PNG data).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Vec<u8>>,
+}
+
 /// Normalized menu entry. IDs must be unique within a snapshot and must not
 /// depend on localized display labels or path strings.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -152,6 +162,9 @@ pub struct MenuItem {
     pub visible: bool,
     /// Accelerator text, if available.
     pub accelerator: Option<String>,
+    /// Optional native icon metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<MenuIcon>,
     /// Toggle state, if applicable.
     pub toggle: ToggleState,
     /// Opaque activation descriptor, if applicable.
@@ -212,6 +225,7 @@ mod tests {
             enabled: true,
             visible: true,
             accelerator: None,
+            icon: None,
             toggle: ToggleState::None,
             action: Some(ActionRef {
                 provider: "atspi".into(),
@@ -251,6 +265,7 @@ mod tests {
                 enabled: true,
                 visible: true,
                 accelerator: None,
+                icon: None,
                 toggle: ToggleState::None,
                 action: None,
                 children: vec![action_item("open", "Open")],
