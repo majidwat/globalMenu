@@ -67,12 +67,10 @@ fn discover_gtk_endpoint(
     }
 
     let compositor_app_id = window.application.as_ref()?.value.clone();
-    let candidates = [
-        compositor_app_id.as_str(),
-        compositor_app_id
-            .strip_suffix(".desktop")
-            .unwrap_or(compositor_app_id.as_str()),
-    ];
+    let mut candidates = vec![compositor_app_id.as_str()];
+    if let Some(normalized) = compositor_app_id.strip_suffix(".desktop") {
+        candidates.push(normalized);
+    }
     for application_id in candidates {
         let Some(export) = ZbusGtkMenuTransport::discover_application(application_id)
             .ok()
