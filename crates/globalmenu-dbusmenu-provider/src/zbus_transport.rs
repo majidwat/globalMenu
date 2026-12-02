@@ -78,6 +78,19 @@ impl DbusMenuEvent {
     }
 }
 
+fn is_unknown_method_or_signature(error: &zbus::Error) -> bool {
+    match error {
+        zbus::Error::MethodError(name, message, _) => {
+            name.as_str() == "org.freedesktop.DBus.Error.UnknownMethod"
+                || name.as_str() == "org.freedesktop.DBus.Error.InvalidArgs"
+                || message.as_deref().is_some_and(|message| {
+                    message.contains("signature") || message.contains("argument")
+                })
+        }
+        _ => false,
+    }
+}
+
 /// A DBusMenu client bound to a discovered service and object path.
 ///
 /// Service discovery/registrar integration is intentionally outside this
@@ -148,10 +161,23 @@ impl ZbusDbusMenuTransport {
         property_names: &[String],
         known_revision: u32,
     ) -> TransportResult<(u32, DbusMenuNode)> {
-        let wire: WireLayout = self.proxy()?.call(
+        let proxy = self.proxy()?;
+        // Current DBusMenu exporters use the canonical four-argument method
+        // (including the known revision). Older Qt/KDE exporters implement the
+        // pre-revision three-argument form but return the same (revision, layout)
+        // result tuple. Try the canonical form first and fall back only when the
+        // method signature is not supported.
+        let wire: WireLayout = match proxy.call(
             "GetLayout",
             &(parent_id, recursion_depth, property_names, known_revision),
-        )?;
+        ) {
+            Ok(wire) => wire,
+            Err(error) if is_unknown_method_or_signature(&error) => proxy.call(
+                "GetLayout",
+                &(parent_id, recursion_depth, property_names),
+            )?,
+            Err(error) => return Err(Box::new(error)),
+        };
         Ok((wire.0, decode_node(wire.1)?))
     }
 
