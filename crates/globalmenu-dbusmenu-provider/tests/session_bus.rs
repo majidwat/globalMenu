@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use globalmenu_dbusmenu_provider::zbus_transport::{
     DbusMenuEvent, ZbusDbusMenuTransport, decode_item_activation_requested,
@@ -77,6 +78,7 @@ fn transport_calls_a_real_session_bus_service() {
     assert_eq!(*calls.about_to_show.lock().unwrap(), vec![23]);
 
     let mut layout_signals = transport.receive_layout_updated().unwrap();
+    std::thread::sleep(Duration::from_millis(50));
     service
         .emit_signal(
             None::<&str>,
@@ -96,6 +98,7 @@ fn transport_calls_a_real_session_bus_service() {
     );
 
     let mut property_signals = transport.receive_items_properties_updated().unwrap();
+    std::thread::sleep(Duration::from_millis(50));
     let empty_updates: Vec<(i32, BTreeMap<String, OwnedValue>)> = Vec::new();
     let empty_removals: Vec<(i32, Vec<String>)> = Vec::new();
     service
@@ -113,6 +116,7 @@ fn transport_calls_a_real_session_bus_service() {
     assert!(properties.removed.is_empty());
 
     let mut activation_signals = transport.receive_item_activation_requested().unwrap();
+    std::thread::sleep(Duration::from_millis(50));
     service
         .emit_signal(
             None::<&str>,
