@@ -77,6 +77,7 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     let item = find_action(&snapshot.items, "Activate Marker")
         .expect("fixture menu item must expose an AT-SPI action");
     let action = item.action.clone().expect("checked above");
+    let event_count_before_activation = event_count.load(Ordering::Relaxed);
     provider
         .activate(&window, &action)
         .expect("AT-SPI DoAction must activate the GTK menu item");
@@ -89,12 +90,14 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     assert_eq!(contents, "activated");
 
     let event_deadline = Instant::now() + Duration::from_secs(5);
-    while event_count.load(Ordering::Relaxed) == 0 && Instant::now() < event_deadline {
+    while event_count.load(Ordering::Relaxed) <= event_count_before_activation
+        && Instant::now() < event_deadline
+    {
         thread::sleep(Duration::from_millis(50));
     }
     assert!(
-        event_count.load(Ordering::Relaxed) > 0,
-        "AT-SPI Object/Cache event monitor did not receive GTK state changes"
+        event_count.load(Ordering::Relaxed) > event_count_before_activation,
+        "AT-SPI Object/Cache event monitor did not receive a new GTK state-change event"
     );
     drop(event_monitor);
 }
