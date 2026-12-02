@@ -67,7 +67,9 @@ fn parse_xprop_pid(output: &str) -> Option<u32> {
 fn parse_event_line(line: &str) -> Option<HyprlandEvent> {
     let (name, payload) = line.trim_end().split_once(">>")?;
     match name {
-        "activewindowv2" => Some(HyprlandEvent::ActiveWindowChanged(payload.trim().to_owned())),
+        "activewindowv2" => Some(HyprlandEvent::ActiveWindowChanged(
+            payload.trim().to_owned(),
+        )),
         "closewindow" if !payload.trim().is_empty() => {
             Some(HyprlandEvent::WindowClosed(payload.trim().to_owned()))
         }
