@@ -282,14 +282,14 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 ### AT-SPI diagnostic role normalization
 - [x] Include normalized menu-oriented AT-SPI role categories in every bounded traversal record while retaining the provider's original role string. Menu bar, menu, menu item, check item, radio item, separator, and other roles remain distinguishable in JSON diagnostics.
 - [x] Extend traversal fixture assertions to verify role categories alongside stable paths/order.
-- [ ] This remains a diagnostic-probe improvement, not a production AT-SPI provider: native action/state interfaces, accessible-event subscriptions, mutation handling, and live desktop tests are still open.
+- [x] CI verified. **Evidence:** run 46838679913 passed format, Clippy, workspace tests, docs, and release build with the live probe assigning normalized roles. This remains a diagnostic-probe improvement, not a production AT-SPI provider: native action/state interfaces, accessible-event subscriptions, mutation handling, and live desktop tests are still open.
 - Commit: `9656ceb37ccd2deb5fd4dd65dd215b1e3d43627e`.
 
 
 ### DBusMenu cache consistency hardening
 - [x] Mark a cached layout stale when an incremental property signal references an unknown item ID; the normalized snapshot is downgraded to partial until a fresh layout replaces it.
 - [x] Add regression coverage proving unknown item deltas cannot leave the cache advertised as complete.
-- [ ] Await GitHub Actions for the implementation commit before marking CI verified.
+- [x] CI verified. **Evidence:** run 46838679913 passed format, Clippy, workspace tests, docs, and release build with the cache invalidation and AT-SPI live role initializer present.
 - Commit: `bf1ccc6a6bb50b2d31373e0258d9415d55665962`.
 
 
@@ -297,7 +297,7 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - The AT-SPI role-normalization CI run exposed a missing `role_kind` initializer in the live probe binary (the tree-only fixture already compiled). Fixed the runtime path to call the same `classify_role` function.
 - The DBusMenu cache-hardening CI run exposed a rustfmt-only layout difference. Applied the exact rustfmt formatting.
 - Corrective commits: `3cdc23b16f61db7ba0224ca38b01922d7c39ef40` (AT-SPI runtime output), `a48524d3f6ff4495ac6f0b7b8dad3e6e3ef1b662` (format).
-- Do not mark either milestone CI-verified until the follow-up runs complete.
+- [x] Follow-up CI run 46838679913 passed format, Clippy, workspace tests, docs, and release build for the corrective source changes.
 
 - Follow-up formatting verification found the first formatting correction had not matched rustfmt's preferred multiline layout. Corrected the exact formatting in `e87d5277bbc77cd1a2d90b66f085c873dc43f24d`; the next CI run is authoritative.
 
