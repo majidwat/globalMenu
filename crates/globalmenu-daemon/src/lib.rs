@@ -25,17 +25,20 @@ impl IpcRequestHandler for BootstrapHandler {
             },
             IpcRequest::GetMenu { .. } => IpcResponse::Error {
                 code: "provider_unavailable".into(),
-                message: "No native menu provider is registered; no fallback menu was fabricated".into(),
+                message: "No native menu provider is registered; no fallback menu was fabricated"
+                    .into(),
                 retryable: false,
             },
             IpcRequest::ActivateItem { .. } => IpcResponse::Error {
                 code: "provider_unavailable".into(),
-                message: "Menu activation is unavailable until a native provider is registered".into(),
+                message: "Menu activation is unavailable until a native provider is registered"
+                    .into(),
                 retryable: false,
             },
             IpcRequest::OpenSubmenu { .. } => IpcResponse::Error {
                 code: "provider_unavailable".into(),
-                message: "Submenu expansion is unavailable until a native provider is registered".into(),
+                message: "Submenu expansion is unavailable until a native provider is registered"
+                    .into(),
                 retryable: false,
             },
         }
