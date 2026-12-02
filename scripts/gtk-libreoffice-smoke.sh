@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+for command in libreoffice xwininfo xprop gdbus timeout python3; do
+  command -v "$command" >/dev/null 2>&1 || {
+    echo "Missing required command: $command" >&2
+    exit 2
+  }
+done
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp -d)"
+registrar_pid=""
+office_pid=""
+
+cleanup() {
+  if [[ -n "$office_pid" ]]; then
+    kill "$office_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$registrar_pid" ]]; then
+    kill "$registrar_pid" 2>/dev/null || true
+  fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+python3 "$root/scripts/mock-appmenu-registrar.py" >"$tmp/registrar.log" 2>&1 &
+registrar_pid=$!
+sleep 1
+if ! kill -0 "$registrar_pid" 2>/dev/null; then
+  cat "$tmp/registrar.log" >&2
+  exit 1
+fi
+
+export SAL_USE_VCLPLUGIN=gtk3
+libreoffice "-env:UserInstallation=file://$tmp/profile" \
+  --writer --norestore --nodefault --nofirststartwizard >"$tmp/libreoffice.log" 2>&1 &
+office_pid=$!
+
+xid=""
+for _ in $(seq 1 60); do
+  xid="$(xwininfo -root -tree 2>/dev/null | awk '$1 ~ /^0x[[:xdigit:]]+$/ && tolower($0) ~ /libreoffice/ { print $1; exit }')"
+  if [[ -n "$xid" ]]; then
+    break
+  fi
+  if ! kill -0 "$office_pid" 2>/dev/null; then
+    break
+  fi
+  sleep 1
+done
+
+if [[ -z "$xid" ]]; then
+  echo "LibreOffice GTK window was not created under Xvfb." >&2
+  cat "$tmp/registrar.log" >&2 || true
+  cat "$tmp/libreoffice.log" >&2 || true
+  xwininfo -root -tree >&2 || true
+  exit 1
+fi
+
+echo "LibreOffice X11 window discovered: $xid"
+bash "$root/scripts/gtk-live-check.sh" "$xid"
