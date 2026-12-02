@@ -67,7 +67,7 @@ It remains an integration-stage backend, not a complete global-menu experience.
 ### Build and install the daemon
 
 ```bash
-cargo build --release -p globalmenu-daemon
+cargo build --locked --release -p globalmenu-daemon
 install -Dm755 target/release/globalmenu-daemon ~/.local/bin/globalmenu-daemon
 install -Dm755 target/release/globalmenuctl ~/.local/bin/globalmenuctl
 install -Dm644 packaging/systemd/user/globalmenu-daemon.service ~/.config/systemd/user/globalmenu-daemon.service
