@@ -11,7 +11,7 @@ use globalmenu_core::{
     provider_error::{ProviderError, ProviderErrorKind},
 };
 use globalmenu_dbusmenu_provider::{
-    DbusMenuCache, DbusMenuNode, normalize_layout,
+    DbusMenuCache, DbusMenuNode,
     zbus_transport::{
         DbusMenuEvent, DbusMenuSignal, ZbusConnection, ZbusDbusMenuTransport, decode_signal,
     },
@@ -590,6 +590,83 @@ mod tests {
             title: Some("Example".into()),
             focused: true,
         }
+    }
+
+    fn provider_with_seeded_cache() -> (DbusMenuProvider, WindowAssociation) {
+        let provider = DbusMenuProvider::new();
+        provider.register_endpoint("0xabc", endpoint()).unwrap();
+        provider.caches.lock().unwrap().insert(
+            "0xabc".into(),
+            DbusMenuCache::new(
+                Some("org.example.App".into()),
+                Some("Example".into()),
+                vec![DbusMenuNode {
+                    id: 7,
+                    properties: serde_json::json!({"label": "Before", "enabled": true}),
+                    children: vec![],
+                }],
+                3,
+                true,
+            ),
+        );
+        (provider, application_window())
+    }
+
+    #[test]
+    fn applies_property_signal_incrementally_to_the_live_provider_cache() {
+        let (provider, window) = provider_with_seeded_cache();
+        let snapshot = provider
+            .apply_signal(
+                &window,
+                &DbusMenuSignal::ItemsPropertiesUpdated(
+                    globalmenu_dbusmenu_provider::zbus_transport::ItemsPropertiesUpdated {
+                        updated: vec![(7, serde_json::json!({"label": "After"}))],
+                        removed: vec![],
+                    },
+                ),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(snapshot.items[0].label, "After");
+        assert_eq!(snapshot.items[0].id, "dbusmenu:7");
+        assert_eq!(
+            provider.caches.lock().unwrap()["0xabc"].revision(),
+            3,
+            "property-only updates do not advance the layout revision"
+        );
+    }
+
+    #[test]
+    fn unknown_property_signal_invalidates_cache_and_requests_full_refresh() {
+        let (provider, window) = provider_with_seeded_cache();
+        let result = provider
+            .apply_signal(
+                &window,
+                &DbusMenuSignal::ItemsPropertiesUpdated(
+                    globalmenu_dbusmenu_provider::zbus_transport::ItemsPropertiesUpdated {
+                        updated: vec![(99, serde_json::json!({"label": "Not fabricated"}))],
+                        removed: vec![],
+                    },
+                ),
+            )
+            .unwrap();
+        assert!(result.is_none());
+        assert!(provider.caches.lock().unwrap()["0xabc"].refresh_required());
+    }
+
+    #[test]
+    fn cached_snapshot_is_reused_until_a_signal_invalidates_it() {
+        let (provider, window) = provider_with_seeded_cache();
+        let snapshot = provider.menu_for_window(&window).unwrap().unwrap();
+        assert_eq!(snapshot.items[0].label, "Before");
+        assert_eq!(snapshot.window.as_ref().unwrap().id, "0xabc");
+    }
+
+    #[test]
+    fn unregistering_window_endpoint_also_releases_its_menu_cache() {
+        let (provider, _) = provider_with_seeded_cache();
+        assert!(provider.unregister_endpoint("0xabc").unwrap());
+        assert!(!provider.caches.lock().unwrap().contains_key("0xabc"));
     }
 
     #[test]
