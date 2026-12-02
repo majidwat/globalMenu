@@ -123,6 +123,15 @@ without correct endpoint mappings the panel reports that no native menu is
 available. GTK parameterized actions remain unsupported, and live testing against
 a running Noctalia/Hyprland desktop has not yet been performed.
 
+### Troubleshooting
+
+- Run `globalmenuctl status` to confirm the daemon is reachable and the provider adapters are registered. This does not prove that an app endpoint is configured.
+- Run `globalmenuctl focused` and use the reported application value/class as the exact JSON map key.
+- Run `globalmenuctl snapshot` to inspect the focused-window and provider response. A missing menu usually means the application has no matching verified endpoint mapping, or the configured bus name/object path is wrong.
+- After editing the endpoint file, restart the daemon with `systemctl --user restart globalmenu-daemon.service`.
+- Follow daemon diagnostics with `journalctl --user -u globalmenu-daemon -f`.
+- If Hyprland tracking is unavailable, verify `XDG_RUNTIME_DIR`, `HYPRLAND_INSTANCE_SIGNATURE`, and the existence of the matching `.socket.sock` file under `$XDG_RUNTIME_DIR/hypr/`.
+
 ### Window tracking
 
 The daemon auto-detects Hyprland from `XDG_RUNTIME_DIR` and `HYPRLAND_INSTANCE_SIGNATURE`, queries `j/clients` and `j/activewindow`, and uses bounded JSON responses/timeouts. Other compositors are not yet wired into the daemon.
