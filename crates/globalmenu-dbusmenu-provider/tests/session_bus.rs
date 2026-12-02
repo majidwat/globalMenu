@@ -7,7 +7,7 @@ use globalmenu_dbusmenu_provider::zbus_transport::{
     decode_items_properties_updated, decode_layout_updated,
 };
 use zbus::blocking::connection::Builder;
-use zbus::zvariant::OwnedValue;
+use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
 type MockNode = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
 type MockLayout = (u32, MockNode);
@@ -176,5 +176,42 @@ fn transport_calls_a_real_session_bus_service() {
     );
 
     drop(transport);
+    drop(service);
+}
+
+struct MockAppMenuRegistrar;
+
+#[zbus::interface(name = "com.canonical.AppMenu.Registrar")]
+impl MockAppMenuRegistrar {
+    fn get_menu_for_window(&self, _window_id: u32) -> (String, OwnedObjectPath) {
+        (
+            "com.example.Editor".to_owned(),
+            "/com/example/Menu".try_into().unwrap(),
+        )
+    }
+}
+
+#[test]
+fn discovers_x11_endpoint_from_canonical_appmenu_registrar() {
+    let service = Builder::session()
+        .unwrap()
+        .name("com.canonical.AppMenu.Registrar")
+        .unwrap()
+        .serve_at(
+            "/com/canonical/AppMenu/Registrar",
+            MockAppMenuRegistrar,
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+
+    let (destination, object_path) =
+        ZbusDbusMenuTransport::discover_x11_window(42).unwrap();
+    assert_eq!(destination, "com.example.Editor");
+    assert_eq!(object_path, "/com/example/Menu");
+
+    let zero_window = ZbusDbusMenuTransport::discover_x11_window(0).unwrap_err();
+    assert_eq!(zero_window.to_string(), "X11 window ID must be non-zero");
+
     drop(service);
 }
