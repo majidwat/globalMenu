@@ -239,46 +239,17 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
     if let Ok(value) = bool::try_from(value.clone()) {
         return Some(GtkAttribute::Bool(value));
     }
-    if let Ok(value) = i32::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    let encoded = serde_json::to_value(value).ok()?;
+    if let serde_json::Value::Object(mut object) = encoded
+        && object
+            .get("signature")
+            .and_then(serde_json::Value::as_str)
+            .is_some()
+    {
+        return object.remove("value").map(GtkAttribute::Json);
     }
-    if let Ok(value) = i64::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = u32::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = u64::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = f64::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = Vec::<String>::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = Vec::<bool>::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = Vec::<i32>::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = Vec::<u32>::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = Vec::<i64>::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = Vec::<u64>::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = Vec::<f64>::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    if let Ok(value) = Vec::<u8>::try_from(value.clone()) {
-        return Some(GtkAttribute::Json(serde_json::json!(value)));
-    }
-    serde_json::to_value(value).ok().map(GtkAttribute::Json)
+    Some(GtkAttribute::Json(encoded))
+
 }
 
 #[cfg(test)]
