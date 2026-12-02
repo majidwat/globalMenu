@@ -253,12 +253,21 @@ async fn write_envelope(
     writer: &mut tokio::net::unix::OwnedWriteHalf,
     envelope: IpcEnvelope,
 ) -> io::Result<()> {
-    let encoded = serde_json::to_vec(&envelope).map_err(io::Error::other)?;
+    let mut encoded = serde_json::to_vec(&envelope).map_err(io::Error::other)?;
     if encoded.len() > MAX_FRAME_BYTES {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "IPC event or response exceeds the configured frame limit",
-        ));
+        if matches!(&envelope.message, IpcMessage::Response(_)) {
+            encoded = serde_json::to_vec(&IpcEnvelope::response(IpcResponse::Error {
+                code: "response_too_large".into(),
+                message: "Response exceeds the configured IPC frame limit".into(),
+                retryable: false,
+            }))
+            .map_err(io::Error::other)?;
+        } else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "IPC event exceeds the configured frame limit",
+            ));
+        }
     }
     writer.write_all(&encoded).await?;
     writer.write_all(b"\n").await?;
