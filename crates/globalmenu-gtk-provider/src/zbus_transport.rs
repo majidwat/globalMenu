@@ -230,7 +230,6 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
         .map(GtkAttribute::Json)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,10 +238,7 @@ mod tests {
 
     fn item(label: &str) -> GtkWireItem {
         GtkWireItem {
-            attributes: BTreeMap::from([(
-                "label".into(),
-                GtkAttribute::String(label.into()),
-            )]),
+            attributes: BTreeMap::from([("label".into(), GtkAttribute::String(label.into()))]),
         }
     }
 
