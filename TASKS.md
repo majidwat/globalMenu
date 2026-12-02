@@ -284,3 +284,10 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - [x] Extend traversal fixture assertions to verify role categories alongside stable paths/order.
 - [ ] This remains a diagnostic-probe improvement, not a production AT-SPI provider: native action/state interfaces, accessible-event subscriptions, mutation handling, and live desktop tests are still open.
 - Commit: `9656ceb37ccd2deb5fd4dd65dd215b1e3d43627e`.
+
+
+### DBusMenu cache consistency hardening
+- [x] Mark a cached layout stale when an incremental property signal references an unknown item ID; the normalized snapshot is downgraded to partial until a fresh layout replaces it.
+- [x] Add regression coverage proving unknown item deltas cannot leave the cache advertised as complete.
+- [ ] Await GitHub Actions for the implementation commit before marking CI verified.
+- Commit: `bf1ccc6a6bb50b2d31373e0258d9415d55665962`.
