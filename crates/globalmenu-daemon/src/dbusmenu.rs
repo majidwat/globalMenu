@@ -656,6 +656,8 @@ mod tests {
         events: Arc<Mutex<Vec<(i32, String, u32)>>>,
     }
 
+    type LifecycleLayout = (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>));
+
     struct LifecycleService {
         calls: LifecycleCalls,
     }
@@ -668,7 +670,7 @@ mod tests {
             _recursion_depth: i32,
             _property_names: Vec<String>,
             _known_revision: u32,
-        ) -> (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)) {
+        ) -> LifecycleLayout {
             (4, (0, HashMap::new(), Vec::new()))
         }
 
