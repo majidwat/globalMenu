@@ -214,9 +214,9 @@ impl ZbusDbusMenuTransport {
 /// Decode a known DBusMenu signal by its D-Bus member name.
 pub fn decode_signal(message: &Message) -> TransportResult<Option<DbusMenuSignal>> {
     match message.header().member().map(|member| member.as_str()) {
-        Some("LayoutUpdated") => Ok(Some(DbusMenuSignal::LayoutUpdated(
-            decode_layout_updated(message)?,
-        ))),
+        Some("LayoutUpdated") => Ok(Some(DbusMenuSignal::LayoutUpdated(decode_layout_updated(
+            message,
+        )?))),
         Some("ItemsPropertiesUpdated") => Ok(Some(DbusMenuSignal::ItemsPropertiesUpdated(
             decode_items_properties_updated(message)?,
         ))),
