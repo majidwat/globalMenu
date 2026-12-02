@@ -212,7 +212,7 @@ impl DaemonHandler {
             }
             Ok(None) => Ok(()),
             Err(error) => {
-                let detail = error.to_string();
+                let detail = format!("{}: {}", error.provider, error.message);
                 self.publish_event(IpcEvent::ProviderStatus {
                     provider: provider_id.to_owned(),
                     available: false,
