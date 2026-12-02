@@ -118,7 +118,7 @@ impl MockGtkActions {
     fn activate(
         &self,
         name: String,
-        _parameters: Vec<OwnedValue>,
+        parameters: Vec<OwnedValue>,
         _platform_data: BTreeMap<String, OwnedValue>,
     ) {
         let call = match parameters.into_iter().next() {
