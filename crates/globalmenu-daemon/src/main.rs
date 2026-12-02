@@ -1,9 +1,9 @@
+use globalmenu_core::identity::WindowTracker;
 use globalmenu_daemon::{
     BootstrapHandler, config::DaemonConfig, dbusmenu::DbusMenuProvider, endpoint, gtk::GtkProvider,
     hyprland::HyprlandWindowTracker,
 };
 use globalmenu_ipc::UnixIpcServer;
-use globalmenu_core::identity::WindowTracker;
 use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
