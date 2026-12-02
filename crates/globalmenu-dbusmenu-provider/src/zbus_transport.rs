@@ -172,10 +172,9 @@ impl ZbusDbusMenuTransport {
             &(parent_id, recursion_depth, property_names, known_revision),
         ) {
             Ok(wire) => wire,
-            Err(error) if is_unknown_method_or_signature(&error) => proxy.call(
-                "GetLayout",
-                &(parent_id, recursion_depth, property_names),
-            )?,
+            Err(error) if is_unknown_method_or_signature(&error) => {
+                proxy.call("GetLayout", &(parent_id, recursion_depth, property_names))?
+            }
             Err(error) => return Err(Box::new(error)),
         };
         Ok((wire.0, decode_node(wire.1)?))
