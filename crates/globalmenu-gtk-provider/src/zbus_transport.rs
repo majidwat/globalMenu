@@ -313,6 +313,21 @@ mod tests {
             decode_attribute("target", integers),
             Some(GtkAttribute::Json(serde_json::json!([-1, 2])))
         );
+        let tuple = Value::new((7_i32, 9_i32)).try_into_owned().unwrap();
+        assert_eq!(
+            decode_attribute("target", tuple),
+            Some(GtkAttribute::Json(serde_json::json!([7, 9])))
+        );
+        let dictionary = Value::new(std::collections::HashMap::from([(
+            "key".to_owned(),
+            "value".to_owned(),
+        )]))
+        .try_into_owned()
+        .unwrap();
+        assert_eq!(
+            decode_attribute("target", dictionary),
+            Some(GtkAttribute::Json(serde_json::json!({"key": "value"})))
+        );
     }
 
     #[test]
