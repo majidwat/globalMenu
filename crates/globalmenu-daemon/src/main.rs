@@ -253,7 +253,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                     }),
                                 ) {
                                     Ok(monitors) => {
-                                        if let Ok(mut active) = dynamic_gtk_monitors_for_events.lock()
+                                        if let Ok(mut active) =
+                                            dynamic_gtk_monitors_for_events.lock()
                                         {
                                             active.insert(key, monitors);
                                         }
