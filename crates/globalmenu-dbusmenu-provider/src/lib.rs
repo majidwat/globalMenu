@@ -1,3 +1,5 @@
+pub mod zbus_transport;
+
 //! DBusMenu layout normalization.
 //!
 //! The protocol transport is kept separate from this module. This crate turns
