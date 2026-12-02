@@ -6,6 +6,7 @@ local snapshot = noctalia.state.get("globalmenu.snapshot")
 local errorMessage = noctalia.state.get("globalmenu.error")
 local expanded = {}
 local pendingSubmenus = {}
+local iconPathCache = {}
 local snapshotGeneration = 0
 local render
 
@@ -192,16 +193,74 @@ local function toggleMark(item)
   return ""
 end
 
-local function withNativeIcon(item, content)
-  local iconName = item.icon and item.icon.name
+local function nativeIconPath(item)
+  local icon = item.icon
+  if icon == nil then
+    return nil
+  end
+
+  local iconName = icon.name
   if type(iconName) == "string" and iconName ~= "" then
-    local iconPath = noctalia.appIconPath(iconName, 18)
-    if iconPath ~= nil and iconPath ~= "" then
-      return ui.row({ align = "center", gap = 8 }, {
-        ui.image({ path = iconPath, width = 18, height = 18, fit = "contain" }),
-        content,
-      })
+    local themePath = noctalia.appIconPath(iconName, 18)
+    if themePath ~= nil and themePath ~= "" then
+      return themePath
     end
+  end
+
+  local bytes = icon.data
+  if type(bytes) ~= "table" or #bytes < 8 or #bytes > 256 * 1024 then
+    return nil
+  end
+  -- DBusMenu icon-data is a PNG byte array. Reject other payloads rather than
+  -- writing arbitrary binary data into the plugin's persistent data directory.
+  if bytes[1] ~= 137 or bytes[2] ~= 80 or bytes[3] ~= 78 or bytes[4] ~= 71
+    or bytes[5] ~= 13 or bytes[6] ~= 10 or bytes[7] ~= 26 or bytes[8] ~= 10
+  then
+    return nil
+  end
+
+  local hash = 2166136261
+  for _, byte in ipairs(bytes) do
+    if type(byte) ~= "number" or byte < 0 or byte > 255 or byte % 1 ~= 0 then
+      return nil
+    end
+    hash = (hash * 33 + byte) % 4294967296
+  end
+  local signature = tostring(#bytes) .. "-" .. string.format("%08x", hash)
+  local cached = iconPathCache[item.id]
+  if cached ~= nil and cached.signature == signature and noctalia.fileExists(cached.path) then
+    return cached.path
+  end
+
+  local dataDir = noctalia.pluginDataDir()
+  if dataDir == nil or dataDir == "" then
+    return nil
+  end
+  local iconDir = dataDir .. "/menu-icons"
+  if not noctalia.mkdirAll(iconDir) then
+    return nil
+  end
+  local iconPath = iconDir .. "/" .. signature .. ".png"
+  if not noctalia.fileExists(iconPath) then
+    local chunks = {}
+    for index, byte in ipairs(bytes) do
+      chunks[index] = string.char(byte)
+    end
+    if not noctalia.writeFile(iconPath, table.concat(chunks)) then
+      return nil
+    end
+  end
+  iconPathCache[item.id] = { signature = signature, path = iconPath }
+  return iconPath
+end
+
+local function withNativeIcon(item, content)
+  local iconPath = nativeIconPath(item)
+  if iconPath ~= nil then
+    return ui.row({ align = "center", gap = 8 }, {
+      ui.image({ path = iconPath, width = 18, height = 18, fit = "contain" }),
+      content,
+    })
   end
   return content
 end
