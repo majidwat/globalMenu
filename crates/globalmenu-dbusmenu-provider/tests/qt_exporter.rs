@@ -78,7 +78,7 @@ fn qt_dbusmenu_exporter_serves_layout_lazy_submenus_and_clicked_events() {
 
     let open = find_by_label(&root, "Open").expect("Qt exporter exposes Open");
     let open_id = open.id;
-    assert!(open.properties.contains_key("shortcut"));
+    assert!(open.properties.get("shortcut").is_some());
 
     let tools = find_by_label(&root, "Tools").expect("Qt exporter exposes Tools submenu");
     let tools_id = tools.id;
