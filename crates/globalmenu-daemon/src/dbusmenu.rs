@@ -855,8 +855,9 @@ mod tests {
             .unwrap();
         assert_eq!(
             provider
-                .endpoint(&application_window())
+                .endpoint_entry(&application_window())
                 .unwrap()
+                .1
                 .application_id
                 .as_deref(),
             Some("org.example.App")
