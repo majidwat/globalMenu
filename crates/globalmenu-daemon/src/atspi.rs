@@ -64,6 +64,10 @@ fn next_event_flush(
     (now + EVENT_QUIET_PERIOD).min(max_flush)
 }
 
+fn next_retry_delay(current: Duration) -> Duration {
+    (current * 2).min(Duration::from_secs(30))
+}
+
 #[derive(Default)]
 struct TraversalBudget {
     visited: usize,
@@ -152,7 +156,7 @@ impl AtspiEventMonitor {
                             Err(error) => {
                                 eprintln!("AT-SPI event connection unavailable: {error}");
                                 wait_retry(&thread_stop, retry).await;
-                                retry = (retry * 2).min(Duration::from_secs(30));
+                                retry = next_retry_delay(retry);
                                 continue;
                             }
                         };
@@ -165,7 +169,7 @@ impl AtspiEventMonitor {
                         if let Err(error) = object_events.and(cache_events) {
                             eprintln!("AT-SPI event registration failed: {error}");
                             wait_retry(&thread_stop, retry).await;
-                            retry = (retry * 2).min(Duration::from_secs(30));
+                            retry = next_retry_delay(retry);
                             continue;
                         }
                         retry = Duration::from_secs(2);
@@ -230,7 +234,7 @@ impl AtspiEventMonitor {
                             .await;
                         if !thread_stop.load(Ordering::Acquire) {
                             wait_retry(&thread_stop, retry).await;
-                            retry = (retry * 2).min(Duration::from_secs(30));
+                            retry = next_retry_delay(retry);
                         }
                     }
                 });
@@ -1037,6 +1041,24 @@ mod tests {
             next_event_flush(start + Duration::from_millis(450), max_flush),
             max_flush
         );
+    }
+
+    #[test]
+    fn event_monitor_retry_backoff_is_exponential_and_bounded() {
+        assert_eq!(next_retry_delay(Duration::from_secs(2)), Duration::from_secs(4));
+        assert_eq!(next_retry_delay(Duration::from_secs(16)), Duration::from_secs(30));
+        assert_eq!(next_retry_delay(Duration::from_secs(30)), Duration::from_secs(30));
+    }
+
+    #[tokio::test]
+    async fn event_monitor_retry_wait_is_cancelled_during_shutdown() {
+        let stop = AtomicBool::new(true);
+        tokio::time::timeout(
+            Duration::from_millis(50),
+            wait_retry(&stop, Duration::from_secs(30)),
+        )
+        .await
+        .expect("shutdown must cancel the retry wait promptly");
     }
 
     #[test]
