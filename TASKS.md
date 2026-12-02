@@ -273,7 +273,7 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 ### Endpoint validation hardening
 - [x] Apply the shared D-Bus well-known/unique bus-name and object-path validator at DBusMenu provider registration time. Invalid names and paths are rejected before they enter the endpoint registry; regression tests cover malformed bus names and relative paths.
 - [x] Apply the shared GTK menu/actions endpoint validator at GTK provider registration time, including the optional window-actions object path. Regression tests cover malformed action destinations and malformed optional paths.
-- [ ] Verify the two endpoint-hardening commits in GitHub Actions before marking this milestone CI-complete.
+- [x] Verify the two endpoint-hardening commits in GitHub Actions. **Evidence:** run 46838419543 passed format, Clippy, workspace tests, docs, release build, artifact upload, Noctalia manifest validation, and Luau compilation.
 - Commits: `8b51a6f2fb82385c9ee7acbd649155a135c11b1a` (DBusMenu), `7668e48e13472011142cd9f206d18ffea3745d0d` (GTK).
 - CI: [DBusMenu endpoint validation](https://github.com/majidwat/globalMenu/actions/runs/46838369941), [GTK endpoint validation](https://github.com/majidwat/globalMenu/actions/runs/46838377084).
 - Remaining major work is unchanged: live DBusMenu signal subscription/cache fan-out, mock D-Bus protocol fixtures, automatic X11 registrar integration, Wayland-native discovery, full AT-SPI provider, and live desktop acceptance tests.
