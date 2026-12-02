@@ -929,16 +929,44 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
             .and_then(|values| {
                 values
                     .iter()
-                    .map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_owned())))
+                    .map(|(key, value)| {
+                        value
+                            .as_str()
+                            .map(|value| (key.clone(), value.to_owned()))
+                    })
                     .collect::<Option<BTreeMap<_, _>>>()
             })
-            .map(|values| convert!(values.into_iter().collect::<std::collections::HashMap<_, _>>()))
-            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be a string-to-string dictionary"))),
+            .map(|values| {
+                convert!(values.into_iter().collect::<std::collections::HashMap<_, _>>())
+            })
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK target must be a string-to-string dictionary",
+                ))
+            }),
         "a{si}" => target
             .as_object()
-            .and_then(|values| values.iter().map(|(key, value)| value.as_i64().and_then(|value| i32::try_from(value).ok()).map(|value| (key.clone(), value))).collect::<Option<BTreeMap<_, _>>>())
-            .map(|values| convert!(values.into_iter().collect::<std::collections::HashMap<_, _>>()))
-            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be a string-to-int32 dictionary"))),
+            .and_then(|values| {
+                values
+                    .iter()
+                    .map(|(key, value)| {
+                        value
+                            .as_i64()
+                            .and_then(|value| i32::try_from(value).ok())
+                            .map(|value| (key.clone(), value))
+                    })
+                    .collect::<Option<BTreeMap<_, _>>>()
+            })
+            .map(|values| {
+                convert!(values.into_iter().collect::<std::collections::HashMap<_, _>>())
+            })
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK target must be a string-to-int32 dictionary",
+                ))
+            }),
         "(ss)" => target
             .as_array()
             .filter(|values| values.len() == 2)
