@@ -66,21 +66,33 @@ fn discover_gtk_endpoint(
         return Some(endpoint);
     }
 
-    let application_id = window.application.as_ref()?.value.clone();
-    let export = ZbusGtkMenuTransport::discover_application(&application_id)
-        .ok()
-        .flatten()?;
-    Some(GtkEndpoint {
-        menu_destination: export.destination.clone(),
-        menu_object_path: export.menu_object_path,
-        actions_destination: export.destination,
-        app_actions_object_path: export.application_object_path,
-        window_actions_object_path: None,
-        root_group: 0,
-        root_menu: 0,
-        application_id: Some(application_id),
-        application_name: None,
-    })
+    let compositor_app_id = window.application.as_ref()?.value.clone();
+    let candidates = [
+        compositor_app_id.as_str(),
+        compositor_app_id
+            .strip_suffix(".desktop")
+            .unwrap_or(compositor_app_id.as_str()),
+    ];
+    for application_id in candidates {
+        let Some(export) = ZbusGtkMenuTransport::discover_application(application_id)
+            .ok()
+            .flatten()
+        else {
+            continue;
+        };
+        return Some(GtkEndpoint {
+            menu_destination: export.destination.clone(),
+            menu_object_path: export.menu_object_path,
+            actions_destination: export.destination,
+            app_actions_object_path: export.application_object_path,
+            window_actions_object_path: None,
+            root_group: 0,
+            root_menu: 0,
+            application_id: Some(application_id.to_owned()),
+            application_name: None,
+        });
+    }
+    None
 }
 
 fn socket_path() -> Result<PathBuf, Box<dyn Error>> {
