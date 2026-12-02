@@ -255,3 +255,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 
 
 | 2026-12-02 | ChatGPT-assisted implementation | Added a typed canonical AppMenu registrar lookup for X11 window IDs (`GetMenuForWindow`) in the DBusMenu transport and documented the protocol boundary: X11 registrar IDs cannot be substituted with Wayland compositor handles/app IDs | CI pending; no live registrar service is available in this environment | pending | X11 registrar transport implemented; daemon wiring and Wayland discovery remain open |
+
+- [x] Add a bus-independent regression test proving registrar lookup rejects X11 window ID zero before attempting a session-bus connection. **Evidence:** commit `b51b24e803ab060d7e152f8d58d3b90a5293a1d1`; CI pending.
