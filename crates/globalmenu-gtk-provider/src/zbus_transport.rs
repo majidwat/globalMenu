@@ -90,7 +90,7 @@ impl GtkMenuTransport for ZbusGtkMenuTransport {
 }
 
 /// One GTK menu structural delta: group, menu, position, removed count, inserted items.
-pub type GtkMenuChange = (u32, u32, u32, u32, Vec<GtkWireAttributes>);
+pub type GtkMenuChange = (u32, u32, u32, u32, Vec<BTreeMap<String, OwnedValue>>);
 
 /// Decode the org.gtk.Menus Changed signal payload.
 pub fn decode_menu_changed(message: &Message) -> TransportResult<Vec<GtkMenuChange>> {
