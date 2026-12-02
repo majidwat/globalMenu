@@ -69,7 +69,7 @@ local function runClient(args, onSuccess, onFailure)
     errorMessage = nil
     noctalia.state.set("globalmenu.error", nil)
     onSuccess(value)
-  end, 4000)
+  end, 6000)
   if not accepted then
     fail("Could not start globalmenuctl. Check the daemon and PATH.")
   end
