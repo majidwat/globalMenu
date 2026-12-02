@@ -52,12 +52,13 @@ cargo run -p globalmenu-daemon
 
 By default it binds `$XDG_RUNTIME_DIR/globalmenu.sock`; pass a socket path as
 the first argument to override it. The socket is owner-only (`0600`) and is
-removed on graceful Ctrl-C shutdown. The current executable responds to `get_status` with an empty provider list and
-explicitly rejects menu/focus/activation requests because it registers no concrete
-provider or compositor tracker. The library's `DaemonHandler` can register adapters,
-validate and cache their native snapshots, route action activation by provider ID,
-and request submenu expansion. It is a running daemon foundation, not yet a usable
-global-menu service.
+removed on graceful Ctrl-C shutdown. The executable registers the GTK and DBusMenu provider adapters at startup and
+attempts to attach the Hyprland tracker from `XDG_RUNTIME_DIR` and
+`HYPRLAND_INSTANCE_SIGNATURE`. The provider endpoint tables are still empty until
+verified per-window bus names/object paths are registered; automatic discovery is not
+yet implemented. Thus the daemon can report registered provider capabilities and
+focus metadata when Hyprland is available, but it cannot yet discover menus by itself.
+It remains an integration-stage backend, not a complete global-menu experience.
 
 ### AT-SPI probe (Linux desktop)
 
