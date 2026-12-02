@@ -29,6 +29,7 @@ pub enum IpcRequest {
     GetMenu { window_id: String },
     ActivateItem { window_id: String, item_id: String },
     OpenSubmenu { window_id: String, item_id: String },
+    CloseSubmenu { window_id: String, item_id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -169,6 +170,19 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<IpcEnvelope>(&json).unwrap(),
             envelope
+        );
+    }
+
+    #[test]
+    fn close_submenu_request_round_trips() {
+        let request = IpcRequest::CloseSubmenu {
+            window_id: "window-1".into(),
+            item_id: "gtk:0:1:0".into(),
+        };
+        let encoded = serde_json::to_string(&IpcEnvelope::request(request.clone())).unwrap();
+        assert_eq!(
+            serde_json::from_str::<IpcEnvelope>(&encoded).unwrap(),
+            IpcEnvelope::request(request)
         );
     }
 
