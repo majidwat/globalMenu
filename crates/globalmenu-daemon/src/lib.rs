@@ -42,6 +42,20 @@ pub trait MenuProvider: Send + Sync + 'static {
         window: &WindowAssociation,
         item_id: &str,
     ) -> Result<Option<MenuSnapshot>, ProviderError>;
+
+    /// Notify a provider that a previously opened submenu has been dismissed.
+    /// Providers without a native close lifecycle may leave this unsupported.
+    fn close_submenu(
+        &self,
+        _window: &WindowAssociation,
+        _item_id: &str,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        Err(ProviderError::new(
+            self.id(),
+            ProviderErrorKind::Unsupported,
+            "Provider does not implement submenu close notifications",
+        ))
+    }
 }
 
 /// Thread-safe daemon state. Providers and a compositor tracker are injected
@@ -419,6 +433,41 @@ impl DaemonHandler {
         }
     }
 
+    fn close_submenu(&self, window_id: &str, item_id: &str) -> IpcResponse {
+        let window = match self.window(window_id) {
+            Ok(window) => window,
+            Err(response) => return response,
+        };
+        let snapshot = match self.snapshot(window_id) {
+            Ok(snapshot) => snapshot,
+            Err(response) => return response,
+        };
+        let item = match Self::find_item(&snapshot.items, item_id) {
+            Some(item) => item,
+            None => {
+                return Self::error(
+                    "stale_target",
+                    "Submenu is not in the current snapshot",
+                    false,
+                );
+            }
+        };
+        if item.kind != MenuItemKind::Submenu {
+            return Self::error("unsupported", "Requested item is not a submenu", false);
+        }
+        let provider = match self.provider(&snapshot.source.provider) {
+            Ok(provider) => provider,
+            Err(response) => return response,
+        };
+        match provider.close_submenu(&window, item_id) {
+            Ok(Some(updated)) => match self.cache_snapshot(window_id, updated) {
+                Ok(response) | Err(response) => response,
+            },
+            Ok(None) => IpcResponse::ActionAccepted,
+            Err(error) => Self::provider_error(error),
+        }
+    }
+
     fn open_submenu(&self, window_id: &str, item_id: &str) -> IpcResponse {
         let window = match self.window(window_id) {
             Ok(window) => window,
@@ -488,6 +537,9 @@ impl IpcRequestHandler for DaemonHandler {
             }
             IpcRequest::OpenSubmenu { window_id, item_id } => {
                 self.open_submenu(&window_id, &item_id)
+            }
+            IpcRequest::CloseSubmenu { window_id, item_id } => {
+                self.close_submenu(&window_id, &item_id)
             }
         }
     }
