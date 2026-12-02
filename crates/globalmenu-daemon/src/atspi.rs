@@ -12,7 +12,8 @@ use globalmenu_core::{
     identity::{WindowAssociation, WindowIdentity},
     provider_error::{ProviderError, ProviderErrorKind},
 };
-use std::future::Future;
+use std::{future::Future, sync::{Arc, atomic::{AtomicBool, Ordering}}, thread::{self, JoinHandle}, time::Duration};
+use futures_util::StreamExt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AtspiRoleKind { MenuBar, Menu, MenuItem, CheckMenuItem, RadioMenuItem, Separator, Other }
@@ -56,6 +57,89 @@ fn run_atspi<T>(future: impl Future<Output = Result<T, ProviderError>>) -> Resul
         .build()
         .map_err(|e| error(ProviderErrorKind::Internal, format!("create AT-SPI runtime: {e}")))?;
     runtime.block_on(future)
+}
+
+
+/// Reconnecting AT-SPI event stream. A tree/state/action event invalidates the
+/// accessibility snapshot; the daemon callback refreshes only tracked windows.
+pub struct AtspiEventMonitor {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl AtspiEventMonitor {
+    pub fn start(on_change: Arc<dyn Fn() + Send + Sync + 'static>) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = Arc::clone(&stop);
+        let thread = thread::Builder::new()
+            .name("globalmenu-atspi-events".into())
+            .spawn(move || {
+                let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    Ok(runtime) => runtime,
+                    Err(error) => {
+                        eprintln!("AT-SPI event runtime unavailable: {error}");
+                        return;
+                    }
+                };
+                runtime.block_on(async move {
+                    let mut retry = Duration::from_secs(2);
+                    while !thread_stop.load(Ordering::Acquire) {
+                        let connection = match AccessibilityConnection::new().await {
+                            Ok(connection) => connection,
+                            Err(error) => {
+                                eprintln!("AT-SPI event connection unavailable: {error}");
+                                tokio::time::sleep(retry).await;
+                                retry = (retry * 2).min(Duration::from_secs(30));
+                                continue;
+                            }
+                        };
+                        let object_events = connection.register_event::<atspi::events::ObjectEvents>().await;
+                        let cache_events = connection.register_event::<atspi::events::CacheEvents>().await;
+                        if let Err(error) = object_events.and(cache_events) {
+                            eprintln!("AT-SPI event registration failed: {error}");
+                            tokio::time::sleep(retry).await;
+                            retry = (retry * 2).min(Duration::from_secs(30));
+                            continue;
+                        }
+                        retry = Duration::from_secs(2);
+                        let mut events = Box::pin(connection.event_stream());
+                        while !thread_stop.load(Ordering::Acquire) {
+                            tokio::select! {
+                                _ = tokio::time::sleep(Duration::from_millis(150)) => {},
+                                event = events.next() => match event {
+                                    Some(Ok(_)) => {
+                                        on_change();
+                                        tokio::time::sleep(Duration::from_millis(120)).await;
+                                    }
+                                    Some(Err(error)) => {
+                                        eprintln!("AT-SPI event stream disconnected: {error}");
+                                        break;
+                                    }
+                                    None => break,
+                                }
+                            }
+                        }
+                        let _ = connection.deregister_event::<atspi::events::ObjectEvents>().await;
+                        let _ = connection.deregister_event::<atspi::events::CacheEvents>().await;
+                        if !thread_stop.load(Ordering::Acquire) {
+                            tokio::time::sleep(retry).await;
+                            retry = (retry * 2).min(Duration::from_secs(30));
+                        }
+                    }
+                });
+            })
+            .ok();
+        Self { stop, thread }
+    }
+}
+
+impl Drop for AtspiEventMonitor {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 async fn process_id(connection: &AccessibilityConnection, bus_name: &str) -> Result<u32, ProviderError> {
