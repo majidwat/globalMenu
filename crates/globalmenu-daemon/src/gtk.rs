@@ -358,7 +358,7 @@ impl GtkProvider {
                                                                 changes,
                                                             )
                                                             .and_then(|()| {
-                                                                Self::subscribe_new_groups(
+                                                                Self::start_additional_linked_groups(
                                                                     &mut transport,
                                                                     &mut updated,
                                                                     &mut started,
