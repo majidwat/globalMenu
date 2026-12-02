@@ -6,9 +6,14 @@ use crate::protocol::{GtkAttribute, GtkMenuTransport, GtkWireItem, GtkWireMenu};
 use std::collections::BTreeMap;
 use std::error::Error;
 use zbus::blocking::{Connection, Proxy};
+use zbus::blocking::proxy::SignalIterator;
+use zbus::message::Message;
 use zbus::zvariant::OwnedValue;
 
 const GTK_MENUS_INTERFACE: &str = "org.gtk.Menus";
+
+/// Shared connection handle for managed menu-change monitor shutdown.
+pub type ZbusConnection = Connection;
 
 type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 type GtkWireAttributes = BTreeMap<String, OwnedValue>;
@@ -34,6 +39,15 @@ impl ZbusGtkMenuTransport {
         })
     }
 
+    /// Clone the underlying connection so a blocking menu-change stream can be stopped.
+    pub fn connection_handle(&self) -> ZbusConnection {
+        self.connection.clone()
+    }
+
+    /// Subscribe to structural changes in the exported GTK menu graph.
+    pub fn receive_changed(&self) -> TransportResult<SignalIterator<'static>> {
+        Ok(self.proxy()?.receive_signal("Changed")?)
+    }
     fn proxy(&self) -> TransportResult<Proxy<'_>> {
         Ok(Proxy::new(
             &self.connection,
@@ -73,6 +87,14 @@ impl GtkMenuTransport for ZbusGtkMenuTransport {
         proxy.call::<_, _, ()>("End", &(groups,))?;
         Ok(())
     }
+}
+
+/// One GTK menu structural delta: group, menu, position, removed count, inserted items.
+pub type GtkMenuChange = (u32, u32, u32, u32, Vec<GtkWireAttributes>);
+
+/// Decode the org.gtk.Menus Changed signal payload.
+pub fn decode_menu_changed(message: &Message) -> TransportResult<Vec<GtkMenuChange>> {
+    Ok(message.body().deserialize()?)
 }
 
 fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
