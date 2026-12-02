@@ -578,10 +578,7 @@ impl GtkProvider {
             }
         }
 
-        let obsolete = started
-            .difference(&required)
-            .copied()
-            .collect::<Vec<_>>();
+        let obsolete = started.difference(&required).copied().collect::<Vec<_>>();
         if !obsolete.is_empty() {
             transport
                 .end(&obsolete)
