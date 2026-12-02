@@ -253,7 +253,7 @@ async fn write_envelope(
     writer: &mut tokio::net::unix::OwnedWriteHalf,
     envelope: IpcEnvelope,
 ) -> io::Result<()> {
-    let mut encoded = serde_json::to_vec(&envelope).map_err(io::Error::other)?;
+    let encoded = serde_json::to_vec(&envelope).map_err(io::Error::other)?;
     if encoded.len() > MAX_FRAME_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
