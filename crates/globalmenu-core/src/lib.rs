@@ -275,6 +275,27 @@ mod tests {
     }
 
     #[test]
+    fn old_menu_snapshots_deserialize_without_icon_metadata() {
+        let item: MenuItem = serde_json::from_value(serde_json::json!({
+            "id": "legacy",
+            "kind": "action",
+            "label": "Open",
+            "enabled": true,
+            "visible": true,
+            "accelerator": null,
+            "toggle": "none",
+            "action": {
+                "provider": "legacy",
+                "action_id": "open",
+                "target": null
+            },
+            "children": []
+        }))
+        .expect("legacy menu item remains compatible");
+        assert!(item.icon.is_none());
+    }
+
+    #[test]
     fn rejects_empty_and_duplicate_ids() {
         let snapshot = MenuSnapshot {
             schema_version: MODEL_SCHEMA_VERSION,
