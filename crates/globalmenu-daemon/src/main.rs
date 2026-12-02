@@ -217,7 +217,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
             Arc::new(Mutex::new(HashMap::<String, Vec<GtkSignalMonitor>>::new()));
         let dynamic_gtk_monitors_for_events = Arc::clone(&dynamic_gtk_monitors);
         let handler = Arc::clone(&handler);
-        Some(event_source.start_event_monitor(Arc::new(move |event| match event {
+        let initial_focus = tracker
+            .focused_window()
+            .ok()
+            .flatten()
+            .map(|window| window.window.value);
+        let event_handler: Arc<dyn Fn(HyprlandEvent) + Send + Sync> =
+            Arc::new(move |event| match event {
             HyprlandEvent::ActiveWindowChanged(address) => {
                 let mut window = tracker
                     .windows()
@@ -367,7 +373,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 }
                 handler.publish_event(IpcEvent::WindowClosed { window_id });
             }
-        }))?)
+        });
+        if let Some(address) = initial_focus {
+            event_handler(HyprlandEvent::ActiveWindowChanged(address));
+        }
+        Some(event_source.start_event_monitor(event_handler)?)
     } else {
         None
     };
