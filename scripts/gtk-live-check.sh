@@ -40,7 +40,7 @@ properties="$(
 
 read_property() {
   local name="$1"
-  sed -nE "s/^${name}\(STRING\) = \"(.*)\"$/\1/p" <<<"$properties" | head -n 1
+  sed -nE "s/^${name}\([^)]*\) = \"(.*)\"$/\1/p" <<<"$properties" | head -n 1
 }
 
 application_id="$(read_property _GTK_APPLICATION_ID)"
