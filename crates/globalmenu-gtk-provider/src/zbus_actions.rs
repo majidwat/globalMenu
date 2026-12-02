@@ -164,7 +164,16 @@ fn decode_description(
 /// Decode one `org.gtk.Actions.Changed` message into typed update categories.
 pub fn decode_changed(message: &Message) -> TransportResult<GtkActionsChanged> {
     let (removed, enabled, state, descriptions): WireChanged = message.body().deserialize()?;
-    Ok(GtkActionsChanged {
+    Ok(decode_changed_parts(removed, enabled, state, descriptions))
+}
+
+fn decode_changed_parts(
+    removed: Vec<String>,
+    enabled: BTreeMap<String, bool>,
+    state: BTreeMap<String, OwnedValue>,
+    descriptions: WireActionDescriptions,
+) -> GtkActionsChanged {
+    GtkActionsChanged {
         removed,
         enabled,
         state,
@@ -172,5 +181,43 @@ pub fn decode_changed(message: &Message) -> TransportResult<GtkActionsChanged> {
             .into_iter()
             .map(|(name, description)| (name, decode_description(description)))
             .collect(),
-    })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changed_payload_keeps_removals_enabled_updates_and_descriptions() {
+        let changed = decode_changed_parts(
+            vec!["old_action".into()],
+            BTreeMap::from([("save".into(), true), ("close".into(), false)]),
+            BTreeMap::new(),
+            BTreeMap::from([("open".into(), (true, "s".into(), Vec::new()))]),
+        );
+
+        assert_eq!(changed.removed, vec!["old_action"]);
+        assert_eq!(changed.enabled.get("save"), Some(&true));
+        assert_eq!(changed.enabled.get("close"), Some(&false));
+        assert!(changed.state.is_empty());
+        let open = changed.descriptions.get("open").expect("open description");
+        assert!(open.enabled);
+        assert_eq!(open.parameter_type.as_deref(), Some("s"));
+        assert!(open.state.is_empty());
+    }
+
+    #[test]
+    fn changed_payload_converts_empty_parameter_signature_to_none() {
+        let changed = decode_changed_parts(
+            Vec::new(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            BTreeMap::from([("quit".into(), (true, String::new(), Vec::new()))]),
+        );
+        assert_eq!(
+            changed.descriptions["quit"].parameter_type,
+            None
+        );
+    }
 }
