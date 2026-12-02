@@ -1,6 +1,6 @@
 use globalmenu_core::{identity::WindowTracker, ipc::IpcEvent};
 use globalmenu_daemon::{
-    BootstrapHandler, MenuProvider,
+    AtspiProvider, BootstrapHandler, MenuProvider,
     config::DaemonConfig,
     dbusmenu::{DbusMenuEndpoint, DbusMenuProvider, SignalMonitor},
     endpoint,
@@ -148,6 +148,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .map_err(std::io::Error::other)?;
     handler
         .register_provider(gtk.clone())
+        .map_err(std::io::Error::other)?;
+    let atspi_provider: Arc<dyn MenuProvider> =
+        Arc::new(AtspiProvider::new().map_err(std::io::Error::other)?);
+    handler
+        .register_provider(atspi_provider)
         .map_err(std::io::Error::other)?;
 
     let hyprland_tracker = match HyprlandWindowTracker::from_env() {
