@@ -25,7 +25,7 @@ const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HyprlandEvent {
-    ActiveWindowChanged,
+    ActiveWindowChanged(String),
     WindowClosed(String),
 }
 
@@ -65,7 +65,7 @@ fn parse_xprop_pid(output: &str) -> Option<u32> {
 fn parse_event_line(line: &str) -> Option<HyprlandEvent> {
     let (name, payload) = line.trim_end().split_once(">>")?;
     match name {
-        "activewindowv2" => Some(HyprlandEvent::ActiveWindowChanged),
+        "activewindowv2" => Some(HyprlandEvent::ActiveWindowChanged(payload.trim().to_owned())),
         "closewindow" if !payload.trim().is_empty() => {
             Some(HyprlandEvent::WindowClosed(payload.trim().to_owned()))
         }
@@ -417,7 +417,7 @@ mod tests {
     fn parses_only_focus_and_window_close_events() {
         assert_eq!(
             parse_event_line("activewindowv2>>0x1234"),
-            Some(HyprlandEvent::ActiveWindowChanged)
+            Some(HyprlandEvent::ActiveWindowChanged("0x1234".into()))
         );
         assert_eq!(
             parse_event_line("closewindow>>0x5678"),
