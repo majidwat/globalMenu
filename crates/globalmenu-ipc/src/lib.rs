@@ -1,12 +1,12 @@
 //! Length-bounded newline-delimited JSON IPC over a private Unix-domain socket.
 #![cfg(unix)]
 
-use globalmenu_core::ipc::{IPC_SCHEMA_VERSION, IpcEnvelope, IpcMessage, IpcRequest, IpcResponse};
+use globalmenu_core::ipc::{IpcEnvelope, IpcMessage, IpcRequest, IpcResponse};
 use std::io;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 
 /// Maximum encoded envelope size, excluding the trailing newline.
@@ -162,9 +162,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use globalmenu_core::ipc::{IpcEnvelope, IpcRequest, IpcResponse};
+    use globalmenu_core::ipc::{IPC_SCHEMA_VERSION, IpcEnvelope, IpcRequest, IpcResponse};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
     struct TestHandler(AtomicUsize);
 
