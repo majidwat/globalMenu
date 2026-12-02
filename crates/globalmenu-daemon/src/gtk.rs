@@ -745,11 +745,8 @@ impl GtkProvider {
     ) -> Result<BTreeMap<String, GtkActionMetadata>, ProviderError> {
         let mut metadata = BTreeMap::new();
         let app_path = Self::action_object_path(endpoint, "app")?;
-        let app = ZbusGtkActionsTransport::session(
-            endpoint.actions_destination.clone(),
-            app_path,
-        )
-        .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
+        let app = ZbusGtkActionsTransport::session(endpoint.actions_destination.clone(), app_path)
+            .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
         for (name, description) in app
             .describe_all()
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?
@@ -873,12 +870,15 @@ impl GtkProvider {
                 .as_deref()
                 .unwrap_or(endpoint.app_actions_object_path.as_str())),
             "app" => Ok(endpoint.app_actions_object_path.as_str()),
-            "win" => endpoint.window_actions_object_path.as_deref().ok_or_else(|| {
-                Self::error(
-                    ProviderErrorKind::Unsupported,
-                    "Window action group is not registered",
-                )
-            }),
+            "win" => endpoint
+                .window_actions_object_path
+                .as_deref()
+                .ok_or_else(|| {
+                    Self::error(
+                        ProviderErrorKind::Unsupported,
+                        "Window action group is not registered",
+                    )
+                }),
             _ => Err(Self::error(
                 ProviderErrorKind::Unsupported,
                 "Unsupported GTK action namespace",
@@ -1695,8 +1695,7 @@ mod tests {
         let mut endpoint = endpoint();
         endpoint.application_id = Some("org.libreoffice".into());
         endpoint.app_actions_object_path = "/org/libreoffice".into();
-        endpoint.window_actions_object_path =
-            Some("/org/libreoffice/window/7340033".into());
+        endpoint.window_actions_object_path = Some("/org/libreoffice/window/7340033".into());
         assert_eq!(
             GtkProvider::action_object_path(&endpoint, "app").unwrap(),
             "/org/libreoffice/window/7340033"
