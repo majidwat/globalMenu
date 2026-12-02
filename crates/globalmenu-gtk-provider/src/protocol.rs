@@ -207,16 +207,13 @@ mod tests {
                 ("icon-name", GtkAttribute::String("document-save".into())),
             ])],
         }];
-        let snapshot = snapshot_from_graph(
-            &menus,
-            1,
-            0,
-            Some("org.example.App".into()),
-            None,
-        )
-        .unwrap();
+        let snapshot =
+            snapshot_from_graph(&menus, 1, 0, Some("org.example.App".into()), None).unwrap();
         assert_eq!(
-            snapshot.items[0].icon.as_ref().and_then(|icon| icon.name.as_deref()),
+            snapshot.items[0]
+                .icon
+                .as_ref()
+                .and_then(|icon| icon.name.as_deref()),
             Some("document-save")
         );
     }
