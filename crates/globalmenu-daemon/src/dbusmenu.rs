@@ -209,8 +209,14 @@ impl MenuProvider for DbusMenuProvider {
                 "DBusMenu item no longer exists",
             ));
         };
-        if properties.get("enabled").and_then(serde_json::Value::as_bool) == Some(false)
-            || properties.get("visible").and_then(serde_json::Value::as_bool) == Some(false)
+        if properties
+            .get("enabled")
+            .and_then(serde_json::Value::as_bool)
+            == Some(false)
+            || properties
+                .get("visible")
+                .and_then(serde_json::Value::as_bool)
+                == Some(false)
         {
             return Err(Self::error(
                 ProviderErrorKind::PermissionDenied,
