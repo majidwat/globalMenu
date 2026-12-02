@@ -97,6 +97,58 @@ pub fn decode_menu_changed(message: &Message) -> TransportResult<Vec<GtkMenuChan
     Ok(message.body().deserialize()?)
 }
 
+/// Apply decoded GTK menu-model deltas to a cached exported menu graph.
+///
+/// GTK identifies the changed menu by its subscription group and menu ID, then
+/// supplies an item position, removal count, and replacement item attributes.
+/// Unknown menus or out-of-range edits invalidate the cache instead of
+/// synthesizing nodes or silently dropping structural changes.
+pub fn apply_menu_changes(
+    menus: &mut Vec<GtkWireMenu>,
+    changes: Vec<GtkMenuChange>,
+) -> Result<(), String> {
+    for (group, menu_id, position, removed, added) in changes {
+        let menu = menus
+            .iter_mut()
+            .find(|menu| menu.group == group && menu.id == menu_id)
+            .ok_or_else(|| format!("GTK change references unknown menu {group}:{menu_id}"))?;
+        let start = usize::try_from(position)
+            .map_err(|_| "GTK menu change position is out of range".to_owned())?;
+        let remove_count = usize::try_from(removed)
+            .map_err(|_| "GTK menu removal count is out of range".to_owned())?;
+        let end = start
+            .checked_add(remove_count)
+            .ok_or_else(|| "GTK menu change range overflowed".to_owned())?;
+        if start > menu.items.len() || end > menu.items.len() {
+            return Err(format!(
+                "GTK menu change range {start}..{end} exceeds menu {group}:{menu_id} length {}",
+                menu.items.len()
+            ));
+        }
+
+        let mut inserted = Vec::with_capacity(added.len());
+        for attributes in added {
+            let mut decoded = BTreeMap::new();
+            for (name, value) in attributes {
+                match decode_attribute(&name, value) {
+                    Some(attribute) => {
+                        decoded.insert(name, attribute);
+                    }
+                    None if name == ":submenu" || name == ":section" => {
+                        return Err(format!("GTK menu delta contains malformed link {name}"));
+                    }
+                    None => {}
+                }
+            }
+            inserted.push(GtkWireItem {
+                attributes: decoded,
+            });
+        }
+        menu.items.splice(start..end, inserted);
+    }
+    Ok(())
+}
+
 fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
     if name == ":submenu" || name == ":section" {
         if let Ok((group, menu)) = <(u32, u32)>::try_from(value) {
