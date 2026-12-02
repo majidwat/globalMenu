@@ -55,9 +55,13 @@ contract decoupled from model evolution.
 Events are notifications; clients should tolerate missed events and re-query state
 after reconnect. After a successful `subscribe_events` response, the server writes
 event envelopes to the same connection. The daemon currently publishes
-`focus_changed` when focus is queried and `menu_updated` when a snapshot is cached;
-`window_closed` and `provider_status` are reserved event variants. D-Bus provider
-signals are not yet connected to this event bus. Event delivery uses Tokio broadcast
+`focus_changed` when focus is queried and `menu_updated` when a snapshot is cached.
+Configured DBusMenu endpoints now run reconnecting signal monitors; a decoded
+`LayoutUpdated`, `ItemsPropertiesUpdated`, or `ItemActivationRequested` signal
+refreshes matching tracked windows through a full provider snapshot read, then
+publishes `menu_updated` and `provider_status`. GTK live signal integration and
+real desktop application acceptance remain pending. `window_closed` remains a
+reserved event variant. Event delivery uses Tokio broadcast
 ordering; if a subscriber falls behind the bounded queue, the server closes that
 connection so the client can reconnect and refresh state. Sequence numbers are not
 yet part of schema v1.
@@ -93,4 +97,4 @@ let server = UnixIpcServer::bind("/run/user/1000/globalmenu.sock")?;
 server.run(Arc::new(handler)).await?;
 ```
 
-The shipped executable registers GTK and DBusMenu adapters, loads optional per-application endpoint mappings from the XDG JSON configuration, and attempts to register the Hyprland tracker from session environment variables. Without a matching configuration entry, provider endpoint registries remain empty; automatic registrar/GTK discovery is not yet implemented. The Hyprland tracker reports compositor window identity/focus metadata only; it does not infer D-Bus endpoints from app IDs or PIDs. The globalmenuctl CLI uses the same bounded/versioned protocol and a request timeout; `globalmenuctl events` subscribes and prints event envelopes until the connection closes. The Noctalia API 54 plugin still refreshes on Hyprland compositor focus events and does not yet consume this IPC event stream. Provider signal-to-daemon fan-out and live application change propagation remain pending. The GitHub Actions workflow checks Rust format/Clippy/tests/docs, builds release binaries and uploads them as an artifact, validates plugin/config files, and compiles Luau scripts; none of those checks substitutes for a live desktop runtime test. Peer-credential policy remains future work.
+The shipped executable registers GTK and DBusMenu adapters, loads optional per-application endpoint mappings from the XDG JSON configuration, and attempts to register the Hyprland tracker from session environment variables. Without a matching configuration entry, provider endpoint registries remain empty; automatic registrar/GTK discovery is not yet implemented. The Hyprland tracker reports compositor window identity/focus metadata only; it does not infer D-Bus endpoints from app IDs or PIDs. The globalmenuctl CLI uses the same bounded/versioned protocol and a request timeout; `globalmenuctl events` subscribes and prints event envelopes until the connection closes. The Noctalia API 54 plugin still refreshes on Hyprland compositor focus events and does not yet consume this IPC event stream. DBusMenu signal-to-daemon fan-out is implemented but has only mock-service/CI coverage; GTK signal fan-out, non-Hyprland tracker integration, graceful monitor cancellation, and live application change propagation remain pending. The GitHub Actions workflow checks Rust format/Clippy/tests/docs, builds release binaries and uploads them as an artifact, validates plugin/config files, and compiles Luau scripts; none of those checks substitutes for a live desktop runtime test. Peer-credential policy remains future work.
