@@ -1,0 +1,26 @@
+id = "majidwat/globalmenu"
+name = "Global Menu"
+version = "0.1.0"
+plugin_api = 54
+author = "majidwat"
+license = "GPL-3.0-or-later"
+dependencies = ["globalmenu-daemon", "globalmenuctl"]
+tags = ["desktop", "menu"]
+icon = "menu"
+description = "Displays native application menus from the Global Menu daemon."
+
+[[widget]]
+id = "menubar"
+entry = "widget.luau"
+
+[[panel]]
+id = "menu"
+entry = "panel.luau"
+width = 460
+height = 640
+placement = "floating"
+position = "center"
+
+[[service]]
+id = "service"
+entry = "service.luau"
