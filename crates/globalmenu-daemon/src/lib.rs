@@ -50,11 +50,8 @@ pub trait MenuProvider: Send + Sync + 'static {
         _window: &WindowAssociation,
         _item_id: &str,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
-        Err(ProviderError::new(
-            self.id(),
-            ProviderErrorKind::Unsupported,
-            "Provider does not implement submenu close notifications",
-        ))
+        // Providers without a native close lifecycle have nothing to reset.
+        Ok(None)
     }
 }
 
