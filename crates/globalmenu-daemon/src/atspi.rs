@@ -12,8 +12,22 @@ use globalmenu_core::{
     identity::{WindowAssociation, WindowIdentity},
     provider_error::{ProviderError, ProviderErrorKind},
 };
-use serde_json::Value;
 use std::future::Future;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AtspiRoleKind { MenuBar, Menu, MenuItem, CheckMenuItem, RadioMenuItem, Separator, Other }
+
+fn atspi_role_kind(role: &str) -> AtspiRoleKind {
+    match role.trim().to_ascii_lowercase().replace(['_', '-'], " ").as_str() {
+        "menu bar" | "menubar" => AtspiRoleKind::MenuBar,
+        "menu" | "popup menu" => AtspiRoleKind::Menu,
+        "menu item" | "menuitem" => AtspiRoleKind::MenuItem,
+        "check menu item" | "checkmenuitem" => AtspiRoleKind::CheckMenuItem,
+        "radio menu item" | "radiomenuitem" => AtspiRoleKind::RadioMenuItem,
+        "separator" | "menu separator" => AtspiRoleKind::Separator,
+        _ => AtspiRoleKind::Other,
+    }
+}
 
 const MAX_DEPTH: usize = 10;
 const MAX_NODES: usize = 750;
@@ -126,8 +140,8 @@ async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnaps
         let state = accessible.get_state().await.unwrap_or_default();
         let interfaces = accessible.get_interfaces().await.unwrap_or_default();
         let is_menu_role = matches!(
-            crate::atspi_role_kind(&role),
-            crate::AtspiRoleKind::MenuBar
+            atspi_role_kind(&role),
+            AtspiRoleKind::MenuBar
                 | crate::AtspiRoleKind::Menu
                 | crate::AtspiRoleKind::MenuItem
                 | crate::AtspiRoleKind::CheckMenuItem
