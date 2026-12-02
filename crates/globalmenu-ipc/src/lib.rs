@@ -302,7 +302,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use globalmenu_core::ipc::{IPC_SCHEMA_VERSION, IpcEnvelope, IpcRequest, IpcResponse};
+    use globalmenu_core::ipc::{
+        IPC_SCHEMA_VERSION, IpcEnvelope, IpcEvent, IpcMessage, IpcRequest, IpcResponse,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
@@ -369,6 +371,70 @@ mod tests {
         );
         server_task.await.unwrap().unwrap();
         assert_eq!(handler.0.load(Ordering::SeqCst), 1);
+    }
+
+    struct EventHandler {
+        sender: broadcast::Sender<IpcEvent>,
+    }
+
+    impl IpcRequestHandler for EventHandler {
+        fn handle(&self, request: IpcRequest) -> IpcResponse {
+            match request {
+                IpcRequest::SubscribeEvents => IpcResponse::EventsSubscribed,
+                _ => IpcResponse::ActionAccepted,
+            }
+        }
+
+        fn subscribe_events(&self) -> Option<broadcast::Receiver<IpcEvent>> {
+            Some(self.sender.subscribe())
+        }
+    }
+
+    #[tokio::test]
+    async fn streams_events_only_after_explicit_subscription() {
+        let (client, server) = UnixStream::pair().expect("socket pair");
+        let (sender, _) = broadcast::channel(8);
+        let handler = Arc::new(EventHandler { sender: sender.clone() });
+        let server_task = tokio::spawn(async move { serve_connection(server, handler).await });
+
+        let (read, mut write) = client.into_split();
+        let mut reader = BufReader::new(read);
+        let request = IpcEnvelope::request(IpcRequest::SubscribeEvents);
+        let mut bytes = serde_json::to_vec(&request).unwrap();
+        bytes.push(b'\\n');
+        write.write_all(&bytes).await.unwrap();
+        write.flush().await.unwrap();
+
+        let mut response_line = String::new();
+        reader.read_line(&mut response_line).await.unwrap();
+        let response: IpcEnvelope = serde_json::from_str(response_line.trim()).unwrap();
+        assert_eq!(
+            response.message,
+            IpcMessage::Response(IpcResponse::EventsSubscribed)
+        );
+
+        sender
+            .send(IpcEvent::ProviderStatus {
+                provider: "dbusmenu".into(),
+                available: true,
+                detail: Some("session bus connected".into()),
+            })
+            .unwrap();
+
+        let mut event_line = String::new();
+        reader.read_line(&mut event_line).await.unwrap();
+        let event: IpcEnvelope = serde_json::from_str(event_line.trim()).unwrap();
+        assert_eq!(
+            event.message,
+            IpcMessage::Event(IpcEvent::ProviderStatus {
+                provider: "dbusmenu".into(),
+                available: true,
+                detail: Some("session bus connected".into()),
+            })
+        );
+
+        drop(write);
+        server_task.await.unwrap().unwrap();
     }
 
     struct OversizedResponseHandler;
