@@ -512,9 +512,9 @@ impl GtkProvider {
             if started.contains(&group) {
                 continue;
             }
-            let records = transport
-                .start(&[group])
-                .map_err(|error| format!("could not subscribe to GTK menu group {group}: {error}"))?;
+            let records = transport.start(&[group]).map_err(|error| {
+                format!("could not subscribe to GTK menu group {group}: {error}")
+            })?;
             started.insert(group);
             for menu in &records {
                 for item in &menu.items {
@@ -1012,11 +1012,7 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
             .and_then(|values| {
                 values
                     .iter()
-                    .map(|(key, value)| {
-                        value
-                            .as_str()
-                            .map(|value| (key.clone(), value.to_owned()))
-                    })
+                    .map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_owned())))
                     .collect::<Option<BTreeMap<_, _>>>()
             })
             .map(|values| {
@@ -1046,7 +1042,11 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
                     .collect::<Option<BTreeMap<_, _>>>()
             })
             .map(|values| {
-                convert!(values.into_iter().collect::<std::collections::HashMap<_, _>>())
+                convert!(
+                    values
+                        .into_iter()
+                        .collect::<std::collections::HashMap<_, _>>()
+                )
             })
             .unwrap_or_else(|| {
                 Err(GtkProvider::error(
