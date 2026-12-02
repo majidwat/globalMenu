@@ -247,8 +247,8 @@ impl GtkProvider {
         Ok(snapshot)
     }
 
-    fn action_group<'a>(
-        endpoint: &'a GtkEndpoint,
+    fn action_group(
+        endpoint: &GtkEndpoint,
         namespace: &str,
     ) -> Result<ZbusGtkActionsTransport, ProviderError> {
         let path = match namespace {
