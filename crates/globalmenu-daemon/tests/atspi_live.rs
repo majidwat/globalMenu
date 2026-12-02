@@ -1,10 +1,16 @@
 use globalmenu_core::identity::{ApplicationKey, WindowAssociation, WindowKey};
-use globalmenu_daemon::{MenuProvider, atspi::{AtspiEventMonitor, AtspiProvider}};
+use globalmenu_daemon::{
+    MenuProvider,
+    atspi::{AtspiEventMonitor, AtspiProvider},
+};
 use std::{
     env, fs,
     path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
-    sync::{Arc, atomic::{AtomicUsize, Ordering}},
     time::{Duration, Instant},
 };
 
