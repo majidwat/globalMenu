@@ -159,10 +159,12 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
     if let Ok(value) = String::try_from(value.clone()) {
         return Some(GtkAttribute::String(value));
     }
-    if let Ok(value) = bool::try_from(value) {
+    if let Ok(value) = bool::try_from(value.clone()) {
         return Some(GtkAttribute::Bool(value));
     }
-    None
+    serde_json::to_value(value)
+        .ok()
+        .map(GtkAttribute::Json)
 }
 
 
@@ -208,6 +210,22 @@ mod tests {
         assert_eq!(
             menus[0].items[0].attributes.get("label"),
             Some(&GtkAttribute::String("One".into()))
+        );
+    }
+
+    #[test]
+    fn decodes_numeric_and_array_gvariant_targets_to_json() {
+        let integer = Value::new(42_i32).try_into_owned().unwrap();
+        assert_eq!(
+            decode_attribute("target", integer),
+            Some(GtkAttribute::Json(serde_json::json!(42)))
+        );
+        let strings = Value::new(vec!["one".to_owned(), "two".to_owned()])
+            .try_into_owned()
+            .unwrap();
+        assert_eq!(
+            decode_attribute("target", strings),
+            Some(GtkAttribute::Json(serde_json::json!(["one", "two"])))
         );
     }
 
