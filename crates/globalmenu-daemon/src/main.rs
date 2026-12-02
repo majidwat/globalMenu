@@ -1,4 +1,5 @@
-use globalmenu_core::identity::WindowTracker;
+use globalmenu_core::{identity::WindowTracker, ipc::IpcEvent};
+use globalmenu_dbusmenu_provider::zbus_transport::DbusMenuSignal;
 use globalmenu_daemon::{
     BootstrapHandler, MenuProvider, config::DaemonConfig, dbusmenu::DbusMenuProvider, endpoint,
     gtk::GtkProvider, hyprland::HyprlandWindowTracker,
@@ -87,7 +88,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let weak_handler = Arc::downgrade(&handler);
         let provider = Arc::clone(&dbusmenu);
         dbusmenu
-            .start_signal_monitors(Arc::new(move |endpoint_key, _signal| {
+            .start_signal_monitors(Arc::new(move |endpoint_key, signal| {
                 let Some(handler) = weak_handler.upgrade() else {
                     return;
                 };
@@ -96,12 +97,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 };
                 for window in windows {
                     match provider.endpoint_key(&window) {
-                        Ok(Some(key)) if key == endpoint_key => {
-                            if let Err(error) = handler.refresh_provider_window(&window, "dbusmenu")
-                            {
-                                eprintln!("DBusMenu event refresh failed: {error:?}");
+                        Ok(Some(key)) if key == endpoint_key => match signal {
+                            DbusMenuSignal::LayoutUpdated(_)
+                            | DbusMenuSignal::ItemsPropertiesUpdated(_) => {
+                                if let Err(error) =
+                                    handler.refresh_provider_window(&window, "dbusmenu")
+                                {
+                                    eprintln!("DBusMenu event refresh failed: {error:?}");
+                                }
                             }
-                        }
+                            DbusMenuSignal::ItemActivationRequested(request) => {
+                                handler.publish_event(IpcEvent::MenuActivationRequested {
+                                    window_id: window.window.value.clone(),
+                                    item_id: request.item_id,
+                                    timestamp: request.timestamp,
+                                });
+                            }
+                        },
                         _ => {}
                     }
                 }
