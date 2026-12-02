@@ -173,6 +173,11 @@ impl AtspiEventMonitor {
                             continue;
                         }
                         retry = Duration::from_secs(2);
+                        // A fresh registry connection invalidates any cached accessibility
+                        // snapshot just as surely as an Object/Cache event does. Notify the
+                        // daemon after every successful (re)subscription so it re-discovers
+                        // the focused application's current tree after registry restarts.
+                        on_change();
                         let mut events = Box::pin(connection.event_stream());
                         while !thread_stop.load(Ordering::Acquire) {
                             tokio::select! {
