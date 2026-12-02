@@ -93,7 +93,7 @@ globalmenuctl snapshot
 ```
 
 Every successful main-branch CI run publishes a `globalmenu-linux-x86_64`
-artifact containing both binaries for 14 days. Open the corresponding
+artifact containing both binaries and the resolved Cargo.lock for 14 days. Open the corresponding
 [GitHub Actions run](https://github.com/majidwat/globalMenu/actions) and download
 the artifact from its **Artifacts** section. This is a Linux x86_64 build, not a
 multi-distribution package.
