@@ -260,6 +260,24 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
     if let Ok(value) = Vec::<bool>::try_from(value.clone()) {
         return Some(GtkAttribute::Json(serde_json::json!(value)));
     }
+    if let Ok(value) = Vec::<i32>::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = Vec::<u32>::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = Vec::<i64>::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = Vec::<u64>::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = Vec::<f64>::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = Vec::<u8>::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
     serde_json::to_value(value).ok().map(GtkAttribute::Json)
 }
 
@@ -318,6 +336,13 @@ mod tests {
         assert_eq!(
             decode_attribute("target", strings),
             Some(GtkAttribute::Json(serde_json::json!(["one", "two"])))
+        );
+        let integers = Value::new(vec![-1_i32, 2_i32])
+            .try_into_owned()
+            .unwrap();
+        assert_eq!(
+            decode_attribute("target", integers),
+            Some(GtkAttribute::Json(serde_json::json!([-1, 2])))
         );
     }
 
