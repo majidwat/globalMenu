@@ -23,19 +23,35 @@ async fn shutdown_signal() -> std::io::Result<()> {
     }
 }
 
+fn gtk_application_ids_match(window_app_id: &str, gtk_application_id: &str) -> bool {
+    let normalize = |value: &str| value.strip_suffix(".desktop").unwrap_or(value);
+    let window_app_id = normalize(window_app_id);
+    let gtk_application_id = normalize(gtk_application_id);
+    if window_app_id == gtk_application_id {
+        return true;
+    }
+
+    // LibreOffice's GTK VCL backend exports its per-window GMenuModel as
+    // org.libreoffice even though desktop files/window classes use names such
+    // as libreoffice-writer. The XID and PID have already been verified by the
+    // Hyprland/X11 tracker before these properties reach this function.
+    gtk_application_id == "org.libreoffice"
+        && (window_app_id == "libreoffice"
+            || window_app_id.starts_with("libreoffice-")
+            || window_app_id == "soffice"
+            || window_app_id == "soffice.bin")
+}
+
 fn gtk_endpoint_from_x11_properties(
     window: &globalmenu_core::identity::WindowAssociation,
     properties: &std::collections::BTreeMap<String, String>,
 ) -> Option<GtkEndpoint> {
     let application_id = properties.get("_GTK_APPLICATION_ID")?.clone();
     if window.application.as_ref().is_some_and(|application| {
-        application
-            .value
-            .strip_suffix(".desktop")
-            .unwrap_or(&application.value)
-            != application_id
-                .strip_suffix(".desktop")
-                .unwrap_or(&application_id)
+        !gtk_application_ids_match(
+            &application.value,
+            &application_id,
+        )
     }) {
         return None;
     }
@@ -512,6 +528,43 @@ mod tests {
             .value
             .push_str(".desktop");
         assert!(gtk_endpoint_from_x11_properties(&window, &properties).is_some());
+    }
+
+    #[test]
+    fn discovers_libreoffice_gtk_vcl_export_from_verified_window_properties() {
+        let properties = std::collections::BTreeMap::from([
+            ("_GTK_APPLICATION_ID".into(), "org.libreoffice".into()),
+            ("_GTK_UNIQUE_BUS_NAME".into(), ":1.77".into()),
+            ("_GTK_APPLICATION_OBJECT_PATH".into(), "/org/libreoffice".into()),
+            (
+                "_GTK_MENUBAR_OBJECT_PATH".into(),
+                "/org/libreoffice/window/7340033/menus/menubar".into(),
+            ),
+            (
+                "_GTK_WINDOW_OBJECT_PATH".into(),
+                "/org/libreoffice/window/7340033".into(),
+            ),
+        ]);
+        let mut window = test_window();
+        window.application.as_mut().unwrap().value = "libreoffice-writer".into();
+        let endpoint = gtk_endpoint_from_x11_properties(&window, &properties).unwrap();
+        assert_eq!(
+            endpoint.menu_object_path,
+            "/org/libreoffice/window/7340033/menus/menubar"
+        );
+        assert_eq!(
+            endpoint.window_actions_object_path.as_deref(),
+            Some("/org/libreoffice/window/7340033")
+        );
+        assert_eq!(endpoint.actions_destination, ":1.77");
+    }
+
+    #[test]
+    fn libreoffice_alias_does_not_match_unrelated_windows() {
+        assert!(gtk_application_ids_match("libreoffice-writer.desktop", "org.libreoffice"));
+        assert!(gtk_application_ids_match("soffice.bin", "org.libreoffice"));
+        assert!(!gtk_application_ids_match("writer.desktop", "org.libreoffice"));
+        assert!(!gtk_application_ids_match("org.example.App", "org.libreoffice"));
     }
 
     #[test]
