@@ -789,7 +789,7 @@ mod tests {
         }
     }
 
-    type MockGtkMenuContent = Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>> )>;
+    type MockGtkMenuContent = Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)>;
 
     #[derive(Clone, Default)
     struct MockGtkMenuCalls {
