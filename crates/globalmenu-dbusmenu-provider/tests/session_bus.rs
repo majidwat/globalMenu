@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use globalmenu_dbusmenu_provider::zbus_transport::{
-    DbusMenuEvent, ZbusDbusMenuTransport,
-};
+use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuEvent, ZbusDbusMenuTransport};
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::OwnedValue;
 
@@ -60,11 +58,9 @@ fn transport_calls_a_real_session_bus_service() {
         .build()
         .unwrap();
 
-    let transport = ZbusDbusMenuTransport::session(
-        "com.example.GlobalMenuTest",
-        "/com/example/GlobalMenu",
-    )
-    .unwrap();
+    let transport =
+        ZbusDbusMenuTransport::session("com.example.GlobalMenuTest", "/com/example/GlobalMenu")
+            .unwrap();
 
     let (revision, root) = transport.get_layout(0, -1, &[], 0).unwrap();
     assert_eq!(revision, 17);
@@ -75,12 +71,7 @@ fn transport_calls_a_real_session_bus_service() {
     assert_eq!(*calls.about_to_show.lock().unwrap(), vec![23]);
 
     transport
-        .event(
-            23,
-            DbusMenuEvent::Clicked,
-            OwnedValue::from(0_i32),
-            1234,
-        )
+        .event(23, DbusMenuEvent::Clicked, OwnedValue::from(0_i32), 1234)
         .unwrap();
     assert_eq!(
         *calls.events.lock().unwrap(),
