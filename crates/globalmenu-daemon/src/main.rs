@@ -25,6 +25,20 @@ fn socket_path() -> Result<PathBuf, Box<dyn Error>> {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let path = socket_path()?;
+    let handler = Arc::new(BootstrapHandler::new());
+    handler
+        .register_provider(Arc::new(DbusMenuProvider::new()))
+        .map_err(std::io::Error::other)?;
+    handler
+        .register_provider(Arc::new(GtkProvider::new()))
+        .map_err(std::io::Error::other)?;
+    match HyprlandWindowTracker::from_env() {
+        Ok(tracker) => handler
+            .register_window_tracker(Arc::new(tracker))
+            .map_err(std::io::Error::other)?,
+        Err(error) => eprintln!("Hyprland tracker unavailable: {error}"),
+    }
+
     let server = UnixIpcServer::bind(&path)?;
     eprintln!("globalmenu-daemon listening on {}", path.display());
     server
