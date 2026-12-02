@@ -145,7 +145,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     print_json(&response)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,10 +162,7 @@ mod tests {
             let mut frame = String::new();
             reader.read_line(&mut frame).await.unwrap();
             let envelope: IpcEnvelope = serde_json::from_str(frame.trim_end()).unwrap();
-            assert_eq!(
-                envelope.message,
-                IpcMessage::Request(IpcRequest::GetStatus)
-            );
+            assert_eq!(envelope.message, IpcMessage::Request(IpcRequest::GetStatus));
             let response = IpcEnvelope::response(IpcResponse::Status {
                 running: true,
                 backend: "fixture".into(),
