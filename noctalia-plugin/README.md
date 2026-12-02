@@ -20,10 +20,11 @@ go through the Global Menu daemon using the `globalmenuctl` executable.
 4. Enable `majidwat/globalmenu`.
 
 The service refreshes the focused-window snapshot on startup, after resume, and
-on Hyprland focus/window events. It also consumes daemon IPC events through
-`globalmenuctl events --once` at a bounded polling interval: focus/menu/provider
-updates refresh the shared snapshot, and an application `menu_activation_requested`
-event opens the panel unless it is already open. The bar widget opens the menu
+on Hyprland focus/window events. It also consumes daemon IPC events through a
+persistent `globalmenuctl events` stream with automatic reconnect after daemon
+disconnect: focus/menu/provider updates refresh the shared snapshot, and an
+application `menu_activation_requested` event opens the panel unless it is already
+open. The bar widget opens the menu
 panel. The panel supports native actions and submenu expansion where the
 configured provider supports them.
 
