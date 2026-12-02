@@ -112,7 +112,7 @@ async fn stream_one_event(
     if frame.len() > MAX_FRAME_BYTES {
         return Err("event subscription request exceeds the IPC frame limit".into());
     }
-    frame.push(b'\\n');
+    frame.push(b'\n');
     write_half.write_all(&frame).await?;
     write_half.flush().await?;
 
@@ -122,7 +122,7 @@ async fn stream_one_event(
     if read == 0 {
         return Err("daemon closed the connection before confirming event subscription".into());
     }
-    if read > MAX_FRAME_BYTES + 1 || !line.ends_with('\\n') {
+    if read > MAX_FRAME_BYTES + 1 || !line.ends_with('\n') {
         return Err("daemon returned an invalid event subscription frame".into());
     }
     let acknowledgement: IpcEnvelope = serde_json::from_str(line.trim_end())?;
@@ -143,7 +143,7 @@ async fn stream_one_event(
     if read == 0 {
         return Ok(None);
     }
-    if read > MAX_FRAME_BYTES + 1 || !line.ends_with('\\n') {
+    if read > MAX_FRAME_BYTES + 1 || !line.ends_with('\n') {
         return Err("daemon event frame is invalid or exceeds the 1 MiB limit".into());
     }
     let envelope: IpcEnvelope = serde_json::from_str(line.trim_end())?;
@@ -352,7 +352,7 @@ mod tests {
                 .write_all(serde_json::to_string(&acknowledgement).unwrap().as_bytes())
                 .await
                 .unwrap();
-            write_half.write_all(b"\\n").await.unwrap();
+            write_half.write_all(b"\n").await.unwrap();
             let event = IpcEvent::MenuActivationRequested {
                 window_id: "window-10".into(),
                 item_id: 17,
@@ -363,7 +363,7 @@ mod tests {
                 .write_all(serde_json::to_string(&envelope).unwrap().as_bytes())
                 .await
                 .unwrap();
-            write_half.write_all(b"\\n").await.unwrap();
+            write_half.write_all(b"\n").await.unwrap();
             event
         });
 
