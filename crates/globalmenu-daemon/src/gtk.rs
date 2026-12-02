@@ -5,7 +5,7 @@
 
 use crate::MenuProvider;
 use globalmenu_core::{
-    ActionRef, MenuSnapshot, WindowIdentity,
+    ActionRef, MenuItem, MenuItemKind, MenuSnapshot, WindowIdentity,
     identity::WindowAssociation,
     provider_error::{ProviderError, ProviderErrorKind},
 };
@@ -124,6 +124,16 @@ impl GtkProvider {
                     "No verified GTK endpoint is registered for this window or application ID",
                 )
             })
+    }
+
+    fn find_item<'a>(items: &'a [MenuItem], item_id: &str) -> Option<&'a MenuItem> {
+        items.iter().find_map(|item| {
+            if item.id == item_id {
+                Some(item)
+            } else {
+                Self::find_item(&item.children, item_id)
+            }
+        })
     }
 
     fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
@@ -372,7 +382,26 @@ impl MenuProvider for GtkProvider {
             ));
         }
         let endpoint = self.endpoint(window)?;
-        Self::fetch_snapshot(&endpoint, window).map(Some)
+        let snapshot = Self::fetch_snapshot(&endpoint, window)?;
+        let item = Self::find_item(&snapshot.items, item_id).ok_or_else(|| {
+            Self::error(
+                ProviderErrorKind::StaleTarget,
+                "GTK submenu no longer exists in the current menu",
+            )
+        })?;
+        if item.kind != MenuItemKind::Submenu {
+            return Err(Self::error(
+                ProviderErrorKind::InvalidData,
+                "GTK item is not a submenu",
+            ));
+        }
+        if !item.enabled || !item.visible {
+            return Err(Self::error(
+                ProviderErrorKind::PermissionDenied,
+                "GTK submenu is no longer enabled and visible",
+            ));
+        }
+        Ok(Some(snapshot))
     }
 }
 
