@@ -64,7 +64,7 @@ async fn stream_events(socket_path: &Path) -> Result<(), Box<dyn Error>> {
     if frame.len() > MAX_FRAME_BYTES {
         return Err("event subscription request exceeds the IPC frame limit".into());
     }
-    frame.push(b'\\n');
+    frame.push(b'\n');
     write_half.write_all(&frame).await?;
     write_half.flush().await?;
 
@@ -83,7 +83,7 @@ async fn stream_events(socket_path: &Path) -> Result<(), Box<dyn Error>> {
         if read > MAX_FRAME_BYTES + 1 {
             return Err("daemon event frame exceeds the 1 MiB IPC frame limit".into());
         }
-        if !line.ends_with('\\n') {
+        if !line.ends_with('\n') {
             return Err("daemon event frame is not newline-terminated".into());
         }
         let envelope: IpcEnvelope = serde_json::from_str(line.trim_end())?;
