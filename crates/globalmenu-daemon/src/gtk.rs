@@ -259,6 +259,7 @@ impl GtkProvider {
 
             let menu_destination = endpoint.menu_destination.clone();
             let menu_object_path = endpoint.menu_object_path.clone();
+            let root_group = endpoint.root_group;
             let on_changed = Arc::clone(&on_changed);
             let stop = Arc::new(AtomicBool::new(false));
             let connection = Arc::new(Mutex::new(None));
@@ -279,27 +280,45 @@ impl GtkProvider {
                             menu_destination.clone(),
                             menu_object_path.clone(),
                         ) {
-                            Ok(transport) => {
+                            Ok(mut transport) => {
                                 if thread_stop.load(Ordering::Acquire) {
                                     break;
                                 }
                                 if let Ok(mut active) = thread_connection.lock() {
                                     *active = Some(transport.connection_handle());
                                 }
+                                // Subscribe before Start to avoid missing changes during setup.
                                 match transport.receive_changed() {
                                     Ok(signals) => {
-                                        stream_connected = true;
-                                        retry_delay = Duration::from_secs(2);
-                                        for message in signals {
-                                            if thread_stop.load(Ordering::Acquire) {
-                                                break;
-                                            }
-                                            match decode_menu_changed(&message) {
-                                                Ok(_changes) => on_changed(callback_key.clone()),
-                                                Err(error) => {
-                                                    eprintln!("GTK menu signal decode failed for {callback_key}: {error}");
+                                        let (start_result, started) =
+                                            Self::start_linked_groups(&mut transport, root_group);
+                                        let groups = started.into_iter().collect::<Vec<_>>();
+                                        match start_result {
+                                            Ok(_menus) => {
+                                                stream_connected = true;
+                                                retry_delay = Duration::from_secs(2);
+                                                for message in signals {
+                                                    if thread_stop.load(Ordering::Acquire) {
+                                                        break;
+                                                    }
+                                                    match decode_menu_changed(&message) {
+                                                        Ok(_changes) => {
+                                                            on_changed(callback_key.clone())
+                                                        }
+                                                        Err(error) => {
+                                                            eprintln!("GTK menu signal decode failed for {callback_key}: {error}");
+                                                        }
+                                                    }
                                                 }
                                             }
+                                            Err(error) => {
+                                                eprintln!("GTK menu subscription Start failed for {callback_key}: {error}");
+                                            }
+                                        }
+                                        if !groups.is_empty()
+                                            && let Err(error) = transport.end(&groups)
+                                        {
+                                            eprintln!("GTK menu subscription End failed for {callback_key}: {error}");
                                         }
                                     }
                                     Err(error) => {
@@ -327,7 +346,7 @@ impl GtkProvider {
                     }
                 })
                 .map_err(|error| error.to_string())?;
-            monitors.push(GtkSignalMonitor {
+monitors.push(GtkSignalMonitor {
                 stop,
                 connection,
                 thread: Some(monitor_thread),
