@@ -6,6 +6,7 @@
 
 pub mod config;
 pub mod dbusmenu;
+pub mod endpoint;
 pub mod gtk;
 pub mod hyprland;
 
