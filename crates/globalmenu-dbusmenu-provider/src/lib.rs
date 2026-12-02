@@ -1,0 +1,257 @@
+//! DBusMenu layout normalization.
+//!
+//! The protocol transport is kept separate from this module. This crate turns
+//! an already-decoded DBusMenu tree into the canonical menu snapshot without
+//! inventing missing labels, actions, or state.
+
+use globalmenu_core::{
+    ActionRef, ApplicationIdentity, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem,
+    MenuItemKind, MenuProvenance, MenuSnapshot, MenuSource, ToggleState,
+};
+use serde_json::Value;
+
+/// One decoded DBusMenu layout node.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DbusMenuNode {
+    pub id: i32,
+    pub properties: Value,
+    pub children: Vec<DbusMenuNode>,
+}
+
+/// Normalize a DBusMenu root's children into the shared menu model.
+pub fn normalize_layout(
+    application_id: Option<String>,
+    application_name: Option<String>,
+    root_children: &[DbusMenuNode],
+    revision: u32,
+    complete: bool,
+) -> MenuSnapshot {
+    MenuSnapshot {
+        schema_version: MODEL_SCHEMA_VERSION,
+        application: ApplicationIdentity {
+            app_id: application_id,
+            name: application_name,
+            pid: None,
+        },
+        window: None,
+        source: MenuSource {
+            provider: "dbusmenu".into(),
+            provenance: MenuProvenance::NativeExport,
+            completeness: if complete {
+                MenuCompleteness::Complete
+            } else {
+                MenuCompleteness::Partial
+            },
+            note: Some(format!("DBusMenu layout revision {revision}")),
+        },
+        captured_at_unix_ms: None,
+        items: root_children.iter().map(normalize_node).collect(),
+    }
+}
+
+fn normalize_node(node: &DbusMenuNode) -> MenuItem {
+    let properties = &node.properties;
+    let item_type = string_property(properties, "type");
+    let children_display = string_property(properties, "children-display");
+    let is_separator = item_type.as_deref() == Some("separator");
+    let has_children = !node.children.is_empty();
+    let is_submenu = !is_separator
+        && (has_children || children_display.as_deref() == Some("submenu"));
+    let kind = if is_separator {
+        MenuItemKind::Separator
+    } else if is_submenu {
+        MenuItemKind::Submenu
+    } else {
+        MenuItemKind::Action
+    };
+
+    let toggle = match string_property(properties, "toggle-type").as_deref() {
+        Some("checkmark") => ToggleState::Check {
+            checked: integer_property(properties, "toggle-state") == Some(1),
+        },
+        Some("radio") => ToggleState::Radio {
+            checked: integer_property(properties, "toggle-state") == Some(1),
+            group_id: string_property(properties, "x-canonical-group"),
+        },
+        _ => ToggleState::None,
+    };
+
+    let action = if kind == MenuItemKind::Action {
+        Some(ActionRef {
+            provider: "dbusmenu".into(),
+            action_id: node.id.to_string(),
+            target: None,
+        })
+    } else {
+        None
+    };
+
+    MenuItem {
+        id: format!("dbusmenu:{}", node.id),
+        kind,
+        label: string_property(properties, "label")
+            .map(|label| decode_label(&label))
+            .unwrap_or_default(),
+        enabled: bool_property(properties, "enabled").unwrap_or(true),
+        visible: bool_property(properties, "visible").unwrap_or(true),
+        accelerator: shortcut_property(properties),
+        toggle,
+        action,
+        children: node.children.iter().map(normalize_node).collect(),
+    }
+}
+
+fn string_property(properties: &Value, name: &str) -> Option<String> {
+    properties.get(name)?.as_str().map(ToOwned::to_owned)
+}
+
+fn bool_property(properties: &Value, name: &str) -> Option<bool> {
+    properties.get(name)?.as_bool()
+}
+
+fn integer_property(properties: &Value, name: &str) -> Option<i64> {
+    properties.get(name)?.as_i64()
+}
+
+fn shortcut_property(properties: &Value) -> Option<String> {
+    let shortcut = properties.get("shortcut")?.as_array()?;
+    let first = shortcut.first()?.as_array()?;
+    let parts: Option<Vec<&str>> = first.iter().map(Value::as_str).collect();
+    parts.map(|parts| parts.join("+")).filter(|value| !value.is_empty())
+}
+
+/// DBusMenu labels use underscore mnemonic markers; doubled underscores escape.
+fn decode_label(label: &str) -> String {
+    let mut output = String::with_capacity(label.len());
+    let mut chars = label.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '_' {
+            if chars.peek() == Some(&'_') {
+                output.push('_');
+                chars.next();
+            }
+        } else {
+            output.push(ch);
+        }
+    }
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use globalmenu_core::validate_snapshot;
+    use serde_json::json;
+
+    #[test]
+    fn normalizes_nested_submenus_actions_and_separators() {
+        let nodes = vec![
+            DbusMenuNode {
+                id: 1,
+                properties: json!({"label": "_File", "children-display": "submenu"}),
+                children: vec![
+                    DbusMenuNode {
+                        id: 2,
+                        properties: json!({
+                            "label": "_Open",
+                            "enabled": true,
+                            "visible": true,
+                            "shortcut": [["CTRL", "O"]]
+                        }),
+                        children: vec![],
+                    },
+                    DbusMenuNode {
+                        id: 3,
+                        properties: json!({"type": "separator"}),
+                        children: vec![],
+                    },
+                ],
+            },
+        ];
+        let snapshot = normalize_layout(
+            Some("org.example.Editor".into()),
+            Some("Editor".into()),
+            &nodes,
+            42,
+            true,
+        );
+
+        assert_eq!(snapshot.source.completeness, MenuCompleteness::Complete);
+        assert_eq!(snapshot.source.note.as_deref(), Some("DBusMenu layout revision 42"));
+        assert_eq!(snapshot.items[0].kind, MenuItemKind::Submenu);
+        assert_eq!(snapshot.items[0].label, "File");
+        assert_eq!(snapshot.items[0].children[0].kind, MenuItemKind::Action);
+        assert_eq!(snapshot.items[0].children[0].label, "Open");
+        assert_eq!(
+            snapshot.items[0].children[0].accelerator.as_deref(),
+            Some("CTRL+O")
+        );
+        assert_eq!(snapshot.items[0].children[1].kind, MenuItemKind::Separator);
+        assert!(snapshot.items[0].children[1].action.is_none());
+        assert_eq!(validate_snapshot(&snapshot), Ok(()));
+    }
+
+    #[test]
+    fn preserves_check_and_radio_toggle_state() {
+        let nodes = vec![
+            DbusMenuNode {
+                id: 7,
+                properties: json!({
+                    "label": "Show Toolbar",
+                    "toggle-type": "checkmark",
+                    "toggle-state": 1
+                }),
+                children: vec![],
+            },
+            DbusMenuNode {
+                id: 8,
+                properties: json!({
+                    "label": "Mode",
+                    "toggle-type": "radio",
+                    "toggle-state": 0,
+                    "x-canonical-group": "mode"
+                }),
+                children: vec![],
+            },
+        ];
+        let snapshot = normalize_layout(None, None, &nodes, 1, false);
+        assert_eq!(
+            snapshot.items[0].toggle,
+            ToggleState::Check { checked: true }
+        );
+        assert_eq!(
+            snapshot.items[1].toggle,
+            ToggleState::Radio {
+                checked: false,
+                group_id: Some("mode".into())
+            }
+        );
+    }
+
+    #[test]
+    fn handles_mnemonic_escaping_and_missing_optional_properties() {
+        let nodes = vec![DbusMenuNode {
+            id: 9,
+            properties: json!({"label": "Save __As"}),
+            children: vec![],
+        }];
+        let snapshot = normalize_layout(None, None, &nodes, 3, false);
+        assert_eq!(snapshot.items[0].label, "Save _As");
+        assert!(snapshot.items[0].enabled);
+        assert!(snapshot.items[0].visible);
+        assert!(snapshot.items[0].accelerator.is_none());
+        assert_eq!(snapshot.items[0].action.as_ref().unwrap().action_id, "9");
+    }
+
+    #[test]
+    fn hides_disabled_or_invisible_entries_without_losing_them() {
+        let nodes = vec![DbusMenuNode {
+            id: 10,
+            properties: json!({"label": "Unavailable", "enabled": false, "visible": false}),
+            children: vec![],
+        }];
+        let snapshot = normalize_layout(None, None, &nodes, 0, true);
+        assert!(!snapshot.items[0].enabled);
+        assert!(!snapshot.items[0].visible);
+    }
+}
