@@ -85,8 +85,12 @@ fn parse_xprop_string_properties(output: &str) -> BTreeMap<String, String> {
             let name = name.split('(').next()?.trim();
             let value = value.trim();
             let value = value.strip_prefix('"')?.strip_suffix('"')?;
-            (!name.is_empty() && !value.is_empty())
-                .then(|| (name.to_owned(), value.replace("\\\"", "\"").replace("\\\\", "\\")))
+            (!name.is_empty() && !value.is_empty()).then(|| {
+                (
+                    name.to_owned(),
+                    value.replace("\\\"", "\"").replace("\\\\", "\\"),
+                )
+            })
         })
         .collect()
 }
@@ -254,11 +258,8 @@ impl HyprlandWindowTracker {
         ];
         let mut args = vec!["-id", window_arg.as_str()];
         args.extend(properties);
-        let Some(output) = run_command_with_timeout(
-            "xprop",
-            &args,
-            Duration::from_millis(750),
-        ) else {
+        let Some(output) = run_command_with_timeout("xprop", &args, Duration::from_millis(750))
+        else {
             return Ok(None);
         };
         let decoded = parse_xprop_string_properties(&String::from_utf8_lossy(&output.stdout));
