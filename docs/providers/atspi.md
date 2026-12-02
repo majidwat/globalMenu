@@ -40,9 +40,4 @@ AT-SPI snapshots are always partial so they cannot suppress a complete native
 menu. This avoids presenting duplicate accessibility reconstructions when a
 native provider is available.
 
-AT-SPI event subscriptions and incremental cache updates are not yet enabled;
-the daemon obtains a fresh accessibility tree on menu requests and submenu
-expansion. Some toolkits omit menu roles, action interfaces, visibility state,
-or keyboard bindings. No generic claim of full application menu coverage is
-made. Live desktop validation against GTK and Qt applications still requires
-a Linux session with an active accessibility bus.
+The daemon subscribes to AT-SPI Object and Cache event families. The monitor reconnects with bounded backoff, coalesces event bursts, refreshes the focused-window snapshot, and stops/joins during daemon shutdown. Event notifications currently trigger a bounded full-tree re-read rather than a fine-grained accessibility-cache delta merge; this avoids treating incomplete or toolkit-specific event payloads as authoritative menu mutations. Unit coverage exercises role normalization, tree flattening, action validation, toggle state, and cache arbitration. Real AT-SPI D-Bus service fixtures and live GTK/Qt accessibility-bus acceptance remain pending. Some toolkits omit menu roles, action interfaces, visibility state, or keyboard bindings. No generic claim of full application menu coverage is made.
