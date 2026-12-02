@@ -574,6 +574,36 @@ mod tests {
     }
 
     #[test]
+    fn menu_snapshot_publication_emits_a_menu_updated_event() {
+        let (handler, _) = handler_with_provider();
+        let mut events = handler.subscribe_events().unwrap();
+        assert!(matches!(
+            handler.handle(IpcRequest::GetMenu {
+                window_id: "window-1".into()
+            }),
+            IpcResponse::MenuSnapshot { .. }
+        ));
+        assert!(matches!(
+            events.try_recv().unwrap(),
+            IpcEvent::MenuUpdated { window_id, .. } if window_id == "window-1"
+        ));
+    }
+
+    #[test]
+    fn focused_window_query_publishes_focus_changed_event() {
+        let (handler, _) = handler_with_provider();
+        let mut events = handler.subscribe_events().unwrap();
+        assert!(matches!(
+            handler.handle(IpcRequest::GetFocusedWindow),
+            IpcResponse::FocusedWindow { window: Some(_) }
+        ));
+        assert!(matches!(
+            events.try_recv().unwrap(),
+            IpcEvent::FocusChanged { window: Some(_) }
+        ));
+    }
+
+    #[test]
     fn menu_is_cached_and_activation_routes_by_native_action_provider() {
         let (handler, provider) = handler_with_provider();
         assert!(matches!(
