@@ -122,5 +122,37 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         .activate(&window, &action)
         .expect_err("an action owned by an exited application must not be invoked");
     assert_eq!(disconnected.kind, ProviderErrorKind::Unavailable);
+
+    // Restart the accessibility registry while the GTK application remains alive.
+    // The event monitor must reconnect, re-subscribe, and notify the daemon so the
+    // focused application's menu snapshot can be rebuilt.
+    let reconnect_baseline = event_count.load(Ordering::Relaxed);
+    let registry_restart = std::process::Command::new("pkill")
+        .args(["-TERM", "-x", "at-spi2-registryd"])
+        .status()
+        .expect("pkill must be available in the Linux smoke-test environment");
+    assert!(
+        registry_restart.success(),
+        "the live AT-SPI registry daemon must be running and restartable"
+    );
+    let reconnect_deadline = Instant::now() + Duration::from_secs(12);
+    while event_count.load(Ordering::Relaxed) <= reconnect_baseline
+        && Instant::now() < reconnect_deadline
+    {
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        event_count.load(Ordering::Relaxed) > reconnect_baseline,
+        "AT-SPI monitor did not reconnect and request a focused-window refresh after registry restart"
+    );
+    let refreshed = provider
+        .menu_for_window(&window)
+        .expect("AT-SPI snapshot should work after registry reconnection")
+        .expect("GTK menu should be rediscovered after registry reconnection");
+    assert!(
+        find_action(&refreshed.items, "Activate Marker").is_some(),
+        "reconnected AT-SPI registry should expose the GTK fixture menu again"
+    );
+
     drop(event_monitor);
 }
