@@ -872,6 +872,140 @@ mod tests {
         fn end(&self, _groups: Vec<u32>) {}
     }
 
+    #[derive(Clone, Default)]
+    struct DynamicSubmenuState {
+        open: Arc<Mutex<bool>>,
+        transitions: Arc<Mutex<Vec<bool>>>,
+    }
+
+    struct DynamicSubmenuActions {
+        state: DynamicSubmenuState,
+    }
+
+    #[zbus::interface(name = "org.gtk.Actions")]
+    impl DynamicSubmenuActions {
+        fn list(&self) -> Vec<String> {
+            vec!["populate".into()]
+        }
+
+        fn describe(&self, name: String) -> (bool, String, Vec<OwnedValue>) {
+            if name == "populate" {
+                let state = *self.state.open.lock().unwrap();
+                (true, String::new(), vec![ZValue::new(state).try_into_owned().unwrap()])
+            } else {
+                (false, String::new(), Vec::new())
+            }
+        }
+
+        fn describe_all(&self) -> BTreeMap<String, (bool, String, Vec<OwnedValue>)> {
+            BTreeMap::from([("populate".into(), self.describe("populate".into()))])
+        }
+
+        fn set_state(
+            &self,
+            name: String,
+            state: OwnedValue,
+            _platform_data: BTreeMap<String, OwnedValue>,
+        ) {
+            if name == "populate" {
+                let open = bool::try_from(state).unwrap();
+                *self.state.open.lock().unwrap() = open;
+                self.state.transitions.lock().unwrap().push(open);
+            }
+        }
+    }
+
+    struct DynamicSubmenuMenus {
+        state: DynamicSubmenuState,
+    }
+
+    #[zbus::interface(name = "org.gtk.Menus")]
+    impl DynamicSubmenuMenus {
+        fn start(&self, groups: Vec<u32>) -> Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)> {
+            let group = groups[0];
+            let label = ZValue::new("Devices".to_owned()).try_into_owned().unwrap();
+            let link = ZValue::new((group, 1_u32)).try_into_owned().unwrap();
+            let action = ZValue::new("app.populate".to_owned()).try_into_owned().unwrap();
+            let mut root = BTreeMap::new();
+            root.insert("label".into(), label);
+            root.insert(":submenu".into(), link);
+            root.insert("submenu-action".into(), action);
+
+            let mut menus = vec![(group, 0, vec![root])];
+            if *self.state.open.lock().unwrap() {
+                let child_label = ZValue::new("USB device".to_owned()).try_into_owned().unwrap();
+                let child_action = ZValue::new("app.connect".to_owned()).try_into_owned().unwrap();
+                let mut child = BTreeMap::new();
+                child.insert("label".into(), child_label);
+                child.insert("action".into(), child_action);
+                menus.push((group, 1, vec![child]));
+            } else {
+                menus.push((group, 1, Vec::new()));
+            }
+            menus
+        }
+
+        fn end(&self, _groups: Vec<u32>) {}
+    }
+
+    #[test]
+    fn dynamic_submenu_action_is_set_true_on_open_and_false_on_close() {
+        use zbus::blocking::connection::Builder;
+
+        let state = DynamicSubmenuState::default();
+        let service = Builder::session()
+            .unwrap()
+            .name("org.example.GlobalMenuGtkDynamicTest")
+            .unwrap()
+            .serve_at(
+                "/org/example/Menus",
+                DynamicSubmenuMenus { state: state.clone() },
+            )
+            .unwrap()
+            .serve_at(
+                "/org/example/Actions",
+                DynamicSubmenuActions { state: state.clone() },
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let provider = GtkProvider::new();
+        let mut configured = endpoint();
+        configured.menu_destination = "org.example.GlobalMenuGtkDynamicTest".into();
+        configured.menu_object_path = "/org/example/Menus".into();
+        configured.actions_destination = "org.example.GlobalMenuGtkDynamicTest".into();
+        configured.app_actions_object_path = "/org/example/Actions".into();
+        configured.window_actions_object_path = None;
+        provider
+            .register_application_endpoint("org.example.App", configured)
+            .unwrap();
+
+        let window = application_window();
+        let initial = provider.menu_for_window(&window).unwrap().unwrap();
+        assert_eq!(initial.items[0].kind, MenuItemKind::Submenu);
+        assert!(initial.items[0].enabled);
+        assert!(initial.items[0].children.is_empty());
+
+        let opened = provider
+            .open_submenu(&window, "gtk:0:0:0")
+            .unwrap()
+            .unwrap();
+        assert_eq!(*state.open.lock().unwrap(), true);
+        assert_eq!(opened.items[0].children.len(), 1);
+        assert_eq!(opened.items[0].children[0].label, "USB device");
+
+        let closed = provider
+            .close_submenu(&window, "gtk:0:0:0")
+            .unwrap()
+            .unwrap();
+        assert_eq!(*state.open.lock().unwrap(), false);
+        assert!(closed.items[0].children.is_empty());
+        assert_eq!(*state.transitions.lock().unwrap(), vec![true, false]);
+
+        drop(service);
+    }
+
     #[test]
     fn action_changed_signal_refreshes_matching_application_endpoint() {
         use std::sync::mpsc;
