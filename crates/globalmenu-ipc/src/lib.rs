@@ -158,7 +158,7 @@ where
                         tokio::task::spawn_blocking(move || handler.handle(request))
                             .await
                             .map_err(io::Error::other)?
-                    },
+                    }
                     _ => IpcResponse::Error {
                         code: "invalid_message".into(),
                         message: "client messages must contain a request".into(),
@@ -177,8 +177,16 @@ where
                 retryable: false,
             },
         };
-        let encoded =
+        let mut encoded =
             serde_json::to_vec(&IpcEnvelope::response(response)).map_err(io::Error::other)?;
+        if encoded.len() > MAX_FRAME_BYTES {
+            encoded = serde_json::to_vec(&IpcEnvelope::response(IpcResponse::Error {
+                code: "response_too_large".into(),
+                message: "Response exceeds the configured IPC frame limit".into(),
+                retryable: false,
+            }))
+            .map_err(io::Error::other)?;
+        }
         write_half.write_all(&encoded).await?;
         write_half.write_all(b"\n").await?;
         write_half.flush().await?;
@@ -291,6 +299,42 @@ mod tests {
         );
         server_task.await.unwrap().unwrap();
         assert_eq!(handler.0.load(Ordering::SeqCst), 1);
+    }
+
+    struct OversizedResponseHandler;
+
+    impl IpcRequestHandler for OversizedResponseHandler {
+        fn handle(&self, _request: IpcRequest) -> IpcResponse {
+            IpcResponse::MenuSnapshot {
+                snapshot: serde_json::json!({"payload": "x".repeat(MAX_FRAME_BYTES)}),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn replaces_oversized_responses_with_a_bounded_error() {
+        let (client, server) = UnixStream::pair().expect("socket pair");
+        let server_task = tokio::spawn(async move {
+            serve_connection(server, Arc::new(OversizedResponseHandler)).await
+        });
+        let (read, mut write) = client.into_split();
+        let mut reader = BufReader::new(read);
+        let request = IpcEnvelope::request(IpcRequest::GetStatus);
+        let mut bytes = serde_json::to_vec(&request).unwrap();
+        bytes.push(b'\\n');
+        write.write_all(&bytes).await.unwrap();
+        write.shutdown().await.unwrap();
+
+        let mut response = String::new();
+        reader.read_line(&mut response).await.unwrap();
+        let decoded: IpcEnvelope = serde_json::from_str(response.trim()).unwrap();
+        assert!(matches!(
+            decoded.message,
+            IpcMessage::Response(IpcResponse::Error { code, .. })
+                if code == "response_too_large"
+        ));
+        assert!(response.len() < 1024);
+        server_task.await.unwrap().unwrap();
     }
 
     #[tokio::test]
