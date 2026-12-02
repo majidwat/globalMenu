@@ -11,6 +11,7 @@ use std::{
     io::{Read, Write},
     os::unix::{fs::FileTypeExt, net::UnixStream},
     path::{Component, Path, PathBuf},
+    process::Command,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -49,6 +50,18 @@ impl Drop for HyprlandEventMonitor {
     }
 }
 
+fn parse_xprop_window_id(output: &str) -> Option<u32> {
+    let (_, value) = output.split_once("window id #")?;
+    let value = value.split_whitespace().next()?.trim_start_matches("0x");
+    let id = u32::from_str_radix(value, 16).ok()?;
+    (id != 0).then_some(id)
+}
+
+fn parse_xprop_pid(output: &str) -> Option<u32> {
+    let (_, value) = output.split_once('=')?;
+    value.trim().parse().ok()
+}
+
 fn parse_event_line(line: &str) -> Option<HyprlandEvent> {
     let (name, payload) = line.trim_end().split_once(">>")?;
     match name {
@@ -75,6 +88,8 @@ struct HyprlandClient {
     title: String,
     #[serde(default)]
     pid: u32,
+    #[serde(default)]
+    xwayland: bool,
     #[serde(default = "default_true")]
     mapped: bool,
 }
@@ -128,6 +143,50 @@ impl HyprlandWindowTracker {
             socket_path,
             timeout: Duration::from_secs(2),
         }
+    }
+
+    /// Resolve the active XWayland XID for a tracked window without guessing.
+    ///
+    /// The X11 active-window property is accepted only when its _NET_WM_PID
+    /// matches the focused Hyprland client's PID. Missing xprop/XWayland support
+    /// or ambiguous state returns None and leaves manual endpoint mapping intact.
+    pub fn x11_window_id(
+        &self,
+        window: &WindowAssociation,
+    ) -> Result<Option<u32>, WindowTrackerError> {
+        let clients: Vec<HyprlandClient> = serde_json::from_slice(&self.query("j/clients")?)
+            .map_err(|error| Self::error(format!("invalid client-list JSON: {error}")))?;
+        let Some(client) = clients
+            .iter()
+            .find(|client| client.address == window.window.value && client.mapped)
+        else {
+            return Ok(None);
+        };
+        if !client.xwayland || client.pid == 0 {
+            return Ok(None);
+        }
+
+        let active = match Command::new("xprop")
+            .args(["-root", "_NET_ACTIVE_WINDOW"])
+            .output()
+        {
+            Ok(output) if output.status.success() => output,
+            _ => return Ok(None),
+        };
+        let Some(window_id) = parse_xprop_window_id(&String::from_utf8_lossy(&active.stdout))
+        else {
+            return Ok(None);
+        };
+        let window_arg = format!("0x{window_id:x}");
+        let pid_output = match Command::new("xprop")
+            .args(["-id", &window_arg, "_NET_WM_PID"])
+            .output()
+        {
+            Ok(output) if output.status.success() => output,
+            _ => return Ok(None),
+        };
+        let pid = parse_xprop_pid(&String::from_utf8_lossy(&pid_output.stdout));
+        Ok((pid == Some(client.pid)).then_some(window_id))
     }
 
     /// Return the sibling Hyprland event socket path.
@@ -326,6 +385,23 @@ impl WindowTracker for HyprlandWindowTracker {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn parses_xprop_active_window_and_pid_properties() {
+        assert_eq!(
+            parse_xprop_window_id("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x1234"),
+            Some(0x1234)
+        );
+        assert_eq!(
+            parse_xprop_window_id("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x0"),
+            None
+        );
+        assert_eq!(
+            parse_xprop_pid("_NET_WM_PID(CARDINAL) = 12345"),
+            Some(12345)
+        );
+        assert_eq!(parse_xprop_pid("_NET_WM_PID(CARDINAL) = not found"), None);
+    }
 
     #[test]
     fn event_socket_path_is_sibling_of_command_socket() {
