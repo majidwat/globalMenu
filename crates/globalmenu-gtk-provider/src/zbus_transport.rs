@@ -337,9 +337,7 @@ mod tests {
             decode_attribute("target", strings),
             Some(GtkAttribute::Json(serde_json::json!(["one", "two"])))
         );
-        let integers = Value::new(vec![-1_i32, 2_i32])
-            .try_into_owned()
-            .unwrap();
+        let integers = Value::new(vec![-1_i32, 2_i32]).try_into_owned().unwrap();
         assert_eq!(
             decode_attribute("target", integers),
             Some(GtkAttribute::Json(serde_json::json!([-1, 2])))
