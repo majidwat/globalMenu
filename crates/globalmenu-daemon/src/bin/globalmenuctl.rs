@@ -1,5 +1,5 @@
 //! Small command-line client for the Global Menu daemon IPC socket.
-use globalmenu_core::ipc::{IpcEnvelope, IpcMessage, IpcRequest, IpcResponse};
+use globalmenu_core::ipc::{IpcEnvelope, IpcEvent, IpcMessage, IpcRequest, IpcResponse};
 use std::{
     env,
     error::Error,
@@ -102,6 +102,64 @@ async fn stream_events(socket_path: &Path) -> Result<(), Box<dyn Error>> {
     }
 }
 
+async fn stream_one_event(
+    socket_path: &Path,
+    wait: std::time::Duration,
+) -> Result<Option<IpcEvent>, Box<dyn Error>> {
+    let stream = UnixStream::connect(socket_path).await?;
+    let (read_half, mut write_half) = stream.into_split();
+    let mut frame = serde_json::to_vec(&IpcEnvelope::request(IpcRequest::SubscribeEvents))?;
+    if frame.len() > MAX_FRAME_BYTES {
+        return Err("event subscription request exceeds the IPC frame limit".into());
+    }
+    frame.push(b'\\n');
+    write_half.write_all(&frame).await?;
+    write_half.flush().await?;
+
+    let mut reader = BufReader::new(read_half);
+    let mut line = String::new();
+    let read = tokio::time::timeout(wait, reader.read_line(&mut line)).await??;
+    if read == 0 {
+        return Err("daemon closed the connection before confirming event subscription".into());
+    }
+    if read > MAX_FRAME_BYTES + 1 || !line.ends_with('\\n') {
+        return Err("daemon returned an invalid event subscription frame".into());
+    }
+    let acknowledgement: IpcEnvelope = serde_json::from_str(line.trim_end())?;
+    acknowledgement.validate_version()?;
+    match acknowledgement.message {
+        IpcMessage::Response(IpcResponse::EventsSubscribed) => {}
+        IpcMessage::Response(IpcResponse::Error { code, message, .. }) => {
+            return Err(format!("event subscription rejected ({code}): {message}").into());
+        }
+        _ => return Err("daemon did not confirm event subscription".into()),
+    }
+
+    line.clear();
+    let read = match tokio::time::timeout(wait, reader.read_line(&mut line)).await {
+        Ok(result) => result?,
+        Err(_) => return Ok(None),
+    };
+    if read == 0 {
+        return Ok(None);
+    }
+    if read > MAX_FRAME_BYTES + 1 || !line.ends_with('\\n') {
+        return Err("daemon event frame is invalid or exceeds the 1 MiB limit".into());
+    }
+    let envelope: IpcEnvelope = serde_json::from_str(line.trim_end())?;
+    envelope.validate_version()?;
+    match envelope.message {
+        IpcMessage::Event(event) => {
+            print_json(&event)?;
+            Ok(Some(event))
+        }
+        IpcMessage::Response(IpcResponse::Error { code, message, .. }) => {
+            Err(format!("event stream failed ({code}): {message}").into())
+        }
+        _ => Err("daemon returned an unexpected message in one-shot event stream".into()),
+    }
+}
+
 async fn request(socket_path: &Path, request: IpcRequest) -> Result<IpcResponse, Box<dyn Error>> {
     tokio::time::timeout(
         std::time::Duration::from_secs(5),
@@ -156,7 +214,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
 
     if command == "events" {
-        return stream_events(&socket_path).await;
+        return match args.next().as_deref() {
+            Some("--once") => {
+                let _ = stream_one_event(&socket_path, std::time::Duration::from_secs(1)).await?;
+                Ok(())
+            }
+            None => stream_events(&socket_path).await,
+            Some(argument) => Err(format!("unknown events option: {argument}").into()),
+        };
     }
 
     let response = match command.as_str() {
@@ -259,6 +324,60 @@ mod tests {
         });
 
         stream_events(&path).await.unwrap();
+        server.await.unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn one_shot_event_client_receives_one_event_and_returns() {
+        let path = env::temp_dir().join(format!(
+            "globalmenuctl-events-once-{}.sock",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read_half, mut write_half) = stream.into_split();
+            let mut reader = BufReader::new(read_half);
+            let mut request_line = String::new();
+            reader.read_line(&mut request_line).await.unwrap();
+            let request: IpcEnvelope = serde_json::from_str(request_line.trim()).unwrap();
+            assert_eq!(
+                request.message,
+                IpcMessage::Request(IpcRequest::SubscribeEvents)
+            );
+            let acknowledgement = IpcEnvelope::response(IpcResponse::EventsSubscribed);
+            write_half
+                .write_all(serde_json::to_string(&acknowledgement).unwrap().as_bytes())
+                .await
+                .unwrap();
+            write_half.write_all(b"\\n").await.unwrap();
+            let event = IpcEvent::MenuActivationRequested {
+                window_id: "window-10".into(),
+                item_id: 17,
+                timestamp: 99,
+            };
+            let envelope = IpcEnvelope::event(event.clone());
+            write_half
+                .write_all(serde_json::to_string(&envelope).unwrap().as_bytes())
+                .await
+                .unwrap();
+            write_half.write_all(b"\\n").await.unwrap();
+            event
+        });
+
+        let event = stream_one_event(&path, std::time::Duration::from_secs(1))
+            .await
+            .unwrap();
+        assert_eq!(
+            event,
+            Some(IpcEvent::MenuActivationRequested {
+                window_id: "window-10".into(),
+                item_id: 17,
+                timestamp: 99,
+            })
+        );
         server.await.unwrap();
         std::fs::remove_file(path).unwrap();
     }
