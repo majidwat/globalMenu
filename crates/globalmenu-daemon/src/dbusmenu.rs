@@ -69,7 +69,9 @@ pub struct DbusMenuProvider {
 
 impl DbusMenuProvider {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            endpoints: RwLock::new(HashMap::new()),
+        }
     }
 
     pub fn register_endpoint(
