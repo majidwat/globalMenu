@@ -57,10 +57,12 @@ after reconnect. After a successful `subscribe_events` response, the server writ
 event envelopes to the same connection. The daemon currently publishes
 `focus_changed` when focus is queried and `menu_updated` when a snapshot is cached.
 Configured DBusMenu endpoints now run reconnecting signal monitors; a decoded
-`LayoutUpdated`, `ItemsPropertiesUpdated`, or `ItemActivationRequested` signal
-refreshes matching tracked windows through a full provider snapshot read, then
-publishes `menu_updated` and `provider_status`. GTK live signal integration and
-real desktop application acceptance and frontend handling of `menu_activation_requested` remain pending. `window_closed` remains a
+`LayoutUpdated` and `ItemsPropertiesUpdated` signals refresh matching tracked
+windows through a full provider snapshot read, then publish `menu_updated` and
+`provider_status`. `ItemActivationRequested` is forwarded as
+`menu_activation_requested` with the matching window ID, item ID, and original
+timestamp. GTK live signal integration, real desktop application acceptance, and
+frontend handling of `menu_activation_requested` remain pending. `window_closed` remains a
 reserved event variant. Event delivery uses Tokio broadcast
 ordering; if a subscriber falls behind the bounded queue, the server closes that
 connection so the client can reconnect and refresh state. Sequence numbers are not
