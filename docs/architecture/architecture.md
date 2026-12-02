@@ -1,7 +1,16 @@
 # Global Menu architecture (initial design)
 
 Date: 2026-12-01  
-Status: **Proposed baseline for first implementation; validate with prototypes before locking provider priority.**
+Status: **Proposed baseline with an implemented backend/Noctalia preview; live desktop integration and automatic endpoint discovery remain open.**
+
+## Current implementation snapshot (2026-12-02)
+
+- Rust workspace contains the canonical model, versioned Unix-socket IPC, daemon dispatcher, GTK exported-menu adapter, DBusMenu adapter, and bounded AT-SPI diagnostic probe.
+- The daemon registers GTK and DBusMenu providers, loads optional per-application endpoint mappings from XDG JSON configuration, and registers a Hyprland tracker when its session socket is available.
+- Provider endpoints are keyed by exact application ID/window class; window-specific registrations override application defaults. When multiple providers match, a complete snapshot is preferred over a partial one.
+- GTK and DBusMenu activation/submenu requests recheck current native item/action availability before dispatch. GTK parameterized GVariant targets are intentionally rejected until conversion is verified.
+- The Rust CLI client is named globalmenuctl. The Noctalia API 54 plugin contains a bar widget, recursive menu panel, and focus-event service; it uses the CLI rather than connecting to D-Bus itself.
+- Automatic registrar/GTK endpoint discovery, daemon event broadcasting, live cache updates from provider signals, a native AT-SPI menu provider, niri/Sway trackers, and live Noctalia/Hyprland/application tests are not implemented. CI checks Rust format/Clippy/tests/docs, release builds, manifest/config validity, and Luau syntax; CI is not a desktop runtime test.
 
 ## Goals and boundaries
 
