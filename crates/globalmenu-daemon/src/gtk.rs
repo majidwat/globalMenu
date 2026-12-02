@@ -1346,7 +1346,7 @@ mod tests {
 
     #[zbus::interface(name = "org.gtk.Menus")]
     impl DynamicSubmenuMenus {
-        fn start(&self, groups: Vec<u32>) -> Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)> {
+        fn start(&self, groups: Vec<u32>) -> MockGtkMenuContent {
             let group = groups[0];
             let label = ZValue::new("Devices".to_owned()).try_into_owned().unwrap();
             let link = ZValue::new((group, 1_u32)).try_into_owned().unwrap();
