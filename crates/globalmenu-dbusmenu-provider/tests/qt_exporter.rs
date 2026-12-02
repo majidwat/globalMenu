@@ -8,7 +8,7 @@ use std::{
 
 use globalmenu_dbusmenu_provider::{
     DbusMenuNode,
-    zbus_transport::{DbusMenuEvent, ZbusDbusMenuTransport},
+    zbus_transport::{DbusMenuEvent, DbusMenuSignal, ZbusDbusMenuTransport, decode_signal},
 };
 use zbus::zvariant::OwnedValue;
 
@@ -33,6 +33,40 @@ fn find_by_label<'a>(node: &'a DbusMenuNode, label: &str) -> Option<&'a DbusMenu
     node.children
         .iter()
         .find_map(|child| find_by_label(child, label))
+}
+
+fn start_signal_monitor() -> (
+    std::sync::mpsc::Receiver<DbusMenuSignal>,
+    zbus::blocking::Connection,
+    thread::JoinHandle<()>,
+) {
+    let (signal_sender, signal_receiver) = std::sync::mpsc::channel();
+    let (connection_sender, connection_receiver) = std::sync::mpsc::channel();
+    let monitor = thread::spawn(move || {
+        let transport = ZbusDbusMenuTransport::session(
+            "com.example.GlobalMenuQtExporter",
+            "/com/example/GlobalMenu",
+        )
+        .expect("connect Qt exporter signal monitor");
+        let connection = transport.connection_handle();
+        let signals = transport
+            .receive_all_signals()
+            .expect("subscribe to Qt exporter signals");
+        connection_sender
+            .send(connection)
+            .expect("send signal monitor connection");
+        for message in signals {
+            if let Ok(Some(signal)) = decode_signal(&message)
+                && signal_sender.send(signal).is_err()
+            {
+                break;
+            }
+        }
+    });
+    let connection = connection_receiver
+        .recv_timeout(Duration::from_secs(3))
+        .expect("Qt exporter signal monitor becomes ready");
+    (signal_receiver, connection, monitor)
 }
 
 #[test]
@@ -69,6 +103,8 @@ fn qt_dbusmenu_exporter_serves_layout_lazy_submenus_and_clicked_events() {
         "/com/example/GlobalMenu",
     )
     .expect("connect to the real Qt DBusMenu exporter");
+
+    let (signal_receiver, monitor_connection, monitor_thread) = start_signal_monitor();
 
     let (revision, root) = transport
         .get_layout(0, -1, &[], 0)
@@ -120,6 +156,16 @@ fn qt_dbusmenu_exporter_serves_layout_lazy_submenus_and_clicked_events() {
         transport.about_to_show(tools_id).expect("AboutToShow"),
         "Qt exporter should populate the lazy submenu"
     );
+    let layout_signal = signal_receiver
+        .recv_timeout(Duration::from_secs(3))
+        .expect("real Qt exporter emits LayoutUpdated for lazy submenu changes");
+    assert!(
+        matches!(
+            layout_signal,
+            DbusMenuSignal::LayoutUpdated(update) if update.parent_id == tools_id
+        ),
+        "lazy submenu update should be reported as a subtree LayoutUpdated signal"
+    );
     let (_, submenu) = transport
         .get_layout(tools_id, -1, &[], 0)
         .expect("read lazily populated submenu");
@@ -136,6 +182,19 @@ fn qt_dbusmenu_exporter_serves_layout_lazy_submenus_and_clicked_events() {
     transport
         .event(toggle_id, DbusMenuEvent::Clicked, OwnedValue::from(0u32), 0)
         .expect("toggle a checkable Qt action");
+    let property_signal = signal_receiver
+        .recv_timeout(Duration::from_secs(3))
+        .expect("real Qt exporter emits ItemsPropertiesUpdated for toggle changes");
+    assert!(
+        matches!(
+            property_signal,
+            DbusMenuSignal::ItemsPropertiesUpdated(ref update)
+                if update.updated.iter().any(|(id, properties)| {
+                    *id == toggle_id && properties.get("toggle-state") == Some(&serde_json::json!(0))
+                })
+        ),
+        "checkmark state changes should arrive as an incremental property delta"
+    );
     let (_, updated_root) = transport
         .get_layout(0, -1, &[], 0)
         .expect("read Qt menu after toggle event");
@@ -160,4 +219,8 @@ fn qt_dbusmenu_exporter_serves_layout_lazy_submenus_and_clicked_events() {
     let contents = fs::read_to_string(&marker).expect("read clicked marker");
     assert_eq!(contents, "clicked");
     let _ = fs::remove_file(marker);
+    let _ = monitor_connection.close();
+    monitor_thread
+        .join()
+        .expect("stop Qt exporter signal monitor cleanly");
 }
