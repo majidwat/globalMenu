@@ -3,7 +3,7 @@
 
 use globalmenu_core::ipc::{IpcEnvelope, IpcMessage, IpcRequest, IpcResponse};
 use std::io;
-use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -22,6 +22,8 @@ pub trait IpcRequestHandler: Send + Sync + 'static {
 pub struct UnixIpcServer {
     listener: UnixListener,
     socket_path: PathBuf,
+    socket_dev: u64,
+    socket_ino: u64,
 }
 
 impl UnixIpcServer {
@@ -30,7 +32,12 @@ impl UnixIpcServer {
     /// An existing socket is removed to support crash recovery. Existing
     /// regular files and symlinks are never removed.
     pub fn bind(path: impl AsRef<Path>) -> io::Result<Self> {
-        let socket_path = path.as_ref().to_path_buf();
+        let supplied_path = path.as_ref();
+        let socket_path = if supplied_path.is_absolute() {
+            supplied_path.to_path_buf()
+        } else {
+            std::env::current_dir()?.join(supplied_path)
+        };
         if let Some(parent) = socket_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -55,9 +62,12 @@ impl UnixIpcServer {
             let _ = std::fs::remove_file(&socket_path);
             return Err(error);
         }
+        let metadata = std::fs::symlink_metadata(&socket_path)?;
         Ok(Self {
             listener,
             socket_path,
+            socket_dev: metadata.dev(),
+            socket_ino: metadata.ino(),
         })
     }
 
@@ -82,7 +92,14 @@ impl UnixIpcServer {
 
 impl Drop for UnixIpcServer {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.socket_path);
+        if let Ok(metadata) = std::fs::symlink_metadata(&self.socket_path) {
+            if metadata.file_type().is_socket()
+                && metadata.dev() == self.socket_dev
+                && metadata.ino() == self.socket_ino
+            {
+                let _ = std::fs::remove_file(&self.socket_path);
+            }
+        }
     }
 }
 
@@ -143,7 +160,8 @@ where
             .iter()
             .position(|byte| *byte == b'\n')
             .map_or(available.len(), |index| index + 1);
-        if frame.len() + length > MAX_FRAME_BYTES {
+        let newline_bytes = usize::from(available[length - 1] == b'\n');
+        if frame.len() + length - newline_bytes > MAX_FRAME_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "IPC frame exceeds the configured size limit",
@@ -279,5 +297,12 @@ mod tests {
         assert_eq!(mode, 0o600);
         drop(server);
         assert!(!path.exists());
+
+        let server = UnixIpcServer::bind(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&path, "replacement").unwrap();
+        drop(server);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "replacement");
+        std::fs::remove_file(path).unwrap();
     }
 }
