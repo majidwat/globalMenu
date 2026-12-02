@@ -245,7 +245,7 @@ mod tests {
                 .write_all(serde_json::to_string(&acknowledgement).unwrap().as_bytes())
                 .await
                 .unwrap();
-            write_half.write_all(b"\\n").await.unwrap();
+            write_half.write_all(b"\n").await.unwrap();
 
             let event = IpcEnvelope::event(globalmenu_core::ipc::IpcEvent::WindowClosed {
                 window_id: "window-9".into(),
@@ -254,7 +254,7 @@ mod tests {
                 .write_all(serde_json::to_string(&event).unwrap().as_bytes())
                 .await
                 .unwrap();
-            write_half.write_all(b"\\n").await.unwrap();
+            write_half.write_all(b"\n").await.unwrap();
         });
 
         stream_events(&path).await.unwrap();
