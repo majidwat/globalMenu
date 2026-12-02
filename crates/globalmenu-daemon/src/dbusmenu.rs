@@ -5,7 +5,8 @@
 
 use crate::MenuProvider;
 use globalmenu_core::{
-    MenuSnapshot, WindowAssociation, WindowIdentity,
+    MenuSnapshot, WindowIdentity,
+    identity::WindowAssociation,
     provider_error::{ProviderError, ProviderErrorKind},
 };
 use globalmenu_dbusmenu_provider::{normalize_layout, zbus_transport::ZbusDbusMenuTransport};
