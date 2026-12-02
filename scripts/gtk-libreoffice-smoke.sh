@@ -8,14 +8,8 @@ for command in libreoffice xwininfo xprop gdbus timeout; do
   }
 done
 
-[[ -x /usr/bin/python3 ]] || {
-  echo "Missing system Python 3 runtime: /usr/bin/python3" >&2
-  exit 2
-}
-
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
-registrar_pid=""
 office_pid=""
 
 cleanup() {
@@ -23,24 +17,13 @@ cleanup() {
     kill "$office_pid" 2>/dev/null || true
   fi
   pkill -f -- "$tmp/profile" 2>/dev/null || true
-  if [[ -n "$registrar_pid" ]]; then
-    kill "$registrar_pid" 2>/dev/null || true
-  fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
 
-/usr/bin/python3 "$root/scripts/mock-appmenu-registrar.py" >"$tmp/registrar.log" 2>&1 &
-registrar_pid=$!
-sleep 1
-if ! kill -0 "$registrar_pid" 2>/dev/null; then
-  cat "$tmp/registrar.log" >&2
-  exit 1
-fi
-
 export SAL_USE_VCLPLUGIN=gtk3
 libreoffice "-env:UserInstallation=file://$tmp/profile" \
-  --writer --norestore --nodefault --nofirststartwizard >"$tmp/libreoffice.log" 2>&1 &
+  --writer --norestore --nofirststartwizard >"$tmp/libreoffice.log" 2>&1 &
 office_pid=$!
 
 xid=""
@@ -63,7 +46,6 @@ done
 
 if [[ -z "$xid" ]]; then
   echo "LibreOffice did not publish its GTK application ID on an X11 window." >&2
-  cat "$tmp/registrar.log" >&2 || true
   cat "$tmp/libreoffice.log" >&2 || true
   printf '%s\\n' "$window_tree" >&2
   exit 1
