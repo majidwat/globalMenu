@@ -13,7 +13,7 @@ pub mod hyprland;
 use globalmenu_core::{
     ActionRef, MenuCompleteness, MenuItem, MenuItemKind, MenuSnapshot,
     identity::{WindowAssociation, WindowTracker},
-    ipc::{IpcRequest, IpcResponse},
+    ipc::{IpcEvent, IpcRequest, IpcResponse},
     provider_error::{ProviderError, ProviderErrorKind},
     validate_snapshot,
 };
@@ -22,6 +22,7 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex, RwLock},
 };
+use tokio::sync::broadcast;
 
 /// Provider adapter boundary consumed by the daemon dispatcher.
 ///
@@ -44,11 +45,23 @@ pub trait MenuProvider: Send + Sync + 'static {
 
 /// Thread-safe daemon state. Providers and a compositor tracker are injected
 /// at startup; provider endpoint discovery is a separate capability.
-#[derive(Default)]
 pub struct DaemonHandler {
     tracker: RwLock<Option<Arc<dyn WindowTracker + Send + Sync>>>,
     providers: RwLock<BTreeMap<String, Arc<dyn MenuProvider>>>,
     snapshots: Mutex<BTreeMap<String, MenuSnapshot>>,
+    events: broadcast::Sender<IpcEvent>,
+}
+
+impl Default for DaemonHandler {
+    fn default() -> Self {
+        let (events, _) = broadcast::channel(128);
+        Self {
+            tracker: RwLock::new(None),
+            providers: RwLock::new(BTreeMap::new()),
+            snapshots: Mutex::new(BTreeMap::new()),
+            events,
+        }
+    }
 }
 
 /// Compatibility name for the no-provider bootstrap configuration.
@@ -57,6 +70,11 @@ pub type BootstrapHandler = DaemonHandler;
 impl DaemonHandler {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Publish an event to currently subscribed IPC clients.
+    pub fn publish_event(&self, event: IpcEvent) -> usize {
+        self.events.send(event).unwrap_or(0)
     }
 
     pub fn register_window_tracker(
@@ -207,6 +225,10 @@ impl DaemonHandler {
             .lock()
             .map_err(|_| Self::error("internal", "snapshot cache lock is poisoned", false))?
             .insert(window_id.to_owned(), snapshot);
+        self.publish_event(IpcEvent::MenuUpdated {
+            window_id: window_id.to_owned(),
+            snapshot: value.clone(),
+        });
         Ok(IpcResponse::MenuSnapshot { snapshot: value })
     }
 
@@ -277,6 +299,7 @@ impl DaemonHandler {
             }
         };
         let Some(focused) = focused else {
+            self.publish_event(IpcEvent::FocusChanged { window: None });
             return IpcResponse::FocusedWindow { window: None };
         };
         let windows = match tracker.windows() {
@@ -287,8 +310,13 @@ impl DaemonHandler {
         };
         match windows.into_iter().find(|window| window.window == focused) {
             Some(window) => match serde_json::to_value(window) {
-                Ok(window) => IpcResponse::FocusedWindow {
-                    window: Some(window),
+                Ok(window) => {
+                    self.publish_event(IpcEvent::FocusChanged {
+                        window: Some(window.clone()),
+                    });
+                    IpcResponse::FocusedWindow {
+                        window: Some(window),
+                    }
                 },
                 Err(error) => Self::error("internal", error.to_string(), false),
             },
@@ -386,6 +414,10 @@ impl DaemonHandler {
 }
 
 impl IpcRequestHandler for DaemonHandler {
+    fn subscribe_events(&self) -> Option<broadcast::Receiver<IpcEvent>> {
+        Some(self.events.subscribe())
+    }
+
     fn handle(&self, request: IpcRequest) -> IpcResponse {
         match request {
             IpcRequest::GetStatus => match self.providers() {
@@ -400,6 +432,7 @@ impl IpcRequestHandler for DaemonHandler {
                 Err(response) => response,
             },
             IpcRequest::GetFocusedWindow => self.focused_window(),
+            IpcRequest::SubscribeEvents => IpcResponse::EventsSubscribed,
             IpcRequest::GetMenu { window_id } => self.get_menu(&window_id),
             IpcRequest::ActivateItem { window_id, item_id } => {
                 self.activate_item(&window_id, &item_id)
