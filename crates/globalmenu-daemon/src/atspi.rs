@@ -337,7 +337,7 @@ fn submenu_action_ref(record: &AccessibleRecord) -> Option<ActionRef> {
 fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<MenuItem> {
     let mut result = Vec::new();
     for (index, record) in records.iter().enumerate().filter(|(_, r)| r.parent == parent) {
-        let kind = crate::atspi_role_kind(&record.role);
+        let kind = atspi_role_kind(&record.role);
         let children = build_menu_items(records, Some(index));
         let item = match kind {
             AtspiRoleKind::MenuBar => {
@@ -524,7 +524,6 @@ impl MenuProvider for AtspiProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use AtspiRoleKind;
 
     fn record(role: &str, name: &str, parent: Option<usize>) -> AccessibleRecord {
         AccessibleRecord {
