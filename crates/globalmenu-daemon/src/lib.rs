@@ -6,6 +6,7 @@
 
 pub mod dbusmenu;
 pub mod gtk;
+pub mod hyprland;
 
 use globalmenu_core::{
     ActionRef, MenuItem, MenuItemKind, MenuSnapshot,
