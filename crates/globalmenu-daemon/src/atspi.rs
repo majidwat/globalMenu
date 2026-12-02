@@ -645,9 +645,8 @@ fn parse_action_id(value: &str) -> Result<(&str, &str, i32), ProviderError> {
     let bus = parts.next().unwrap_or_default();
     let path = parts.next().unwrap_or_default();
     let index = parts.next().and_then(|v| v.parse::<i32>().ok());
-    if bus.is_empty()
-        || !bus.starts_with(':')
-        || !path.starts_with('/')
+    if zbus::names::UniqueName::try_from(bus).is_err()
+        || zbus::zvariant::ObjectPath::try_from(path).is_err()
         || index.is_none_or(|i| i < 0)
     {
         return Err(error(
@@ -1157,6 +1156,8 @@ mod tests {
         assert!(parse_action_id("|/menu/item|0").is_err());
         assert!(parse_action_id(":1.2||0").is_err());
         assert!(parse_action_id(":1.2|relative/path|0").is_err());
+        assert!(parse_action_id(":invalid|/menu/item|0").is_err());
+        assert!(parse_action_id(":1.2|/menu//item|0").is_err());
         assert!(parse_action_id(":1.2|/menu/item|not-an-index").is_err());
     }
 }
