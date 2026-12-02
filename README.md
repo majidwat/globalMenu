@@ -4,7 +4,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Project status
 
-**Early development; not yet a usable end-user global menu.** The repository contains the provider-independent menu model, hardened Unix socket IPC, daemon dispatcher, GTK and DBusMenu provider adapters, and a Hyprland window tracker. The shipped daemon registers GTK and DBusMenu providers at startup and attempts to register the Hyprland tracker when `XDG_RUNTIME_DIR` and `HYPRLAND_INSTANCE_SIGNATURE` identify a live session. The providers still require verified per-window bus-name/object-path endpoints to be registered; automatic GTK/DBusMenu discovery and registrar integration are not implemented. Consequently, provider registration does not yet mean an application's menu will be discovered. The GTK adapter currently activates only no-parameter actions; parameterized GVariant targets remain unsupported. AT-SPI is still a diagnostic probe, not a menu provider. Live D-Bus fixtures, desktop/compositor runtime validation, event broadcasting, and end-to-end Noctalia runtime validation remain outstanding. Blocking provider calls are dispatched on Tokio's blocking pool, and unsupported capabilities return explicit errors rather than fabricated menus.
+**Early development; not yet a usable end-user global menu.** The repository contains the provider-independent menu model, hardened Unix socket IPC, daemon dispatcher, GTK and DBusMenu provider adapters, and a Hyprland window tracker. The shipped daemon registers GTK and DBusMenu providers at startup and attempts to register the Hyprland tracker when `XDG_RUNTIME_DIR` and `HYPRLAND_INSTANCE_SIGNATURE` identify a live session. The providers require verified bus-name/object-path endpoints. The daemon can load per-application mappings from its XDG JSON configuration, but automatic GTK/DBusMenu discovery and registrar integration are not implemented. Provider registration alone does not discover an application's menu. The GTK adapter currently activates only no-parameter actions; parameterized GVariant targets remain unsupported. AT-SPI is still a diagnostic probe, not a menu provider. Live D-Bus fixtures, desktop/compositor runtime validation, event broadcasting, and end-to-end Noctalia runtime validation remain outstanding. Blocking provider calls are dispatched on Tokio's blocking pool, and unsupported capabilities return explicit errors rather than fabricated menus.
 
 - Project checklist and agent handoff: [TASKS.md](TASKS.md)
 - Initial architecture: [docs/architecture/architecture.md](docs/architecture/architecture.md)
@@ -57,10 +57,11 @@ By default it binds `$XDG_RUNTIME_DIR/globalmenu.sock`; pass a socket path as
 the first argument to override it. The socket is owner-only (`0600`) and is
 removed on graceful Ctrl-C shutdown. The executable registers the GTK and DBusMenu provider adapters at startup and
 attempts to attach the Hyprland tracker from `XDG_RUNTIME_DIR` and
-`HYPRLAND_INSTANCE_SIGNATURE`. The provider endpoint tables are still empty until
-verified per-window bus names/object paths are registered; automatic discovery is not
-yet implemented. Thus the daemon can report registered provider capabilities and
-focus metadata when Hyprland is available, but it cannot yet discover menus by itself.
+`HYPRLAND_INSTANCE_SIGNATURE`. The provider endpoint tables are populated from optional per-application JSON
+mappings; without a matching verified entry they remain empty. Automatic discovery
+is not yet implemented. Thus the daemon can report registered provider capabilities
+and focus metadata when Hyprland is available, but it cannot discover new app menus
+without user-supplied endpoint configuration.
 It remains an integration-stage backend, not a complete global-menu experience.
 
 ### Build and install the daemon
