@@ -1,0 +1,401 @@
+//! AT-SPI2 accessibility-tree menu provider.
+//!
+//! AT-SPI is deliberately a lower-priority source than GTK/GMenuModel and
+//! DBusMenu. Accessibility trees are not guaranteed to expose every native
+//! menu detail, so snapshots are always marked partial and never presented as
+//! native-export menus.
+use crate::MenuProvider;
+use atspi::{AccessibilityConnection, Interface, State, proxy::accessible::ObjectRefExt};
+use globalmenu_core::{
+    ActionRef, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance, MenuSnapshot,
+    MenuSource, MODEL_SCHEMA_VERSION, ToggleState,
+    identity::{WindowAssociation, WindowIdentity},
+    provider_error::{ProviderError, ProviderErrorKind},
+};
+use serde_json::Value;
+use std::future::Future;
+
+const MAX_DEPTH: usize = 10;
+const MAX_NODES: usize = 750;
+
+#[derive(Clone, Debug)]
+struct AccessibleRecord {
+    parent: Option<usize>,
+    bus_name: String,
+    object_path: String,
+    role: String,
+    name: String,
+    enabled: bool,
+    visible: bool,
+    checkable: bool,
+    checked: bool,
+    actions: Vec<atspi::Action>,
+}
+
+fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
+    ProviderError::new("atspi", kind, message)
+}
+
+fn run_atspi<T>(future: impl Future<Output = Result<T, ProviderError>>) -> Result<T, ProviderError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| error(ProviderErrorKind::Internal, format!("create AT-SPI runtime: {e}")))?;
+    runtime.block_on(future)
+}
+
+async fn process_id(connection: &AccessibilityConnection, bus_name: &str) -> Result<u32, ProviderError> {
+    let reply = connection.connection()
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetConnectionUnixProcessID",
+            &(bus_name,),
+        )
+        .await
+        .map_err(|e| error(ProviderErrorKind::Unavailable, format!("resolve AT-SPI peer PID: {e}")))?;
+    reply.body().deserialize::<u32>()
+        .map_err(|e| error(ProviderErrorKind::InvalidData, format!("decode AT-SPI peer PID: {e}")))
+}
+
+async fn action_list(
+    connection: &AccessibilityConnection,
+    bus_name: &str,
+    object_path: &str,
+) -> Vec<atspi::Action> {
+    let Ok(reply) = connection.connection()
+        .call_method(
+            Some(bus_name),
+            object_path,
+            Some("org.a11y.atspi.Action"),
+            "GetActions",
+            &(),
+        )
+        .await else {
+            return Vec::new();
+        };
+    reply.body().deserialize::<Vec<atspi::Action>>().unwrap_or_default()
+}
+
+async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnapshot>, ProviderError> {
+    let Some(pid) = window.pid else {
+        return Ok(None);
+    };
+    let connection = AccessibilityConnection::new().await
+        .map_err(|e| error(ProviderErrorKind::Unavailable, format!("connect to AT-SPI registry: {e}")))?;
+    let registry_root = connection.root_accessible_on_registry().await
+        .map_err(|e| error(ProviderErrorKind::Unavailable, format!("read AT-SPI registry root: {e}")))?;
+    let applications = registry_root.get_children().await
+        .map_err(|e| error(ProviderErrorKind::Unavailable, format!("enumerate AT-SPI applications: {e}")))?;
+
+    let mut matched = None;
+    for object_ref in applications {
+        if object_ref.is_null() {
+            continue;
+        }
+        let bus_name = object_ref.name_as_str().to_owned();
+        if process_id(&connection, &bus_name).await.ok() == Some(pid) {
+            matched = object_ref.into_accessible_proxy(connection.connection()).await.ok();
+            if matched.is_some() {
+                break;
+            }
+        }
+    }
+    let Some(application_root) = matched else {
+        return Ok(None);
+    };
+    let application_name = application_root.name().await.unwrap_or_default();
+    let mut records = Vec::<AccessibleRecord>::new();
+    let root_children = application_root.get_children().await
+        .map_err(|e| error(ProviderErrorKind::Unavailable, format!("read application accessibility tree: {e}")))?;
+    let mut stack = Vec::new();
+    for object_ref in root_children.into_iter().rev() {
+        if object_ref.is_null() { continue; }
+        let bus_name = object_ref.name_as_str().to_owned();
+        let object_path = object_ref.path_as_str().to_owned();
+        if let Ok(proxy) = object_ref.into_accessible_proxy(connection.connection()).await {
+            stack.push((proxy, None, bus_name, object_path, 0usize));
+        }
+    }
+
+    while let Some((accessible, parent, bus_name, object_path, depth)) = stack.pop() {
+        if records.len() >= MAX_NODES { break; }
+        let role = accessible.get_role().await.map(|r| format!("{r:?}")).unwrap_or_else(|_| "unknown".into());
+        let name = accessible.name().await.unwrap_or_default();
+        let state = accessible.get_state().await.unwrap_or_default();
+        let interfaces = accessible.get_interfaces().await.unwrap_or_default();
+        let is_menu_role = matches!(
+            crate::atspi_role_kind(&role),
+            crate::AtspiRoleKind::MenuBar
+                | crate::AtspiRoleKind::Menu
+                | crate::AtspiRoleKind::MenuItem
+                | crate::AtspiRoleKind::CheckMenuItem
+                | crate::AtspiRoleKind::RadioMenuItem
+                | crate::AtspiRoleKind::Separator
+        );
+        let actions = if is_menu_role && interfaces.contains(Interface::Action) {
+            action_list(&connection, &bus_name, &object_path).await
+        } else {
+            Vec::new()
+        };
+        let index = records.len();
+        records.push(AccessibleRecord {
+            parent,
+            bus_name,
+            object_path,
+            role,
+            name,
+            enabled: state.contains(State::Enabled) && state.contains(State::Sensitive),
+            visible: state.contains(State::Showing),
+            checkable: state.contains(State::Checkable),
+            checked: state.contains(State::Checked),
+            actions,
+        });
+        if depth >= MAX_DEPTH { continue; }
+        let Ok(children) = accessible.get_children().await else { continue; };
+        for child in children.into_iter().rev() {
+            if child.is_null() { continue; }
+            let child_bus = child.name_as_str().to_owned();
+            let child_path = child.path_as_str().to_owned();
+            if let Ok(proxy) = child.into_accessible_proxy(connection.connection()).await {
+                stack.push((proxy, Some(index), child_bus, child_path, depth + 1));
+            }
+        }
+    }
+
+    let items = build_menu_items(&records, None);
+    if items.is_empty() { return Ok(None); }
+    Ok(Some(MenuSnapshot {
+        schema_version: MODEL_SCHEMA_VERSION,
+        application: globalmenu_core::ApplicationIdentity {
+            app_id: window.application.as_ref().map(|a| a.value.clone()),
+            name: if application_name.is_empty() { window.application.as_ref().map(|a| a.value.clone()) } else { Some(application_name) },
+            pid: Some(pid),
+        },
+        window: Some(WindowIdentity {
+            tracker: window.window.tracker.clone(),
+            id: window.window.value.clone(),
+            title: window.title.clone(),
+            activated: window.focused,
+        }),
+        source: MenuSource {
+            provider: "atspi".into(),
+            provenance: MenuProvenance::Accessibility,
+            completeness: MenuCompleteness::Partial,
+            note: Some("Reconstructed from AT-SPI roles and actions; some application menu details may not be exposed by its accessibility bridge.".into()),
+        },
+        captured_at_unix_ms: None,
+        items,
+    }))
+}
+
+fn action_ref(record: &AccessibleRecord, preferred: &[&str]) -> Option<ActionRef> {
+    let (index, _) = record.actions.iter().enumerate()
+        .find(|(_, action)| preferred.iter().any(|name| action.name.eq_ignore_ascii_case(name)))
+        .or_else(|| record.actions.first().map(|action| (0, action)))?;
+    Some(ActionRef {
+        provider: "atspi".into(),
+        action_id: format!("{}|{}|{}", record.bus_name, record.object_path, index),
+        target: None,
+    })
+}
+
+fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<MenuItem> {
+    let mut result = Vec::new();
+    for (index, record) in records.iter().enumerate().filter(|(_, r)| r.parent == parent) {
+        let kind = crate::atspi_role_kind(&record.role);
+        let children = build_menu_items(records, Some(index));
+        let item = match kind {
+            crate::AtspiRoleKind::MenuBar => {
+                result.extend(children);
+                continue;
+            }
+            crate::AtspiRoleKind::Menu => MenuItem {
+                id: format!("atspi:{}:{}", record.bus_name, record.object_path),
+                kind: MenuItemKind::Submenu,
+                label: record.name.clone(),
+                enabled: record.enabled,
+                visible: record.visible,
+                accelerator: None,
+                icon: None,
+                toggle: ToggleState::None,
+                action: action_ref(record, &["open", "show"]),
+                children,
+            },
+            crate::AtspiRoleKind::MenuItem | crate::AtspiRoleKind::CheckMenuItem | crate::AtspiRoleKind::RadioMenuItem => {
+                let submenu = !children.is_empty();
+                let action = if submenu { action_ref(record, &["open", "show"]) } else { action_ref(record, &["click", "activate", "press"]) };
+                let accelerator = action.as_ref().and_then(|_| {
+                    record.actions.iter().find(|a| ["click", "activate", "press", "open", "show"].iter().any(|n| a.name.eq_ignore_ascii_case(n)))
+                        .map(|a| a.keybinding.clone()).filter(|s| !s.is_empty())
+                });
+                MenuItem {
+                    id: format!("atspi:{}:{}", record.bus_name, record.object_path),
+                    kind: if submenu { MenuItemKind::Submenu } else if action.is_some() { MenuItemKind::Action } else { MenuItemKind::Unknown },
+                    label: record.name.clone(),
+                    enabled: record.enabled,
+                    visible: record.visible,
+                    accelerator,
+                    icon: None,
+                    toggle: if record.checkable && kind == crate::AtspiRoleKind::RadioMenuItem {
+                        ToggleState::Radio { checked: record.checked, group_id: None }
+                    } else if record.checkable {
+                        ToggleState::Check { checked: record.checked }
+                    } else { ToggleState::None },
+                    action,
+                    children,
+                }
+            }
+            crate::AtspiRoleKind::Separator => MenuItem {
+                id: format!("atspi:{}:{}", record.bus_name, record.object_path),
+                kind: MenuItemKind::Separator,
+                label: String::new(),
+                enabled: false,
+                visible: record.visible,
+                accelerator: None,
+                icon: None,
+                toggle: ToggleState::None,
+                action: None,
+                children: Vec::new(),
+            },
+            crate::AtspiRoleKind::Other => {
+                result.extend(children);
+                continue;
+            }
+        };
+        result.push(item);
+    }
+    result
+}
+
+fn find_item<'a>(items: &'a [MenuItem], id: &str) -> Option<&'a MenuItem> {
+    for item in items {
+        if item.id == id { return Some(item); }
+        if let Some(found) = find_item(&item.children, id) { return Some(found); }
+    }
+    None
+}
+
+fn parse_action_id(value: &str) -> Result<(&str, &str, i32), ProviderError> {
+    let mut parts = value.splitn(3, '|');
+    let bus = parts.next().unwrap_or_default();
+    let path = parts.next().unwrap_or_default();
+    let index = parts.next().and_then(|v| v.parse::<i32>().ok());
+    if bus.is_empty() || !bus.starts_with(':') || !path.starts_with('/') || index.is_none_or(|i| i < 0) {
+        return Err(error(ProviderErrorKind::InvalidData, "malformed AT-SPI action reference"));
+    }
+    Ok((bus, path, index.expect("checked above")))
+}
+
+async fn activate_action(action: &ActionRef, expected_pid: u32) -> Result<(), ProviderError> {
+    let (bus, path, index) = parse_action_id(&action.action_id)?;
+    let connection = AccessibilityConnection::new().await
+        .map_err(|e| error(ProviderErrorKind::Unavailable, format!("connect to AT-SPI: {e}")))?;
+    if process_id(&connection, bus).await? != expected_pid {
+        return Err(error(ProviderErrorKind::StaleTarget, "AT-SPI action owner no longer matches the focused application PID"));
+    }
+    let actions = action_list(&connection, bus, path).await;
+    if index as usize >= actions.len() {
+        return Err(error(ProviderErrorKind::StaleTarget, "AT-SPI action index is no longer available"));
+    }
+    let reply = connection.connection()
+        .call_method(Some(bus), path, Some("org.a11y.atspi.Action"), "DoAction", &(index))
+        .await
+        .map_err(|e| error(ProviderErrorKind::Disconnected, format!("invoke AT-SPI action: {e}")))?;
+    let performed = reply.body().deserialize::<bool>()
+        .map_err(|e| error(ProviderErrorKind::InvalidData, format!("decode AT-SPI action result: {e}")))?;
+    if !performed {
+        return Err(error(ProviderErrorKind::Unsupported, "AT-SPI application declined the action"));
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub struct AtspiProvider;
+
+impl MenuProvider for AtspiProvider {
+    fn id(&self) -> &str { "atspi" }
+
+    fn menu_for_window(&self, window: &WindowAssociation) -> Result<Option<MenuSnapshot>, ProviderError> {
+        run_atspi(snapshot_for_pid(window))
+    }
+
+    fn activate(&self, window: &WindowAssociation, action: &ActionRef) -> Result<(), ProviderError> {
+        let pid = window.pid.ok_or_else(|| error(ProviderErrorKind::StaleTarget, "focused window has no verified PID"))?;
+        if action.provider != "atspi" {
+            return Err(error(ProviderErrorKind::InvalidData, "action belongs to another provider"));
+        }
+        run_atspi(activate_action(action, pid))
+    }
+
+    fn open_submenu(&self, window: &WindowAssociation, item_id: &str) -> Result<Option<MenuSnapshot>, ProviderError> {
+        let snapshot = self.menu_for_window(window)?;
+        let Some(snapshot) = snapshot else { return Ok(None); };
+        let item = find_item(&snapshot.items, item_id)
+            .ok_or_else(|| error(ProviderErrorKind::StaleTarget, "AT-SPI submenu no longer exists"))?;
+        if item.kind != MenuItemKind::Submenu {
+            return Err(error(ProviderErrorKind::InvalidData, "requested AT-SPI item is not a submenu"));
+        }
+        if let Some(action) = &item.action { self.activate(window, action)?; }
+        self.menu_for_window(window)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::AtspiRoleKind;
+
+    fn record(role: &str, name: &str, parent: Option<usize>) -> AccessibleRecord {
+        AccessibleRecord {
+            parent,
+            bus_name: ":1.42".into(),
+            object_path: format!("/org/example/{}", name.replace(' ', "_")),
+            role: role.into(),
+            name: name.into(),
+            enabled: true,
+            visible: true,
+            checkable: false,
+            checked: false,
+            actions: vec![atspi::Action { name: "click".into(), description: String::new(), keybinding: "Ctrl+O".into() }],
+        }
+    }
+
+    #[test]
+    fn converts_accessibility_menu_tree_with_actions_and_shortcuts() {
+        let records = vec![
+            record("MenuBar", "Main", None),
+            record("Menu", "File", Some(0)),
+            record("MenuItem", "Open", Some(1)),
+            record("Separator", "", Some(1)),
+            record("MenuItem", "Save", Some(1)),
+        ];
+        let items = build_menu_items(&records, None);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].kind, MenuItemKind::Submenu);
+        assert_eq!(items[0].children.len(), 3);
+        assert_eq!(items[0].children[0].kind, MenuItemKind::Action);
+        assert_eq!(items[0].children[0].accelerator.as_deref(), Some("Ctrl+O"));
+        assert_eq!(items[0].children[1].kind, MenuItemKind::Separator);
+        assert_eq!(items[0].children[2].action.as_ref().unwrap().provider, "atspi");
+    }
+
+    #[test]
+    fn disabled_and_inaccessible_actions_are_not_fabricated() {
+        let mut disabled = record("MenuItem", "Disabled", None);
+        disabled.enabled = false;
+        disabled.actions.clear();
+        let items = build_menu_items(&[disabled], None);
+        assert_eq!(items[0].kind, MenuItemKind::Unknown);
+        assert!(!items[0].enabled);
+        assert!(items[0].action.is_none());
+    }
+
+    #[test]
+    fn action_reference_rejects_malformed_or_negative_indices() {
+        assert!(parse_action_id(":1.2|/menu/item|0").is_ok());
+        assert!(parse_action_id(":1.2|/menu/item|-1").is_err());
+        assert!(parse_action_id("org.example.App|/menu/item|0").is_err());
+    }
+}
