@@ -103,7 +103,7 @@ completeness or that every action behaves correctly.
 Automated tests use mock session-bus services to verify discovery, menu/action
 transport, submenu state transitions, and incremental menu deltas. The GTK
 Provider Validation workflow also installs the distribution's real LibreOffice
-GTK VCL backend, owns the canonical AppMenu registrar name, launches Writer under
+GTK VCL backend, launches Writer under
 Xvfb, discovers its real X11 window, and checks the exported `org.gtk.Menus`
 `Start` and per-window `org.gtk.Actions` `List` / `DescribeAll` methods. Run the
 same check on a user's interactive desktop with `bash scripts/gtk-live-check.sh
