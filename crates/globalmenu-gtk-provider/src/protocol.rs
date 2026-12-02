@@ -4,6 +4,7 @@
 //! D-Bus Start/End calls to these types. This module resolves the returned
 //! group/menu graph without assuming menu IDs are contiguous or acyclic.
 use crate::{GtkLinkKind, GtkMenuEntry, normalize_menu};
+use globalmenu_core::MenuIcon;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
