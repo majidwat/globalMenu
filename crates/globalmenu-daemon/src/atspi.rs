@@ -311,19 +311,25 @@ fn accelerator_from_keybinding(value: &str) -> Option<String> {
 }
 
 fn action_ref(record: &AccessibleRecord, preferred: &[&str]) -> Option<ActionRef> {
-    let (index, _) = record.actions.iter().enumerate()
+    let (index, native_action) = record.actions.iter().enumerate()
         .find(|(_, action)| preferred.iter().any(|name| action.name.eq_ignore_ascii_case(name)))?;
     Some(ActionRef {
         provider: "atspi".into(),
         action_id: format!("{}|{}|{}", record.bus_name, record.object_path, index),
-        target: None,
+        target: Some(serde_json::json!({"expected_action_name": native_action.name})),
     })
 }
 
 fn submenu_action_ref(record: &AccessibleRecord) -> Option<ActionRef> {
     let mut action = action_ref(record, &["open", "show"])?;
     if let Some(close) = action_ref(record, &["close", "hide", "collapse"]) {
-        action.target = Some(serde_json::json!({"close_action_id": close.action_id}));
+        let close_name = close.target.as_ref()
+            .and_then(|target| target.get("expected_action_name"))
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let metadata = action.target.get_or_insert_with(|| serde_json::json!({}));
+        metadata["close_action_id"] = serde_json::json!(close.action_id);
+        metadata["close_action_name"] = serde_json::json!(close_name);
     }
     Some(action)
 }
@@ -429,6 +435,13 @@ fn validate_action_index(index: i32, action_count: usize) -> Result<(), Provider
     Ok(())
 }
 
+fn validate_action_name(expected: Option<&str>, actual: &str) -> Result<(), ProviderError> {
+    if expected.is_some_and(|name| name != actual) {
+        return Err(error(ProviderErrorKind::StaleTarget, "AT-SPI action list changed; refusing to invoke a different action at the old index"));
+    }
+    Ok(())
+}
+
 async fn activate_action(action: &ActionRef, expected_pid: u32) -> Result<(), ProviderError> {
     let (bus, path, index) = parse_action_id(&action.action_id)?;
     let connection = AccessibilityConnection::new().await
@@ -436,6 +449,10 @@ async fn activate_action(action: &ActionRef, expected_pid: u32) -> Result<(), Pr
     validate_action_owner(expected_pid, process_id(&connection, bus).await?)?;
     let actions = action_list(&connection, bus, path).await;
     validate_action_index(index, actions.len())?;
+    let expected_name = action.target.as_ref()
+        .and_then(|target| target.get("expected_action_name"))
+        .and_then(Value::as_str);
+    validate_action_name(expected_name, &actions[index as usize].name)?;
     let reply = connection.connection()
         .call_method(Some(bus), path, Some("org.a11y.atspi.Action"), "DoAction", &(index))
         .await
@@ -486,13 +503,19 @@ impl MenuProvider for AtspiProvider {
         if item.kind != MenuItemKind::Submenu {
             return Err(error(ProviderErrorKind::InvalidData, "requested AT-SPI item is not a submenu"));
         }
-        let close_action_id = item.action.as_ref()
-            .and_then(|action| action.target.as_ref())
-            .and_then(|target| target.get("close_action_id"))
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        if let Some(action_id) = close_action_id {
-            self.activate(window, &ActionRef { provider: "atspi".into(), action_id, target: None })?;
+        let close_action = item.action.as_ref().and_then(|action| {
+            let target = action.target.as_ref()?;
+            Some((
+                target.get("close_action_id")?.as_str()?.to_owned(),
+                target.get("close_action_name")?.as_str()?.to_owned(),
+            ))
+        });
+        if let Some((action_id, expected_action_name)) = close_action {
+            self.activate(window, &ActionRef {
+                provider: "atspi".into(),
+                action_id,
+                target: Some(serde_json::json!({"expected_action_name": expected_action_name})),
+            })?;
         }
         self.menu_for_window(window)
     }
@@ -598,7 +621,9 @@ mod tests {
         ];
         let action = submenu_action_ref(&submenu).unwrap();
         assert_eq!(action.action_id, ":1.42|/org/example/Tools|0");
+        assert_eq!(action.target.as_ref().unwrap()["expected_action_name"], "open");
         assert_eq!(action.target.as_ref().unwrap()["close_action_id"], ":1.42|/org/example/Tools|1");
+        assert_eq!(action.target.as_ref().unwrap()["close_action_name"], "close");
     }
 
     #[test]
@@ -618,6 +643,14 @@ mod tests {
         assert!(validate_action_owner(4100, 4100).is_ok());
         let error = validate_action_owner(4100, 4200).unwrap_err();
         assert_eq!(error.kind, ProviderErrorKind::StaleTarget);
+    }
+
+    #[test]
+    fn activation_rejects_reordered_action_names_at_a_valid_index() {
+        assert!(validate_action_name(Some("click"), "click").is_ok());
+        let error = validate_action_name(Some("click"), "open").unwrap_err();
+        assert_eq!(error.kind, ProviderErrorKind::StaleTarget);
+        assert!(validate_action_name(None, "vendor-action").is_ok());
     }
 
     #[test]
