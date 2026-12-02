@@ -1,3 +1,5 @@
+#include <cstdio>
+
 #include <QAction>
 #include <QApplication>
 #include <QDBusConnection>
