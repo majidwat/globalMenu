@@ -1,4 +1,9 @@
-use globalmenu_daemon::BootstrapHandler;
+use globalmenu_daemon::{
+    BootstrapHandler,
+    dbusmenu::DbusMenuProvider,
+    gtk::GtkProvider,
+    hyprland::HyprlandWindowTracker,
+};
 use globalmenu_ipc::UnixIpcServer;
 use std::error::Error;
 use std::path::PathBuf;
@@ -23,7 +28,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let server = UnixIpcServer::bind(&path)?;
     eprintln!("globalmenu-daemon listening on {}", path.display());
     server
-        .run_until(Arc::new(BootstrapHandler::new()), async {
+        .run_until(handler, async {
             if let Err(error) = tokio::signal::ctrl_c().await {
                 eprintln!("failed to listen for Ctrl-C: {error}");
             }
