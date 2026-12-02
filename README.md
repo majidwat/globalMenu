@@ -63,7 +63,7 @@ On a Linux session with the AT-SPI registry and Rust installed, run:
 cargo run -p globalmenu-atspi-probe
 ```
 
-This only checks registry connectivity and prints the number of registered application entries. It does not guarantee menu extraction support.
+This connects to the AT-SPI registry, traverses accessible objects with depth/node limits, and prints JSON diagnostics. It does not yet convert live objects into native menu snapshots or expose action invocation.
 
 ## Build and test
 
