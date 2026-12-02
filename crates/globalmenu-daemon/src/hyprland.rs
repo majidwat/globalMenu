@@ -11,11 +11,54 @@ use std::{
     io::{Read, Write},
     os::unix::{fs::FileTypeExt, net::UnixStream},
     path::{Component, Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
     time::Duration,
 };
 
 const TRACKER_ID: &str = "hyprland";
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum HyprlandEvent {
+    ActiveWindowChanged,
+    WindowClosed(String),
+}
+
+pub struct HyprlandEventMonitor {
+    stop: Arc<AtomicBool>,
+    stream: Arc<Mutex<Option<UnixStream>>>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for HyprlandEventMonitor {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Ok(mut stream) = self.stream.lock()
+            && let Some(stream) = stream.take()
+        {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
+        if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
+            let _ = thread.join();
+        }
+    }
+}
+
+fn parse_event_line(line: &str) -> Option<HyprlandEvent> {
+    let (name, payload) = line.trim_end().split_once(">>")?;
+    match name {
+        "activewindowv2" => Some(HyprlandEvent::ActiveWindowChanged),
+        "closewindow" if !payload.trim().is_empty() => {
+            Some(HyprlandEvent::WindowClosed(payload.trim().to_owned()))
+        }
+        _ => None,
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct HyprlandWindowTracker {
@@ -85,6 +128,101 @@ impl HyprlandWindowTracker {
             socket_path,
             timeout: Duration::from_secs(2),
         }
+    }
+
+    /// Return the sibling Hyprland event socket path.
+    pub fn event_socket_path(&self) -> PathBuf {
+        self.socket_path.with_file_name(".socket2.sock")
+    }
+
+    /// Start a reconnecting monitor for focus and window-close events.
+    pub fn start_event_monitor(
+        &self,
+        callback: Arc<dyn Fn(HyprlandEvent) + Send + Sync>,
+    ) -> Result<HyprlandEventMonitor, WindowTrackerError> {
+        let socket_path = self.event_socket_path();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stream = Arc::new(Mutex::new(None));
+        let thread_stop = Arc::clone(&stop);
+        let thread_stream = Arc::clone(&stream);
+        let monitor_thread = thread::Builder::new()
+            .name("hyprland-events".to_owned())
+            .spawn(move || {
+                let mut retry_delay = Duration::from_secs(2);
+                loop {
+                    if thread_stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    match UnixStream::connect(&socket_path) {
+                        Ok(mut connection) => {
+                            if let Err(error) =
+                                connection.set_read_timeout(Some(Duration::from_millis(500)))
+                            {
+                                eprintln!("Hyprland event socket timeout setup failed: {error}");
+                                thread::park_timeout(retry_delay);
+                                continue;
+                            }
+                            if let Ok(mut active) = thread_stream.lock() {
+                                *active = connection.try_clone().ok();
+                            }
+                            let mut pending = String::new();
+                            let mut bytes = [0_u8; 4096];
+                            loop {
+                                if thread_stop.load(Ordering::Acquire) {
+                                    break;
+                                }
+                                match connection.read(&mut bytes) {
+                                    Ok(0) => break,
+                                    Ok(count) => {
+                                        pending.push_str(
+                                            String::from_utf8_lossy(&bytes[..count]).as_ref(),
+                                        );
+                                        while let Some(newline) = pending.find('\n') {
+                                            let line = pending[..newline].to_owned();
+                                            pending.drain(..=newline);
+                                            if let Some(event) = parse_event_line(&line) {
+                                                callback(event);
+                                            }
+                                        }
+                                        if pending.len() > 65_536 {
+                                            eprintln!("Hyprland event line exceeded 64 KiB; discarding buffered data");
+                                            pending.clear();
+                                        }
+                                        retry_delay = Duration::from_secs(2);
+                                    }
+                                    Err(error)
+                                        if matches!(
+                                            error.kind(),
+                                            std::io::ErrorKind::WouldBlock
+                                                | std::io::ErrorKind::TimedOut
+                                        ) => {}
+                                    Err(error) => {
+                                        eprintln!("Hyprland event socket read failed: {error}");
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            eprintln!("Hyprland event socket connection failed: {error}");
+                        }
+                    }
+                    if let Ok(mut active) = thread_stream.lock() {
+                        active.take();
+                    }
+                    if thread_stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    thread::park_timeout(retry_delay);
+                    retry_delay = retry_delay.saturating_mul(2).min(Duration::from_secs(30));
+                }
+            })
+            .map_err(|error| Self::error(format!("could not start Hyprland event monitor: {error}")))?;
+        Ok(HyprlandEventMonitor {
+            stop,
+            stream,
+            thread: Some(monitor_thread),
+        })
     }
 
     fn error(message: impl Into<String>) -> WindowTrackerError {
@@ -188,6 +326,31 @@ impl WindowTracker for HyprlandWindowTracker {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn event_socket_path_is_sibling_of_command_socket() {
+        let tracker = HyprlandWindowTracker::new(PathBuf::from(
+            "/run/user/1000/hypr/instance/.socket.sock",
+        ));
+        assert_eq!(
+            tracker.event_socket_path(),
+            PathBuf::from("/run/user/1000/hypr/instance/.socket2.sock")
+        );
+    }
+
+    #[test]
+    fn parses_only_focus_and_window_close_events() {
+        assert_eq!(
+            parse_event_line("activewindowv2>>0x1234"),
+            Some(HyprlandEvent::ActiveWindowChanged)
+        );
+        assert_eq!(
+            parse_event_line("closewindow>>0x5678"),
+            Some(HyprlandEvent::WindowClosed("0x5678".into()))
+        );
+        assert_eq!(parse_event_line("workspace>>2"), None);
+        assert_eq!(parse_event_line("closewindow>>"), None);
+    }
 
     #[test]
     fn parses_hyprland_clients_and_marks_only_the_active_window() {
