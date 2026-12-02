@@ -13,7 +13,7 @@ use globalmenu_gtk_provider::{
     GtkActionMetadata, GtkMenuEntry, apply_action_metadata, normalize_menu,
     protocol::{GtkAttribute, GtkMenuTransport, GtkWireMenu},
     zbus_actions::{ZbusConnection, ZbusGtkActionsTransport, decode_changed},
-    zbus_transport::{ZbusGtkMenuTransport, decode_menu_changed},
+    zbus_transport::{ZbusGtkMenuTransport, apply_menu_changes, decode_menu_changed},
 };
 use serde_json::Value;
 use std::{
@@ -68,6 +68,7 @@ impl Drop for GtkSignalMonitor {
 #[derive(Default)]
 pub struct GtkProvider {
     endpoints: RwLock<BTreeMap<String, GtkEndpoint>>,
+    menu_cache: Arc<RwLock<BTreeMap<String, Vec<GtkWireMenu>>>>,
 }
 
 impl GtkProvider {
@@ -126,10 +127,17 @@ impl GtkProvider {
     }
 
     pub fn unregister_endpoint(&self, window_id: &str) -> Result<bool, String> {
-        self.endpoints
+        let removed = self
+            .endpoints
             .write()
-            .map(|mut endpoints| endpoints.remove(window_id).is_some())
-            .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())
+            .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())?
+            .remove(window_id)
+            .is_some();
+        self.menu_cache
+            .write()
+            .map_err(|_| "GTK menu cache lock is poisoned".to_owned())?
+            .remove(window_id);
+        Ok(removed)
     }
 
     /// Resolve the exact configured endpoint key used by a tracked window.
@@ -160,7 +168,7 @@ impl GtkProvider {
             .iter()
             .map(|(key, endpoint)| (key.clone(), endpoint.clone()))
             .collect::<Vec<_>>();
-        Self::start_signal_monitors_for_endpoints(endpoints, on_changed)
+        Self::start_signal_monitors_for_endpoints(endpoints, on_changed, Arc::clone(&self.menu_cache))
     }
 
     /// Start reconnecting signal monitors for one dynamically discovered window.
@@ -176,12 +184,13 @@ impl GtkProvider {
             .get(key)
             .cloned()
             .ok_or_else(|| format!("GTK endpoint {key} is not registered"))?;
-        Self::start_signal_monitors_for_endpoints(vec![(key.to_owned(), endpoint)], on_changed)
+        Self::start_signal_monitors_for_endpoints(vec![(key.to_owned(), endpoint)], on_changed, Arc::clone(&self.menu_cache))
     }
 
     fn start_signal_monitors_for_endpoints(
         endpoints: Vec<(String, GtkEndpoint)>,
         on_changed: Arc<dyn Fn(String) + Send + Sync>,
+        menu_cache: Arc<RwLock<BTreeMap<String, Vec<GtkWireMenu>>>>,
     ) -> Result<Vec<GtkSignalMonitor>, String> {
         let mut monitors = Vec::new();
 
@@ -290,6 +299,7 @@ impl GtkProvider {
             let thread_connection = Arc::clone(&connection);
             let thread_name = format!("gtk-menus-{}", key.replace(':', "-"));
             let callback_key = key.clone();
+            let thread_menu_cache = Arc::clone(&menu_cache);
             let monitor_thread = thread::Builder::new()
                 .name(thread_name)
                 .spawn(move || {
@@ -317,7 +327,10 @@ impl GtkProvider {
                                             Self::start_linked_groups(&mut transport, root_group);
                                         let groups = started.into_iter().collect::<Vec<_>>();
                                         match start_result {
-                                            Ok(_menus) => {
+                                            Ok(menus) => {
+                                                if let Ok(mut cache) = thread_menu_cache.write() {
+                                                    cache.insert(callback_key.clone(), menus);
+                                                }
                                                 stream_connected = true;
                                                 retry_delay = Duration::from_secs(2);
                                                 for message in signals {
@@ -325,11 +338,29 @@ impl GtkProvider {
                                                         break;
                                                     }
                                                     match decode_menu_changed(&message) {
-                                                        Ok(_changes) => {
-                                                            on_changed(callback_key.clone())
+                                                        Ok(changes) => {
+                                                            let applied = thread_menu_cache
+                                                                .write()
+                                                                .ok()
+                                                                .and_then(|mut cache| {
+                                                                    cache.get_mut(&callback_key).map(|graph| {
+                                                                        apply_menu_changes(graph, changes).is_ok()
+                                                                    })
+                                                                })
+                                                                .unwrap_or(false);
+                                                            if !applied
+                                                                && let Ok(mut cache) = thread_menu_cache.write()
+                                                            {
+                                                                cache.remove(&callback_key);
+                                                            }
+                                                            on_changed(callback_key.clone());
                                                         }
                                                         Err(error) => {
+                                                            if let Ok(mut cache) = thread_menu_cache.write() {
+                                                                cache.remove(&callback_key);
+                                                            }
                                                             eprintln!("GTK menu signal decode failed for {callback_key}: {error}");
+                                                            on_changed(callback_key.clone());
                                                         }
                                                     }
                                                 }
@@ -425,12 +456,17 @@ impl GtkProvider {
     /// menu graph. GTK applications use this state transition to populate
     /// lazy menus (for example, live device or network lists).
     fn set_submenu_open(
+        &self,
         endpoint: &GtkEndpoint,
         window: &WindowAssociation,
         item_id: &str,
         open: bool,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
-        let menus = Self::menu_graph(endpoint)?;
+        let key = self
+            .endpoint_key(window)
+            .map_err(|error| Self::error(ProviderErrorKind::Internal, error))?
+            .ok_or_else(|| Self::error(ProviderErrorKind::StaleTarget, "GTK endpoint key disappeared"))?;
+        let menus = self.menu_graph_for(&key, endpoint)?;
         let entries = globalmenu_gtk_provider::protocol::decode_menu_graph(
             &menus,
             endpoint.root_group,
@@ -463,7 +499,7 @@ impl GtkProvider {
                 .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
         }
 
-        Self::fetch_snapshot(endpoint, window).map(Some)
+        self.fetch_snapshot(endpoint, window).map(Some)
     }
 
     fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
@@ -586,11 +622,38 @@ impl GtkProvider {
         Ok(metadata)
     }
 
+    fn menu_graph_for(
+        &self,
+        key: &str,
+        endpoint: &GtkEndpoint,
+    ) -> Result<Vec<GtkWireMenu>, ProviderError> {
+        if let Some(menus) = self
+            .menu_cache
+            .read()
+            .map_err(|_| Self::error(ProviderErrorKind::Internal, "GTK menu cache lock is poisoned"))?
+            .get(key)
+            .cloned()
+        {
+            return Ok(menus);
+        }
+        let menus = Self::menu_graph(endpoint)?;
+        self.menu_cache
+            .write()
+            .map_err(|_| Self::error(ProviderErrorKind::Internal, "GTK menu cache lock is poisoned"))?
+            .insert(key.to_owned(), menus.clone());
+        Ok(menus)
+    }
+
     fn fetch_snapshot(
+        &self,
         endpoint: &GtkEndpoint,
         window: &WindowAssociation,
     ) -> Result<MenuSnapshot, ProviderError> {
-        let menus = Self::menu_graph(endpoint)?;
+        let key = self
+            .endpoint_key(window)
+            .map_err(|error| Self::error(ProviderErrorKind::Internal, error))?
+            .ok_or_else(|| Self::error(ProviderErrorKind::StaleTarget, "GTK endpoint key disappeared"))?;
+        let menus = self.menu_graph_for(&key, endpoint)?;
         let mut entries = globalmenu_gtk_provider::protocol::decode_menu_graph(
             &menus,
             endpoint.root_group,
@@ -737,7 +800,7 @@ impl MenuProvider for GtkProvider {
             Err(error) if error.kind == ProviderErrorKind::StaleTarget => return Ok(None),
             Err(error) => return Err(error),
         };
-        Self::fetch_snapshot(&endpoint, window).map(Some)
+        self.fetch_snapshot(&endpoint, window).map(Some)
     }
 
     fn activate(
@@ -814,7 +877,7 @@ impl MenuProvider for GtkProvider {
                 "GTK item is not a visible submenu",
             ));
         }
-        Self::set_submenu_open(&endpoint, window, item_id, true)
+        self.set_submenu_open(&endpoint, window, item_id, true)
     }
 
     fn close_submenu(
@@ -829,7 +892,7 @@ impl MenuProvider for GtkProvider {
             ));
         }
         let endpoint = self.endpoint(window)?;
-        Self::set_submenu_open(&endpoint, window, item_id, false)
+        self.set_submenu_open(&endpoint, window, item_id, false)
     }
 }
 
