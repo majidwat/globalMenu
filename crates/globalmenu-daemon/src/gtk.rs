@@ -351,13 +351,16 @@ impl GtkProvider {
                                                                 .write()
                                                                 .ok()
                                                                 .and_then(|mut cache| {
-                                                                    cache.get_mut(&callback_key).map(|graph| {
-                                                                        apply_menu_changes(graph, changes).is_ok()
-                                                                    })
+                                                                    cache
+                                                                        .get_mut(&callback_key)
+                                                                        .map(|graph| {
+                                                                            apply_menu_changes(graph, changes).is_ok()
+                                                                        })
                                                                 })
                                                                 .unwrap_or(false);
                                                             if !applied
-                                                                && let Ok(mut cache) = thread_menu_cache.write()
+                                                                && let Ok(mut cache) =
+                                                                    thread_menu_cache.write()
                                                             {
                                                                 cache.remove(&callback_key);
                                                             }
