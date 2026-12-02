@@ -66,7 +66,7 @@ refresh = function()
     noctalia.state.set("globalmenu.snapshot", snapshot)
     noctalia.state.set("globalmenu.error", nil)
     finishRefresh()
-  end, 4000)
+  end, 6000)
   if not accepted then
     publishError("Could not start globalmenuctl. Check that it is installed and in PATH.")
     finishRefresh()
