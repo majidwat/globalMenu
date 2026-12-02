@@ -53,6 +53,7 @@ jobs:
   libreoffice:
     name: LibreOffice GTK VCL live D-Bus smoke test
     runs-on: ubuntu-latest
+    container: debian:trixie
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -61,8 +62,8 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends --yes dbus-x11 xvfb xauth x11-utils libreoffice-gtk3 libreoffice-writer python3-gi
+          apt-get update
+          apt-get install --no-install-recommends --yes dbus-x11 xvfb xauth x11-utils libreoffice-gtk3 libreoffice-writer python3-gi
 
       - name: Validate diagnostic scripts
         run: |
