@@ -251,13 +251,19 @@ impl AtspiEventMonitor {
                             }
                         }
                         drop(events);
-                        let _ = connection
-                            .deregister_event::<::atspi::events::ObjectEvents>()
-                            .await;
-                        let _ = connection
-                            .deregister_event::<::atspi::events::CacheEvents>()
-                            .await;
                         if !thread_stop.load(Ordering::Acquire) {
+                            // A broken peer may not answer deregistration; bound cleanup
+                            // before retrying instead of pinning the monitor thread.
+                            let _ = tokio::time::timeout(
+                                Duration::from_secs(1),
+                                connection.deregister_event::<::atspi::events::ObjectEvents>(),
+                            )
+                            .await;
+                            let _ = tokio::time::timeout(
+                                Duration::from_secs(1),
+                                connection.deregister_event::<::atspi::events::CacheEvents>(),
+                            )
+                            .await;
                             wait_retry(&thread_stop, retry).await;
                             retry = next_retry_delay(retry);
                         }
