@@ -76,7 +76,7 @@ With a GTK application window open under X11/XWayland, obtain its XID and run:
 
 ```sh
 xprop -root _NET_ACTIVE_WINDOW
-./scripts/gtk-live-check.sh 0x04600007
+bash scripts/gtk-live-check.sh 0x04600007
 ```
 
 The diagnostic checks the GTK window properties and calls `Start`,
