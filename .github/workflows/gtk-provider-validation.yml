@@ -50,6 +50,37 @@ jobs:
       - name: Build documentation
         run: cargo doc --locked --workspace --no-deps
 
+  dbusmenu-qt:
+    name: Real Qt DBusMenu exporter integration
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install Qt DBusMenu development and runtime dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install --no-install-recommends --yes git ca-certificates dbus-x11 xvfb xauth g++ pkg-config qtbase5-dev libdbusmenu-qt5-dev
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build real Qt DBusMenu exporter fixture
+        run: |
+          g++ -std=c++17 -fPIC tests/fixtures/dbusmenu-qt-exporter.cpp \
+            -o /tmp/globalmenu-qt-dbusmenu-exporter \
+            $(pkg-config --cflags --libs dbusmenu-qt5 Qt5Widgets Qt5DBus)
+
+      - name: Exercise Rust transport against the Qt DBusMenu exporter
+        run: |
+          dbus-run-session -- xvfb-run -a env \
+            QT_QPA_PLATFORM=xcb \
+            GLOBALMENU_QT_DBUSMENU_FIXTURE=/tmp/globalmenu-qt-dbusmenu-exporter \
+            cargo test --locked -p globalmenu-dbusmenu-provider --test qt_exporter -- --nocapture
+
   libreoffice:
     name: LibreOffice GTK VCL live D-Bus smoke test
     runs-on: ubuntu-latest
