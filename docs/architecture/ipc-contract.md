@@ -1,6 +1,6 @@
 # Global Menu IPC Contract
 
-Status: **schema v1, Unix socket transport, and bootstrap daemon executable implemented; provider integration pending**
+Status: **schema v1, Unix socket transport, GTK/DBusMenu adapter registration, and optional Hyprland tracker implemented; automatic endpoint discovery and event broadcasting pending**
 
 This document describes the typed request/event contract in `globalmenu-core::ipc`.
 The backend must not expose provider-specific action IDs as UI-generated strings; the
@@ -85,12 +85,4 @@ let server = UnixIpcServer::bind("/run/user/1000/globalmenu.sock")?;
 server.run(Arc::new(handler)).await?;
 ```
 
-The transport, bootstrap executable, provider-dispatcher abstraction, bounded response frames, and blocking-pool dispatch are CI-verified
-(format, Clippy, workspace tests, and docs; run 46826165103). The executable binds this
-socket and handles Ctrl-C shutdown. DaemonHandler supports registering providers and a
-window tracker, validates/caches native snapshots, resolves opaque item actions through
-their provider IDs, and delegates submenu expansion. The shipped executable registers
-no concrete provider or tracker, so it reports an empty provider list and returns
-explicit capability errors. Event broadcasting and real provider/compositor discovery
-are not wired in. Socket access is protected by filesystem permissions;
-peer-credential policy and event-stream sequencing remain future work.
+The transport, bootstrap executable, provider-dispatcher abstraction, bounded response frames, and blocking-pool dispatch are CI-verified (run 46826165103). The shipped executable now registers GTK and DBusMenu adapters and attempts to register the Hyprland tracker from session environment variables (CI run 46828338463 passed format, Clippy, workspace tests, and docs for the Hyprland/registration code). The provider endpoint registries remain empty until verified per-window endpoints are registered; automatic registrar/GTK discovery is not yet implemented. The Hyprland tracker reports compositor window identity/focus metadata only; it does not infer D-Bus endpoints from app IDs or PIDs. Event broadcasting and peer-credential policy remain future work.
