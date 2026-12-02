@@ -61,30 +61,43 @@ impl GtkProvider {
         {
             return Err("window ID and GTK bus/object paths must be non-empty".into());
         }
-        let mut endpoints = self.endpoints.write()
+        let mut endpoints = self
+            .endpoints
+            .write()
             .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())?;
         if endpoints.contains_key(&window_id) {
-            return Err(format!("GTK endpoint for window {window_id} is already registered"));
+            return Err(format!(
+                "GTK endpoint for window {window_id} is already registered"
+            ));
         }
         endpoints.insert(window_id, endpoint);
         Ok(())
     }
 
     pub fn unregister_endpoint(&self, window_id: &str) -> Result<bool, String> {
-        self.endpoints.write()
+        self.endpoints
+            .write()
             .map(|mut endpoints| endpoints.remove(window_id).is_some())
             .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())
     }
 
     fn endpoint(&self, window: &WindowAssociation) -> Result<GtkEndpoint, ProviderError> {
-        self.endpoints.read()
-            .map_err(|_| Self::error(ProviderErrorKind::Internal, "GTK endpoint registry lock is poisoned"))?
+        self.endpoints
+            .read()
+            .map_err(|_| {
+                Self::error(
+                    ProviderErrorKind::Internal,
+                    "GTK endpoint registry lock is poisoned",
+                )
+            })?
             .get(&window.window.value)
             .cloned()
-            .ok_or_else(|| Self::error(
-                ProviderErrorKind::StaleTarget,
-                "No verified GTK endpoint is registered for this window",
-            ))
+            .ok_or_else(|| {
+                Self::error(
+                    ProviderErrorKind::StaleTarget,
+                    "No verified GTK endpoint is registered for this window",
+                )
+            })
     }
 
     fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
@@ -111,7 +124,8 @@ impl GtkProvider {
 
         let (menus, _) = result
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
-        end_result.map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+        end_result
+            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
         Ok(menus)
     }
 
@@ -153,21 +167,26 @@ impl GtkProvider {
         Ok((menus, started))
     }
 
-    fn action_metadata(endpoint: &GtkEndpoint) -> Result<BTreeMap<String, GtkActionMetadata>, ProviderError> {
+    fn action_metadata(
+        endpoint: &GtkEndpoint,
+    ) -> Result<BTreeMap<String, GtkActionMetadata>, ProviderError> {
         let mut metadata = BTreeMap::new();
         let app = ZbusGtkActionsTransport::session(
             endpoint.actions_destination.clone(),
             endpoint.app_actions_object_path.clone(),
         )
         .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
-        for (name, description) in app.describe_all()
+        for (name, description) in app
+            .describe_all()
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?
         {
             metadata.insert(
                 format!("app.{name}"),
                 GtkActionMetadata {
                     enabled: description.enabled,
-                    state: description.state.first()
+                    state: description
+                        .state
+                        .first()
                         .and_then(|value| bool::try_from(value.clone()).ok())
                         .map(Value::Bool),
                 },
@@ -180,14 +199,17 @@ impl GtkProvider {
                 path.clone(),
             )
             .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
-            for (name, description) in window.describe_all()
+            for (name, description) in window
+                .describe_all()
                 .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?
             {
                 metadata.insert(
                     format!("win.{name}"),
                     GtkActionMetadata {
                         enabled: description.enabled,
-                        state: description.state.first()
+                        state: description
+                            .state
+                            .first()
                             .and_then(|value| bool::try_from(value.clone()).ok())
                             .map(Value::Bool),
                     },
@@ -232,9 +254,17 @@ impl GtkProvider {
         let path = match namespace {
             "app" => endpoint.app_actions_object_path.clone(),
             "win" => endpoint.window_actions_object_path.clone().ok_or_else(|| {
-                Self::error(ProviderErrorKind::Unsupported, "Window action group is not registered")
+                Self::error(
+                    ProviderErrorKind::Unsupported,
+                    "Window action group is not registered",
+                )
             })?,
-            _ => return Err(Self::error(ProviderErrorKind::Unsupported, "Unsupported GTK action namespace")),
+            _ => {
+                return Err(Self::error(
+                    ProviderErrorKind::Unsupported,
+                    "Unsupported GTK action namespace",
+                ));
+            }
         };
         ZbusGtkActionsTransport::session(endpoint.actions_destination.clone(), path)
             .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))
@@ -276,11 +306,15 @@ impl MenuProvider for GtkProvider {
             ));
         }
         let (namespace, name) = action.action_id.split_once('.').ok_or_else(|| {
-            Self::error(ProviderErrorKind::InvalidData, "GTK action name must be namespace-qualified")
+            Self::error(
+                ProviderErrorKind::InvalidData,
+                "GTK action name must be namespace-qualified",
+            )
         })?;
         let endpoint = self.endpoint(window)?;
         let group = Self::action_group(&endpoint, namespace)?;
-        let description = group.describe(name)
+        let description = group
+            .describe(name)
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
         if description.parameter_type.is_some() {
             return Err(Self::error(
@@ -288,7 +322,8 @@ impl MenuProvider for GtkProvider {
                 "Parameterized GTK actions are not activated until target type conversion is verified",
             ));
         }
-        group.activate(name, None, BTreeMap::<String, OwnedValue>::new())
+        group
+            .activate(name, None, BTreeMap::<String, OwnedValue>::new())
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))
     }
 
@@ -298,7 +333,10 @@ impl MenuProvider for GtkProvider {
         item_id: &str,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
         if !item_id.starts_with("gtk:") {
-            return Err(Self::error(ProviderErrorKind::InvalidData, "Invalid GTK menu item ID"));
+            return Err(Self::error(
+                ProviderErrorKind::InvalidData,
+                "Invalid GTK menu item ID",
+            ));
         }
         let endpoint = self.endpoint(window)?;
         Self::fetch_snapshot(&endpoint, window).map(Some)
