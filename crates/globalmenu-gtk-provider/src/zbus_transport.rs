@@ -240,13 +240,13 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
         return Some(GtkAttribute::Bool(value));
     }
     let encoded = serde_json::to_value(value).ok()?;
-    if let serde_json::Value::Object(mut object) = encoded
+    if let serde_json::Value::Object(object) = &encoded
         && object
             .get("signature")
             .and_then(serde_json::Value::as_str)
             .is_some()
     {
-        return object.remove("value").map(GtkAttribute::Json);
+        return object.get("value").cloned().map(GtkAttribute::Json);
     }
     Some(GtkAttribute::Json(encoded))
 
