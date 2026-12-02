@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-for command in libreoffice xwininfo xprop gdbus timeout python3; do
+for command in libreoffice xwininfo xprop gdbus timeout; do
   command -v "$command" >/dev/null 2>&1 || {
     echo "Missing required command: $command" >&2
     exit 2
   }
 done
+
+[[ -x /usr/bin/python3 ]] || {
+  echo "Missing system Python 3 runtime: /usr/bin/python3" >&2
+  exit 2
+}
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
@@ -25,7 +30,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-python3 "$root/scripts/mock-appmenu-registrar.py" >"$tmp/registrar.log" 2>&1 &
+/usr/bin/python3 "$root/scripts/mock-appmenu-registrar.py" >"$tmp/registrar.log" 2>&1 &
 registrar_pid=$!
 sleep 1
 if ! kill -0 "$registrar_pid" 2>/dev/null; then
