@@ -141,7 +141,7 @@ impl DbusMenuProvider {
                     ) {
                         Ok(transport) => match transport.receive_all_signals() {
                             Ok(signals) => {
-                                while let Some(message) = signals.next() {
+                                for message in signals {
                                     match decode_signal(&message) {
                                         Ok(Some(signal)) => on_signal(key.clone(), signal),
                                         Ok(None) => {}
