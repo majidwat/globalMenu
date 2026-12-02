@@ -246,9 +246,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
             request(&socket_path, IpcRequest::OpenSubmenu { window_id, item_id }).await?
         }
         "close-submenu" => {
-            let window_id = args.next().ok_or("close-submenu requires WINDOW_ID ITEM_ID")?;
-            let item_id = args.next().ok_or("close-submenu requires WINDOW_ID ITEM_ID")?;
-            request(&socket_path, IpcRequest::CloseSubmenu { window_id, item_id }).await?
+            let window_id = args
+                .next()
+                .ok_or("close-submenu requires WINDOW_ID ITEM_ID")?;
+            let item_id = args
+                .next()
+                .ok_or("close-submenu requires WINDOW_ID ITEM_ID")?;
+            request(
+                &socket_path,
+                IpcRequest::CloseSubmenu { window_id, item_id },
+            )
+            .await?
         }
         "snapshot" => {
             let focused = request(&socket_path, IpcRequest::GetFocusedWindow).await?;
