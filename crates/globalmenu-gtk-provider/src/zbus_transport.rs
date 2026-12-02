@@ -19,6 +19,15 @@ type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 type GtkWireAttributes = BTreeMap<String, OwnedValue>;
 type GtkWireResponse = Vec<(u32, u32, Vec<GtkWireAttributes>)>;
 
+/// Verified GTK application-level menu export discovered from the standard
+/// GApplication bus name and object-path convention.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GtkApplicationExport {
+    pub destination: String,
+    pub application_object_path: String,
+    pub menu_object_path: String,
+}
+
 /// A session-bus client bound to one GTK application's exported menu object.
 pub struct ZbusGtkMenuTransport {
     connection: Connection,
@@ -37,6 +46,60 @@ impl ZbusGtkMenuTransport {
             destination: destination.into(),
             object_path: object_path.into(),
         })
+    }
+
+    /// Discover an application-level GTK menu using the documented
+    /// GApplication bus-name/object-path convention. This works without X11
+    /// properties when the compositor's application ID is also the GTK
+    /// application's well-known session-bus name. Window-specific actions
+    /// still require a separately verified window action object path.
+    pub fn discover_application(
+        application_id: &str,
+    ) -> TransportResult<Option<GtkApplicationExport>> {
+        let components = application_id.split('.').collect::<Vec<_>>();
+        if components.len() < 2
+            || components.iter().any(|component| {
+                component.is_empty()
+                    || !component
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+            })
+        {
+            return Ok(None);
+        }
+        let application_object_path = format!("/{}", components.join("/"));
+        let connection = Connection::session()?;
+        let bus = Proxy::new(
+            &connection,
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+        )?;
+        let destination: String = match bus.call("GetNameOwner", &(application_id,)) {
+            Ok(owner) => owner,
+            Err(_) => return Ok(None),
+        };
+
+        for menu_name in ["menubar", "appmenu"] {
+            let menu_object_path = format!("{application_object_path}/menus/{menu_name}");
+            let Ok(mut transport) = Self::session(destination.clone(), menu_object_path.clone())
+            else {
+                continue;
+            };
+            let started = transport.start(&[0]);
+            let has_root = started
+                .as_ref()
+                .is_ok_and(|menus| menus.iter().any(|menu| menu.group == 0 && menu.id == 0));
+            let _ = transport.end(&[0]);
+            if has_root {
+                return Ok(Some(GtkApplicationExport {
+                    destination,
+                    application_object_path,
+                    menu_object_path,
+                }));
+            }
+        }
+        Ok(None)
     }
 
     /// Clone the underlying connection so a blocking menu-change stream can be stopped.
