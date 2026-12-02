@@ -331,13 +331,12 @@ impl GtkProvider {
                                 // Subscribe before Start to avoid missing changes during setup.
                                 match transport.receive_changed() {
                                     Ok(signals) => {
-                                        let (start_result, started) =
+                                        let (start_result, mut started) =
                                             Self::start_linked_groups(&mut transport, root_group);
-                                        let groups = started.into_iter().collect::<Vec<_>>();
                                         match start_result {
-                                            Ok(menus) => {
+                                            Ok(mut menus) => {
                                                 if let Ok(mut cache) = thread_menu_cache.write() {
-                                                    cache.insert(callback_key.clone(), menus);
+                                                    cache.insert(callback_key.clone(), menus.clone());
                                                 }
                                                 stream_connected = true;
                                                 retry_delay = Duration::from_secs(2);
@@ -347,23 +346,37 @@ impl GtkProvider {
                                                     }
                                                     match decode_menu_changed(&message) {
                                                         Ok(changes) => {
-                                                            let applied = thread_menu_cache
-                                                                .write()
-                                                                .ok()
-                                                                .and_then(|mut cache| {
-                                                                    cache
-                                                                        .get_mut(&callback_key)
-                                                                        .map(|graph| {
-                                                                            apply_menu_changes(graph, changes)
-                                                                                .is_ok()
-                                                                        })
-                                                                })
-                                                                .unwrap_or(false);
-                                                            if !applied
-                                                                && let Ok(mut cache) =
+                                                            let mut updated = menus.clone();
+                                                            let applied = apply_menu_changes(
+                                                                &mut updated,
+                                                                changes,
+                                                            )
+                                                            .and_then(|()| {
+                                                                Self::start_additional_linked_groups(
+                                                                    &mut transport,
+                                                                    &mut updated,
+                                                                    &mut started,
+                                                                )
+                                                            })
+                                                            .is_ok();
+                                                            if !applied {
+                                                                if let Ok(mut cache) =
                                                                     thread_menu_cache.write()
+                                                                {
+                                                                    cache.remove(&callback_key);
+                                                                }
+                                                                on_changed(callback_key.clone());
+                                                                stream_connected = false;
+                                                                break;
+                                                            }
+                                                            menus = updated;
+                                                            if let Ok(mut cache) =
+                                                                thread_menu_cache.write()
                                                             {
-                                                                cache.remove(&callback_key);
+                                                                cache.insert(
+                                                                    callback_key.clone(),
+                                                                    menus.clone(),
+                                                                );
                                                             }
                                                             on_changed(callback_key.clone());
                                                         }
@@ -377,6 +390,8 @@ impl GtkProvider {
                                                                 "GTK menu signal decode failed for {callback_key}: {error}"
                                                             );
                                                             on_changed(callback_key.clone());
+                                                            stream_connected = false;
+                                                            break;
                                                         }
                                                     }
                                                 }
@@ -387,6 +402,7 @@ impl GtkProvider {
                                                 );
                                             }
                                         }
+                                        let groups = started.into_iter().collect::<Vec<_>>();
                                         if !groups.is_empty()
                                             && let Err(error) = transport.end(&groups)
                                         {
