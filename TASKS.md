@@ -302,3 +302,12 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - Follow-up formatting verification found the first formatting correction had not matched rustfmt's preferred multiline layout. Corrected the exact formatting in `e87d5277bbc77cd1a2d90b66f085c873dc43f24d`; the next CI run is authoritative.
 
 - The previous formatter correction still used a multiline argument list that rustfmt collapsed. Final source now matches the exact CI diff (`let result =` followed by a single-line function call) in commit `3d49b4ef26ce10ccc0578adf930ef3b31a357cb2`.
+
+
+### DBusMenu event dispatch correctness
+- [x] Replace free-form event-name strings with a typed enum for the protocol-defined `clicked`, `hovered`, `opened`, and `closed` events.
+- [x] Reject negative item IDs before attempting a D-Bus call.
+- [x] Stop synthesizing a timestamp from Unix wall-clock time. The daemon IPC boundary has no originating input-event timestamp, so it now correctly sends zero (unknown) instead.
+- [x] Add unit coverage for the event-name mapping.
+- [ ] Verify implementation in GitHub Actions before marking this milestone CI-complete.
+- Commits: `1a29de65e69cb6ab9337dbd70936926ac890a64a` (typed transport events), `cf93df4883bf7b8ca3af09acabbeb7d7ea61c9f8` (daemon timestamp semantics).
