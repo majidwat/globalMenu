@@ -118,6 +118,11 @@ impl DbusMenuCache {
         self.refresh_required
     }
 
+    /// Mark cached data unusable until the caller obtains a fresh layout.
+    pub fn mark_stale(&mut self) {
+        self.refresh_required = true;
+    }
+
     /// Decode and apply a live ItemsPropertiesUpdated D-Bus signal message.
     pub fn apply_items_properties_signal_message(
         &mut self,
