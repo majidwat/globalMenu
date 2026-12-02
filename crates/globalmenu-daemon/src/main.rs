@@ -28,11 +28,10 @@ fn gtk_endpoint_from_x11_properties(
     properties: &std::collections::BTreeMap<String, String>,
 ) -> Option<GtkEndpoint> {
     let application_id = properties.get("_GTK_APPLICATION_ID")?.clone();
-    if window
-        .application
-        .as_ref()
-        .is_some_and(|application| application.value != application_id)
-    {
+    if window.application.as_ref().is_some_and(|application| {
+        application.value.strip_suffix(".desktop").unwrap_or(&application.value)
+            != application_id.strip_suffix(".desktop").unwrap_or(&application_id)
+    }) {
         return None;
     }
     let destination = properties.get("_GTK_UNIQUE_BUS_NAME")?.clone();
