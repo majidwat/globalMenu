@@ -229,7 +229,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Vec::new()
     };
 
-
     let _hyprland_event_monitor = if let (Some(hyprland), Some(tracker)) =
         (hyprland_tracker.as_ref(), tracker.as_ref())
     {
