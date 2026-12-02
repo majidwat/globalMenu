@@ -1,6 +1,7 @@
 --!nonstrict
 local label = "Global Menu"
 local tooltip = "Open the active application's native menu"
+local render
 
 local function responseError(response)
   if response and response.result == "error" and response.data then
@@ -32,7 +33,7 @@ local function updateFromSnapshot(snapshot)
   render()
 end
 
-local function render()
+render = function()
   barWidget.setGlyph("menu")
   barWidget.setText(label)
   barWidget.setTooltip(tooltip)
