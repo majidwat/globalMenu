@@ -2,7 +2,6 @@
 -- Event-driven Noctalia bridge. The Rust CLI owns the Unix socket protocol;
 -- this service reacts to compositor focus changes and publishes native snapshots.
 
-local subscription = nil
 local refreshPending = false
 local refreshAgain = false
 local eventStreamStarted = false
@@ -12,26 +11,6 @@ local function publishError(message)
   noctalia.state.set("globalmenu.error", message)
 end
 
-local function stopSubscription()
-  if subscription ~= nil then
-    noctalia.compositor.unsubscribe(subscription)
-    subscription = nil
-  end
-end
-
-local function subscribe()
-  if subscription ~= nil or noctalia.compositor.name() ~= "hyprland" then
-    return
-  end
-  subscription = noctalia.compositor.subscribe(
-    { events = { "activewindowv2", "activewindow", "closewindow" } },
-    function(event, _data)
-      if event == "activewindowv2" or event == "activewindow" or event == "closewindow" then
-        refresh()
-      end
-    end
-  )
-end
 
 local function finishRefresh()
   refreshPending = false
@@ -116,7 +95,6 @@ end
 
 local function start()
   noctalia.setUpdateInterval(1500)
-  subscribe()
   refresh()
   startEventStream()
 end
@@ -135,10 +113,6 @@ function update()
   end
 end
 
-function onSuspend()
-  stopSubscription()
-end
-
 function onResume()
   noctalia.setUpdateInterval(1500)
   stopSubscription()
@@ -155,5 +129,4 @@ end
 
 function onExit(_signal, _reason)
   eventStreamStarted = false
-  stopSubscription()
 end
