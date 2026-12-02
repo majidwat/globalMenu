@@ -100,7 +100,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                             if let Err(error) = handler.handle_dbusmenu_signal(&window, signal) {
                                 eprintln!("DBusMenu event handling failed: {error:?}");
                             }
-                        },
+                        }
                         _ => {}
                     }
                 }
