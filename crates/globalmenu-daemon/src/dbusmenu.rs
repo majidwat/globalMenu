@@ -40,7 +40,6 @@ pub struct DbusMenuEndpoint {
 ///
 /// The endpoint table is intentionally injected; registrar discovery is a
 /// separate capability and is not inferred from window titles or process names.
-#[derive(Default)]
 /// A reconnecting DBusMenu signal monitor with explicit shutdown.
 pub struct SignalMonitor {
     stop: Arc<AtomicBool>,
@@ -63,6 +62,7 @@ impl Drop for SignalMonitor {
     }
 }
 
+#[derive(Default)]
 pub struct DbusMenuProvider {
     endpoints: RwLock<HashMap<String, DbusMenuEndpoint>>,
 }
