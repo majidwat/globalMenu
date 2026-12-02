@@ -244,3 +244,9 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 | 2026-12-02 | ChatGPT-assisted CI correction | Applied all remaining rustfmt suggestions to endpoint validation and startup wiring after run 379 exposed formatting diffs in both files | Run 46835287613 failed only at `cargo fmt --check`; corrected in commits `9672d85` and `f4252cf`; fresh CI pending | `9672d85`, `f4252cf` | Awaiting full CI |
 
 | 2026-12-02 | ChatGPT-assisted CI correction | Fixed the remaining rustfmt-only mismatch in the DBusMenu startup validation call; GTK validation formatting was already correct | Run 46835352605 failed only on the line wrapping of this call; corrected in commit `61f7183`; fresh CI pending | `61f7183` | Awaiting full CI |
+
+
+## Work log — 2026-12-02 (endpoint validation CI repair)
+- [x] Correct the two rustfmt-reported layouts in `endpoint.rs` and daemon wiring in `main.rs`. **Evidence:** committed directly to `main`; endpoint commit `26dacbe6df0ae8cd72c95670bf9b49474d435dc6`, daemon commit `ebce37a7114362a16965c42582a82a62c42311ef`.
+- [/] Re-run Rust CI and inspect formatting, Clippy, workspace tests, and docs. Do not mark this repair verified until the workflow is green.
+- Next: add a deterministic mock D-Bus service/fixture and protocol-level tests for DBusMenu layout and event lifecycle; keep real desktop integration limitations explicit.
