@@ -3,6 +3,7 @@ use globalmenu_daemon::{
     MenuProvider,
     atspi::{AtspiEventMonitor, AtspiProvider},
 };
+use globalmenu_core::provider_error::ProviderErrorKind;
 use std::{
     env, fs,
     path::PathBuf,
@@ -99,5 +100,24 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         event_count.load(Ordering::Relaxed) > event_count_before_activation,
         "AT-SPI Object/Cache event monitor did not receive a new GTK state-change event"
     );
+
+    let terminated = std::process::Command::new("kill")
+        .args(["-TERM", &pid.to_string()])
+        .status()
+        .expect("kill utility must be available in the Linux smoke-test environment");
+    assert!(terminated.success(), "GTK fixture process must terminate cleanly");
+    let disconnect_deadline = Instant::now() + Duration::from_secs(3);
+    while std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .status()
+        .is_ok_and(|status| status.success())
+        && Instant::now() < disconnect_deadline
+    {
+        thread::sleep(Duration::from_millis(25));
+    }
+    let disconnected = provider
+        .activate(&window, &action)
+        .expect_err("an action owned by an exited application must not be invoked");
+    assert_eq!(disconnected.kind, ProviderErrorKind::Unavailable);
     drop(event_monitor);
 }
