@@ -1,10 +1,10 @@
-pub mod zbus_transport;
-
 //! DBusMenu layout normalization.
 //!
 //! The protocol transport is kept separate from this module. This crate turns
 //! an already-decoded DBusMenu tree into the canonical menu snapshot without
 //! inventing missing labels, actions, or state.
+
+pub mod zbus_transport;
 
 use globalmenu_core::{
     ActionRef, ApplicationIdentity, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem, MenuItemKind,
