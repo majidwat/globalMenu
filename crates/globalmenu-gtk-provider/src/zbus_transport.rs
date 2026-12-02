@@ -167,7 +167,7 @@ pub fn decode_menu_changed(message: &Message) -> TransportResult<Vec<GtkMenuChan
 /// Unknown menus or out-of-range edits invalidate the cache instead of
 /// synthesizing nodes or silently dropping structural changes.
 pub fn apply_menu_changes(
-    menus: &mut Vec<GtkWireMenu>,
+    menus: &mut [GtkWireMenu],
     changes: Vec<GtkMenuChange>,
 ) -> Result<(), String> {
     for (group, menu_id, position, removed, added) in changes {
