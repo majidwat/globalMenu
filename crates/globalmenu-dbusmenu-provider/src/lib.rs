@@ -145,29 +145,27 @@ mod tests {
 
     #[test]
     fn normalizes_nested_submenus_actions_and_separators() {
-        let nodes = vec![
-            DbusMenuNode {
-                id: 1,
-                properties: json!({"label": "_File", "children-display": "submenu"}),
-                children: vec![
-                    DbusMenuNode {
-                        id: 2,
-                        properties: json!({
-                            "label": "_Open",
-                            "enabled": true,
-                            "visible": true,
-                            "shortcut": [["CTRL", "O"]]
-                        }),
-                        children: vec![],
-                    },
-                    DbusMenuNode {
-                        id: 3,
-                        properties: json!({"type": "separator"}),
-                        children: vec![],
-                    },
-                ],
-            },
-        ];
+        let nodes = vec![DbusMenuNode {
+            id: 1,
+            properties: json!({"label": "_File", "children-display": "submenu"}),
+            children: vec![
+                DbusMenuNode {
+                    id: 2,
+                    properties: json!({
+                        "label": "_Open",
+                        "enabled": true,
+                        "visible": true,
+                        "shortcut": [["CTRL", "O"]]
+                    }),
+                    children: vec![],
+                },
+                DbusMenuNode {
+                    id: 3,
+                    properties: json!({"type": "separator"}),
+                    children: vec![],
+                },
+            ],
+        }];
         let snapshot = normalize_layout(
             Some("org.example.Editor".into()),
             Some("Editor".into()),
@@ -177,7 +175,10 @@ mod tests {
         );
 
         assert_eq!(snapshot.source.completeness, MenuCompleteness::Complete);
-        assert_eq!(snapshot.source.note.as_deref(), Some("DBusMenu layout revision 42"));
+        assert_eq!(
+            snapshot.source.note.as_deref(),
+            Some("DBusMenu layout revision 42")
+        );
         assert_eq!(snapshot.items[0].kind, MenuItemKind::Submenu);
         assert_eq!(snapshot.items[0].label, "File");
         assert_eq!(snapshot.items[0].children[0].kind, MenuItemKind::Action);
