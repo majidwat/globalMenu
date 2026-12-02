@@ -38,7 +38,7 @@ The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and v
 - AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)
 - GTK provider: [crates/globalmenu-gtk-provider](crates/globalmenu-gtk-provider)
 - DBusMenu provider: [crates/globalmenu-dbusmenu-provider](crates/globalmenu-dbusmenu-provider)
-- Daemon GTK adapter: [crates/globalmenu-daemon/src/gtk.rs](crates/globalmenu-daemon/src/gtk.rs)
+- Daemon GTK adapter: [crates/globalmenu-daemon/src/gtk.rs](crates/globalmenu-daemon/src/gtk.rs)\n- Hyprland window tracker: [crates/globalmenu-daemon/src/hyprland.rs](crates/globalmenu-daemon/src/hyprland.rs)
 - Daemon DBusMenu adapter: [crates/globalmenu-daemon/src/dbusmenu.rs](crates/globalmenu-daemon/src/dbusmenu.rs)
 - Hyprland window tracker: [crates/globalmenu-daemon/src/hyprland.rs](crates/globalmenu-daemon/src/hyprland.rs)
 
@@ -60,7 +60,7 @@ yet implemented. Thus the daemon can report registered provider capabilities and
 focus metadata when Hyprland is available, but it cannot yet discover menus by itself.
 It remains an integration-stage backend, not a complete global-menu experience.
 
-### AT-SPI probe (Linux desktop)
+### Window tracking\n\nThe daemon auto-detects Hyprland from `XDG_RUNTIME_DIR` and `HYPRLAND_INSTANCE_SIGNATURE`, queries `j/clients` and `j/activewindow`, and uses bounded JSON responses/timeouts. Other compositors are not yet wired into the daemon.\n\n### AT-SPI probe (Linux desktop)
 
 On a Linux session with the AT-SPI registry and Rust installed, run:
 
