@@ -395,17 +395,27 @@ fn parse_action_id(value: &str) -> Result<(&str, &str, i32), ProviderError> {
     Ok((bus, path, index.expect("checked above")))
 }
 
+fn validate_action_owner(expected_pid: u32, actual_pid: u32) -> Result<(), ProviderError> {
+    if actual_pid != expected_pid {
+        return Err(error(ProviderErrorKind::StaleTarget, "AT-SPI action owner no longer matches the focused application PID"));
+    }
+    Ok(())
+}
+
+fn validate_action_index(index: i32, action_count: usize) -> Result<(), ProviderError> {
+    if index < 0 || index as usize >= action_count {
+        return Err(error(ProviderErrorKind::StaleTarget, "AT-SPI action index is no longer available"));
+    }
+    Ok(())
+}
+
 async fn activate_action(action: &ActionRef, expected_pid: u32) -> Result<(), ProviderError> {
     let (bus, path, index) = parse_action_id(&action.action_id)?;
     let connection = AccessibilityConnection::new().await
         .map_err(|e| error(ProviderErrorKind::Unavailable, format!("connect to AT-SPI: {e}")))?;
-    if process_id(&connection, bus).await? != expected_pid {
-        return Err(error(ProviderErrorKind::StaleTarget, "AT-SPI action owner no longer matches the focused application PID"));
-    }
+    validate_action_owner(expected_pid, process_id(&connection, bus).await?)?;
     let actions = action_list(&connection, bus, path).await;
-    if index as usize >= actions.len() {
-        return Err(error(ProviderErrorKind::StaleTarget, "AT-SPI action index is no longer available"));
-    }
+    validate_action_index(index, actions.len())?;
     let reply = connection.connection()
         .call_method(Some(bus), path, Some("org.a11y.atspi.Action"), "DoAction", &(index))
         .await
@@ -522,6 +532,21 @@ mod tests {
         let items = build_menu_items(&[submenu], None);
         assert_eq!(items[0].kind, MenuItemKind::Submenu);
         assert!(items[0].action.as_ref().unwrap().action_id.ends_with("|0"));
+    }
+
+    #[test]
+    fn activation_rejects_recycled_or_mismatched_application_pid() {
+        assert!(validate_action_owner(4100, 4100).is_ok());
+        let error = validate_action_owner(4100, 4200).unwrap_err();
+        assert_eq!(error.kind, ProviderErrorKind::StaleTarget);
+    }
+
+    #[test]
+    fn activation_rejects_stale_action_indices() {
+        assert!(validate_action_index(0, 1).is_ok());
+        assert!(validate_action_index(1, 1).is_err());
+        assert!(validate_action_index(-1, 1).is_err());
+        assert!(validate_action_index(0, 0).is_err());
     }
 
     #[test]
