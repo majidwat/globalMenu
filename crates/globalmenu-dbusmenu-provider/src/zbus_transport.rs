@@ -9,6 +9,9 @@ use zbus::blocking::{Connection, Proxy};
 use zbus::message::Message;
 use zbus::zvariant::{Dict, OwnedValue, Structure, Value};
 
+/// Public handle type for coordinating the lifetime of blocking signal streams.
+pub type ZbusConnection = Connection;
+
 const DBUSMENU_INTERFACE: &str = "com.canonical.dbusmenu";
 const APPMENU_REGISTRAR_NAME: &str = "com.canonical.AppMenu.Registrar";
 const APPMENU_REGISTRAR_PATH: &str = "/com/canonical/AppMenu/Registrar";
