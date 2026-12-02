@@ -687,6 +687,69 @@ mod tests {
         }
     }
 
+    struct MockGtkActions;
+
+    #[zbus::interface(name = "org.gtk.Actions")]
+    impl MockGtkActions {
+        fn list(&self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn action_changed_signal_refreshes_matching_application_endpoint() {
+        use std::sync::mpsc;
+        use zbus::blocking::connection::Builder;
+
+        let service = Builder::session()
+            .unwrap()
+            .name("org.example.GlobalMenuGtkMonitorTest")
+            .unwrap()
+            .serve_at("/org/example/Actions", MockGtkActions)
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let provider = GtkProvider::new();
+        let mut configured = endpoint();
+        configured.actions_destination = "org.example.GlobalMenuGtkMonitorTest".into();
+        configured.app_actions_object_path = "/org/example/Actions".into();
+        configured.window_actions_object_path = None;
+        provider
+            .register_application_endpoint("org.example.App", configured)
+            .unwrap();
+
+        let (sender, receiver) = mpsc::channel();
+        let monitors = provider
+            .start_signal_monitors(Arc::new(move |key| {
+                let _ = sender.send(key);
+            }))
+            .unwrap();
+        thread::sleep(Duration::from_millis(100));
+
+        let removed = vec!["old_action".to_owned()];
+        let enabled = BTreeMap::<String, bool>::new();
+        let state = BTreeMap::<String, OwnedValue>::new();
+        let descriptions =
+            BTreeMap::<String, (bool, String, Vec<OwnedValue>)>::new();
+        service
+            .emit_signal(
+                None::<&str>,
+                "/org/example/Actions",
+                "org.gtk.Actions",
+                "Changed",
+                &(removed, enabled, state, descriptions),
+            )
+            .unwrap();
+
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
+            "app:org.example.App"
+        );
+        drop(monitors);
+        drop(service);
+    }
+
     #[test]
     fn encodes_common_gtk_action_target_signatures() {
         assert_eq!(
