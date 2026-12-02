@@ -337,7 +337,10 @@ mod tests {
             .register_endpoint("0xabc", window_endpoint)
             .unwrap();
         assert_eq!(
-            provider.endpoint(&application_window()).unwrap().destination,
+            provider
+                .endpoint(&application_window())
+                .unwrap()
+                .destination,
             "org.example.Window"
         );
     }
