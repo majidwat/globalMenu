@@ -215,9 +215,6 @@ mod tests {
             BTreeMap::new(),
             BTreeMap::from([("quit".into(), (true, String::new(), Vec::new()))]),
         );
-        assert_eq!(
-            changed.descriptions["quit"].parameter_type,
-            None
-        );
+        assert_eq!(changed.descriptions["quit"].parameter_type, None);
     }
 }
