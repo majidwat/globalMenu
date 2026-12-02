@@ -9,8 +9,8 @@ use globalmenu_core::identity::{
 use serde::Deserialize;
 use std::{
     io::{Read, Write},
-    os::unix::net::UnixStream,
-    path::PathBuf,
+    os::unix::{fs::FileTypeExt, net::UnixStream},
+    path::{Component, Path, PathBuf},
     time::Duration,
 };
 
@@ -52,13 +52,12 @@ impl HyprlandWindowTracker {
             .ok_or_else(|| Self::error("XDG_RUNTIME_DIR is not set"))?;
         let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE")
             .map_err(|_| Self::error("HYPRLAND_INSTANCE_SIGNATURE is not set"))?;
-        let socket_path = PathBuf::from(runtime_dir)
-            .join("hypr")
-            .join(signature)
-            .join(".socket.sock");
-        if !socket_path.exists() {
+        let socket_path = Self::socket_path(Path::new(&runtime_dir), &signature)?;
+        let metadata = std::fs::symlink_metadata(&socket_path)
+            .map_err(|error| Self::error(format!("cannot inspect Hyprland IPC socket: {error}")))?;
+        if !metadata.file_type().is_socket() {
             return Err(Self::error(format!(
-                "Hyprland IPC socket does not exist: {}",
+                "Hyprland IPC path is not a Unix socket: {}",
                 socket_path.display()
             )));
         }
@@ -66,6 +65,17 @@ impl HyprlandWindowTracker {
             socket_path,
             timeout: Duration::from_secs(2),
         })
+    }
+
+    fn socket_path(runtime_dir: &Path, signature: &str) -> Result<PathBuf, WindowTrackerError> {
+        let mut components = Path::new(signature).components();
+        if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() {
+            return Err(Self::error("HYPRLAND_INSTANCE_SIGNATURE must be a single path component"));
+        }
+        Ok(runtime_dir
+            .join("hypr")
+            .join(signature)
+            .join(".socket.sock"))
     }
 
     pub fn new(socket_path: PathBuf) -> Self {
@@ -240,6 +250,18 @@ mod tests {
         release_tx.send(()).unwrap();
         server.join().unwrap();
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_hyprland_signatures_that_escape_the_runtime_directory() {
+        let runtime = Path::new("/run/user/1000");
+        for signature in ["", ".", "..", "../other", "nested/session", "/tmp/elsewhere"] {
+            assert!(HyprlandWindowTracker::socket_path(runtime, signature).is_err());
+        }
+        assert_eq!(
+            HyprlandWindowTracker::socket_path(runtime, "session-123").unwrap(),
+            runtime.join("hypr/session-123/.socket.sock")
+        );
     }
 
     #[test]
