@@ -62,14 +62,14 @@ The standalone `globalmenu-ipc` crate implements a Unix-domain socket server
 around this contract:
 
 - One newline-delimited JSON envelope per request and response.
-- Maximum frame payload: 1 MiB, excluding the newline. Oversized frames close the client.
+- Maximum request and response payload: 1 MiB, excluding the newline. Oversized incoming frames close the client; oversized responses are replaced with a bounded `response_too_large` error.
 - Socket permissions are set to owner read/write (`0600`).
 - Existing regular files and symlinks are never removed. Existing sockets are
   probed first; active sockets are not unlinked, while refused/stale sockets can
   be recovered.
 - On drop, the server removes the socket only if the path still identifies the
   same socket inode it created.
-- Each accepted connection is handled independently. Unsupported schema versions,
+- Each accepted connection is handled independently. Synchronous provider dispatch runs on Tokio's blocking pool so blocking D-Bus calls do not stall socket tasks. Graceful shutdown stops accepting clients, aborts active connection tasks, and removes the socket inode it created. Unsupported schema versions,
   malformed JSON, and non-request client messages receive structured errors.
 
 The server accepts request envelopes and returns one response per request. It does
@@ -85,8 +85,8 @@ let server = UnixIpcServer::bind("/run/user/1000/globalmenu.sock")?;
 server.run(Arc::new(handler)).await?;
 ```
 
-The transport, bootstrap executable, and provider-dispatcher abstraction are CI-verified
-(format, Clippy, workspace tests, and docs; run 46825653936). The executable binds this
+The transport, bootstrap executable, provider-dispatcher abstraction, bounded response frames, and blocking-pool dispatch are CI-verified
+(format, Clippy, workspace tests, and docs; run 46826165103). The executable binds this
 socket and handles Ctrl-C shutdown. DaemonHandler supports registering providers and a
 window tracker, validates/caches native snapshots, resolves opaque item actions through
 their provider IDs, and delegates submenu expansion. The shipped executable registers
