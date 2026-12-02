@@ -96,7 +96,9 @@ pub struct AtspiEventMonitor {
 }
 
 impl AtspiEventMonitor {
-    pub fn start(on_change: Arc<dyn Fn() + Send + Sync + 'static>) -> Self {
+    pub fn start(
+        on_change: Arc<dyn Fn() + Send + Sync + 'static>,
+    ) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
         let thread = thread::Builder::new()
@@ -143,8 +145,45 @@ impl AtspiEventMonitor {
                                 _ = tokio::time::sleep(Duration::from_millis(150)) => {},
                                 event = events.next() => match event {
                                     Some(Ok(_)) => {
-                                        on_change();
-                                        tokio::time::sleep(Duration::from_millis(120)).await;
+                                        let burst_started = tokio::time::Instant::now();
+                                        let max_flush = burst_started + Duration::from_millis(500);
+                                        let mut quiet_until = burst_started + Duration::from_millis(120);
+                                        let mut stream_failed = false;
+                                        loop {
+                                            tokio::select! {
+                                                _ = tokio::time::sleep_until(quiet_until) => break,
+                                                next = events.next() => match next {
+                                                    Some(Ok(_)) => {
+                                                        quiet_until = (tokio::time::Instant::now()
+                                                            + Duration::from_millis(120))
+                                                            .min(max_flush);
+                                                        if quiet_until >= max_flush {
+                                                            break;
+                                                        }
+                                                    }
+                                                    Some(Err(error)) => {
+                                                        eprintln!("AT-SPI event stream disconnected: {error}");
+                                                        stream_failed = true;
+                                                        break;
+                                                    }
+                                                    None => {
+                                                        stream_failed = true;
+                                                        break;
+                                                    }
+                                                },
+                                                _ = async {
+                                                    while !thread_stop.load(Ordering::Acquire) {
+                                                        tokio::time::sleep(Duration::from_millis(50)).await;
+                                                    }
+                                                } => break,
+                                            }
+                                        }
+                                        if !thread_stop.load(Ordering::Acquire) {
+                                            on_change();
+                                        }
+                                        if stream_failed {
+                                            break;
+                                        }
                                     }
                                     Some(Err(error)) => {
                                         eprintln!("AT-SPI event stream disconnected: {error}");
@@ -167,9 +206,11 @@ impl AtspiEventMonitor {
                         }
                     }
                 });
-            })
-            .ok();
-        Self { stop, thread }
+            })?;
+        Ok(Self {
+            stop,
+            thread: Some(thread),
+        })
     }
 }
 
