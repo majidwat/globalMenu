@@ -388,16 +388,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     });
                 }
                 HyprlandEvent::WindowClosed(window_id) => {
-                    if let Ok(mut monitors) = dynamic_gtk_monitors_for_events.lock()
-                        && monitors.remove(&window_id).is_some()
-                    {
-                        let _ = gtk_for_discovery.unregister_endpoint(&window_id);
+                    if let Ok(mut monitors) = dynamic_gtk_monitors_for_events.lock() {
+                        monitors.remove(&window_id);
                     }
-                    if let Ok(mut monitors) = dynamic_monitors.lock()
-                        && monitors.remove(&window_id).is_some()
-                    {
-                        let _ = dbusmenu.unregister_endpoint(&window_id);
+                    let _ = gtk_for_discovery.unregister_endpoint(&window_id);
+                    if let Ok(mut monitors) = dynamic_monitors.lock() {
+                        monitors.remove(&window_id);
                     }
+                    let _ = dbusmenu.unregister_endpoint(&window_id);
                     handler.publish_event(IpcEvent::WindowClosed { window_id });
                 }
         });
