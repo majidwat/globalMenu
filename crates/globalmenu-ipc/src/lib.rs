@@ -1,7 +1,7 @@
 //! Length-bounded newline-delimited JSON IPC over a private Unix-domain socket.
 #![cfg(unix)]
 
-use globalmenu_core::ipc::{IpcEnvelope, IpcMessage, IpcRequest, IpcResponse};
+use globalmenu_core::ipc::{IpcEnvelope, IpcEvent, IpcMessage, IpcRequest, IpcResponse};
 use std::future::Future;
 use std::io;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
+use tokio::sync::broadcast;
 use tokio::task::JoinSet;
 
 /// Maximum encoded envelope size, excluding the trailing newline.
@@ -19,6 +20,11 @@ pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 pub trait IpcRequestHandler: Send + Sync + 'static {
     /// Dispatch synchronously; the socket server runs this method on Tokio's blocking pool.
     fn handle(&self, request: IpcRequest) -> IpcResponse;
+
+    /// Return a receiver for backend events when this handler supports streaming.
+    fn subscribe_events(&self) -> Option<broadcast::Receiver<IpcEvent>> {
+        None
+    }
 }
 
 /// Bound socket. Dropping the server removes only the socket path it created.
@@ -147,51 +153,115 @@ pub async fn serve_connection<H>(stream: UnixStream, handler: Arc<H>) -> io::Res
 where
     H: IpcRequestHandler,
 {
+    enum Incoming {
+        Frame(io::Result<Option<Vec<u8>>>),
+        Event(Result<IpcEvent, broadcast::error::RecvError>),
+    }
+
     let (read_half, mut write_half) = stream.into_split();
     let mut reader = BufReader::new(read_half);
-    while let Some(frame) = read_bounded_frame(&mut reader).await? {
-        let response = match serde_json::from_slice::<IpcEnvelope>(&frame) {
-            Ok(envelope) => match envelope.validate_version() {
-                Ok(()) => match envelope.message {
-                    IpcMessage::Request(request) => {
-                        let handler = Arc::clone(&handler);
-                        tokio::task::spawn_blocking(move || handler.handle(request))
-                            .await
-                            .map_err(io::Error::other)?
-                    }
-                    _ => IpcResponse::Error {
-                        code: "invalid_message".into(),
-                        message: "client messages must contain a request".into(),
+    let mut event_receiver = None;
+    let mut subscribed = false;
+
+    loop {
+        let incoming = if subscribed {
+            tokio::select! {
+                frame = read_bounded_frame(&mut reader) => Incoming::Frame(frame),
+                event = receive_event(&mut event_receiver) => Incoming::Event(event),
+            }
+        } else {
+            Incoming::Frame(read_bounded_frame(&mut reader).await)
+        };
+
+        match incoming {
+            Incoming::Frame(Ok(Some(frame))) => {
+                let response = match serde_json::from_slice::<IpcEnvelope>(&frame) {
+                    Ok(envelope) => match envelope.validate_version() {
+                        Ok(()) => match envelope.message {
+                            IpcMessage::Request(request) => {
+                                let wants_events = matches!(&request, IpcRequest::SubscribeEvents);
+                                if wants_events {
+                                    event_receiver = handler.subscribe_events();
+                                    if event_receiver.is_none() {
+                                        IpcResponse::Error {
+                                            code: "event_stream_unavailable".into(),
+                                            message: "This daemon handler does not publish events".into(),
+                                            retryable: false,
+                                        }
+                                    } else {
+                                        let handler = Arc::clone(&handler);
+                                        tokio::task::spawn_blocking(move || handler.handle(request))
+                                            .await
+                                            .map_err(io::Error::other)?
+                                    }
+                                } else {
+                                    let handler = Arc::clone(&handler);
+                                    tokio::task::spawn_blocking(move || handler.handle(request))
+                                        .await
+                                        .map_err(io::Error::other)?
+                                }
+                            }
+                            _ => IpcResponse::Error {
+                                code: "invalid_message".into(),
+                                message: "client messages must contain a request".into(),
+                                retryable: false,
+                            },
+                        },
+                        Err(error) => IpcResponse::Error {
+                            code: "unsupported_version".into(),
+                            message: error.to_string(),
+                            retryable: false,
+                        },
+                    },
+                    Err(error) => IpcResponse::Error {
+                        code: "invalid_json".into(),
+                        message: error.to_string(),
                         retryable: false,
                     },
-                },
-                Err(error) => IpcResponse::Error {
-                    code: "unsupported_version".into(),
-                    message: error.to_string(),
-                    retryable: false,
-                },
-            },
-            Err(error) => IpcResponse::Error {
-                code: "invalid_json".into(),
-                message: error.to_string(),
-                retryable: false,
-            },
-        };
-        let mut encoded =
-            serde_json::to_vec(&IpcEnvelope::response(response)).map_err(io::Error::other)?;
-        if encoded.len() > MAX_FRAME_BYTES {
-            encoded = serde_json::to_vec(&IpcEnvelope::response(IpcResponse::Error {
-                code: "response_too_large".into(),
-                message: "Response exceeds the configured IPC frame limit".into(),
-                retryable: false,
-            }))
-            .map_err(io::Error::other)?;
+                };
+                subscribed = matches!(&response, IpcResponse::EventsSubscribed);
+                write_envelope(&mut write_half, IpcEnvelope::response(response)).await?;
+            }
+            Incoming::Frame(Ok(None)) => break,
+            Incoming::Frame(Err(error)) => return Err(error),
+            Incoming::Event(Ok(event)) => {
+                write_envelope(&mut write_half, IpcEnvelope::event(event)).await?;
+            }
+            Incoming::Event(Err(broadcast::error::RecvError::Lagged(skipped))) => {
+                return Err(io::Error::other(format!(
+                    "IPC event subscriber lagged by {skipped} messages; reconnect and refresh state"
+                )));
+            }
+            Incoming::Event(Err(broadcast::error::RecvError::Closed)) => break,
         }
-        write_half.write_all(&encoded).await?;
-        write_half.write_all(b"\n").await?;
-        write_half.flush().await?;
     }
     Ok(())
+}
+
+async fn receive_event(
+    receiver: &mut Option<broadcast::Receiver<IpcEvent>>,
+) -> Result<IpcEvent, broadcast::error::RecvError> {
+    receiver
+        .as_mut()
+        .expect("event receiver exists while subscription is active")
+        .recv()
+        .await
+}
+
+async fn write_envelope(
+    writer: &mut tokio::net::unix::OwnedWriteHalf,
+    envelope: IpcEnvelope,
+) -> io::Result<()> {
+    let mut encoded = serde_json::to_vec(&envelope).map_err(io::Error::other)?;
+    if encoded.len() > MAX_FRAME_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "IPC event or response exceeds the configured frame limit",
+        ));
+    }
+    writer.write_all(&encoded).await?;
+    writer.write_all(b"\\n").await?;
+    writer.flush().await
 }
 
 async fn read_bounded_frame<R>(reader: &mut R) -> io::Result<Option<Vec<u8>>>
