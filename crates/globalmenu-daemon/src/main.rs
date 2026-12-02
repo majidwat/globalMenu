@@ -1,6 +1,6 @@
 use globalmenu_core::identity::WindowTracker;
 use globalmenu_daemon::{
-    BootstrapHandler, config::DaemonConfig, dbusmenu::DbusMenuProvider, endpoint, gtk::GtkProvider,
+    BootstrapHandler, MenuProvider, config::DaemonConfig, dbusmenu::DbusMenuProvider, endpoint, gtk::GtkProvider,
     hyprland::HyprlandWindowTracker,
 };
 use globalmenu_ipc::UnixIpcServer;
@@ -61,8 +61,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .register_application_endpoint(application_id, endpoint_config)
             .map_err(std::io::Error::other)?;
     }
+    let dbusmenu_provider: Arc<dyn MenuProvider> = dbusmenu.clone();
     handler
-        .register_provider(Arc::clone(&dbusmenu))
+        .register_provider(dbusmenu_provider)
         .map_err(std::io::Error::other)?;
     handler
         .register_provider(gtk)
@@ -70,7 +71,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let tracker = match HyprlandWindowTracker::from_env() {
         Ok(tracker) => {
-            let tracker = Arc::new(tracker);
+            let tracker: Arc<dyn WindowTracker + Send + Sync> = Arc::new(tracker);
             handler
                 .register_window_tracker(Arc::clone(&tracker))
                 .map_err(std::io::Error::other)?;
