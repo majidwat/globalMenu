@@ -232,7 +232,8 @@ impl DaemonHandler {
     ) -> Result<(), IpcResponse> {
         match signal {
             signal @ (DbusMenuSignal::LayoutUpdated(_)
-            | DbusMenuSignal::ItemsPropertiesUpdated(_)) => {
+            | DbusMenuSignal::ItemsPropertiesUpdated(_)
+            | DbusMenuSignal::ResyncRequired) => {
                 let provider = self.provider("dbusmenu")?;
                 match provider.handle_dbusmenu_signal(window, &signal) {
                     Ok(Some(snapshot)) => {
