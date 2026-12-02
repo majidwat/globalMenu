@@ -99,7 +99,7 @@ impl ZbusDbusMenuTransport {
     }
 
     /// Clone the underlying connection for coordinated signal-monitor shutdown.
-    pub fn connection_handle(&self) -> Connection {
+    pub fn connection_handle(&self) -> ZbusConnection {
         self.connection.clone()
     }
 
