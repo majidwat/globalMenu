@@ -25,7 +25,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 The DBusMenu provider also exposes a recursive property-delta applier and a revision-aware `DbusMenuCache`: it merges `ItemsPropertiesUpdated`, marks the snapshot partial when `LayoutUpdated` changes the revision, and accepts a fresh layout to restore completeness. Unknown node IDs are never synthesized. These cache primitives are CI-tested, but are not yet wired to a live D-Bus event loop; layout invalidations currently request a full refresh rather than attempting an unimplemented subtree splice.
 
-The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and versioned IPC contracts), `globalmenu-ipc` (bounded newline-delimited JSON over owner-only Unix sockets), `globalmenu-atspi-probe`, `globalmenu-gtk-provider` (GTK menu normalization plus a typed transport boundary and nested `org.gtk.Menus` graph decoder; zbus session-bus adapters cover `org.gtk.Menus` Start/End and `org.gtk.Actions` List/Describe/DescribeAll plus guarded Activate/SetState calls; action metadata is merged recursively by qualified `app.*` / `win.*` names. Live discovery, D-Bus fixture tests, menu update propagation, and runtime validation remain pending; `org.gtk.Actions.Changed` subscription and payload decoding are implemented and covered by unit tests). The probe only checks AT-SPI registry connectivity; the reusable `tree` module includes an action-free, bounded traversal model with fixture tests, including a normalized classifier for common menu roles, and the probe now walks live accessible objects with depth/node limits and emits JSON diagnostics; live runtime testing is still pending.
+The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and versioned IPC contracts), `globalmenu-ipc` (bounded newline-delimited JSON over owner-only Unix sockets), `globalmenu-atspi-probe`, `globalmenu-gtk-provider`, and `globalmenu-dbusmenu-provider` (GTK menu normalization plus a typed transport boundary and nested `org.gtk.Menus` graph decoder; zbus session-bus adapters cover `org.gtk.Menus` Start/End and `org.gtk.Actions` List/Describe/DescribeAll plus guarded Activate/SetState calls; action metadata is merged recursively by qualified `app.*` / `win.*` names. Live discovery, D-Bus fixture tests, menu update propagation, and runtime validation remain pending; `org.gtk.Actions.Changed` subscription and payload decoding are implemented and covered by unit tests). The AT-SPI probe connects to the registry and traverses live accessible objects with explicit depth/node limits, emitting JSON diagnostics. The reusable `tree` module includes action-free traversal fixtures and a normalized menu-role classifier; mapping live objects into the canonical menu model and invoking real AT-SPI actions remain unimplemented.
 
 
 - Identity API: [crates/globalmenu-core/src/identity.rs](crates/globalmenu-core/src/identity.rs)
@@ -35,7 +35,8 @@ The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and v
 - IPC contract: [docs/architecture/ipc-contract.md](docs/architecture/ipc-contract.md)
 - Unix socket transport library: [crates/globalmenu-ipc](crates/globalmenu-ipc)
 - AT-SPI probe: [crates/globalmenu-atspi-probe](crates/globalmenu-atspi-probe)
-- GTK provider normalizer: [crates/globalmenu-gtk-provider](crates/globalmenu-gtk-provider)
+- GTK provider: [crates/globalmenu-gtk-provider](crates/globalmenu-gtk-provider)
+- DBusMenu provider: [crates/globalmenu-dbusmenu-provider](crates/globalmenu-dbusmenu-provider)
 
 ### AT-SPI probe (Linux desktop)
 
