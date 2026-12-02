@@ -200,6 +200,23 @@ impl MenuProvider for DbusMenuProvider {
             .map_err(|error| Self::error(ProviderErrorKind::InvalidData, error.to_string()))?;
         let endpoint = self.endpoint(window)?;
         let transport = Self::transport(&endpoint)?;
+        let properties = transport
+            .get_group_properties(&[item_id], &["enabled".into(), "visible".into()])
+            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+        let Some((_, properties)) = properties.into_iter().find(|(id, _)| *id == item_id) else {
+            return Err(Self::error(
+                ProviderErrorKind::StaleTarget,
+                "DBusMenu item no longer exists",
+            ));
+        };
+        if properties.get("enabled").and_then(serde_json::Value::as_bool) == Some(false)
+            || properties.get("visible").and_then(serde_json::Value::as_bool) == Some(false)
+        {
+            return Err(Self::error(
+                ProviderErrorKind::PermissionDenied,
+                "DBusMenu item is no longer enabled and visible",
+            ));
+        }
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
