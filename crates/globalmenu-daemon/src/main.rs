@@ -44,14 +44,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
             &endpoint_config.actions_destination,
             &endpoint_config.app_actions_object_path,
             endpoint_config.window_actions_object_path.as_deref(),
-        ).map_err(std::io::Error::other)?;
+        )
+        .map_err(std::io::Error::other)?;
         gtk.register_application_endpoint(application_id, endpoint_config)
             .map_err(std::io::Error::other)?;
     }
     let dbusmenu = Arc::new(DbusMenuProvider::new());
     for (application_id, endpoint_config) in config.dbusmenu {
-        endpoint::validate_dbus_endpoint(&endpoint_config.destination, &endpoint_config.object_path)
-            .map_err(std::io::Error::other)?;
+        endpoint::validate_dbus_endpoint(
+            &endpoint_config.destination,
+            &endpoint_config.object_path,
+        )
+        .map_err(std::io::Error::other)?;
         dbusmenu
             .register_application_endpoint(application_id, endpoint_config)
             .map_err(std::io::Error::other)?;
