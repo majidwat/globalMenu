@@ -9,7 +9,7 @@ pub mod zbus_actions;
 pub mod zbus_transport;
 use globalmenu_core::{
     ActionRef, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance,
-    MenuSnapshot, MenuSource, ToggleState,
+    MenuSnapshot, MenuSource, MenuIcon, ToggleState,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -39,6 +39,8 @@ pub struct GtkMenuEntry {
     pub action_state: Option<Value>,
     /// GTK accelerator string, if exported.
     pub accelerator: Option<String>,
+    /// Theme icon metadata when GTK exposes it as a string attribute.
+    pub icon: Option<MenuIcon>,
     /// GTK hidden-when semantics already evaluated by the adapter.
     pub visible: bool,
     /// Optional link and its children.
@@ -145,6 +147,7 @@ fn normalize_entry(entry: &GtkMenuEntry) -> MenuItem {
         enabled: entry.action_enabled.unwrap_or(entry.link.is_some()),
         visible: entry.visible,
         accelerator: entry.accelerator.clone(),
+        icon: entry.icon.clone(),
         toggle,
         action: entry.action.as_ref().map(|action| ActionRef {
             provider: "gtk_menus".into(),
