@@ -623,9 +623,7 @@ mod tests {
     fn signal_refresh_publishes_updated_snapshot_and_provider_status() {
         let (handler, _) = handler_with_provider();
         let mut events = handler.subscribe_events().unwrap();
-        handler
-            .refresh_provider_window(&window(), "fake")
-            .unwrap();
+        handler.refresh_provider_window(&window(), "fake").unwrap();
         assert!(matches!(
             events.try_recv().unwrap(),
             IpcEvent::MenuUpdated { window_id, .. } if window_id == "window-1"
