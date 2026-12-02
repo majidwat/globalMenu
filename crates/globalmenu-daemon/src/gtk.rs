@@ -204,10 +204,13 @@ impl GtkProvider {
         let mut monitors = Vec::new();
 
         for (key, endpoint) in endpoints {
+            let app_actions_path = Self::action_object_path(&endpoint, "app")
+                .map(str::to_owned)
+                .unwrap_or_else(|_| endpoint.app_actions_object_path.clone());
             let mut groups = vec![(
                 "app".to_owned(),
                 endpoint.actions_destination.clone(),
-                endpoint.app_actions_object_path.clone(),
+                app_actions_path,
             )];
             if let Some(path) = endpoint.window_actions_object_path.clone() {
                 let candidate = (
