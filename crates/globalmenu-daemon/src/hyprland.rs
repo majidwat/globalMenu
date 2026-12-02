@@ -47,9 +47,8 @@ fn default_true() -> bool {
 
 impl HyprlandWindowTracker {
     pub fn from_env() -> Result<Self, WindowTrackerError> {
-        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").ok_or_else(|| {
-            Self::error("XDG_RUNTIME_DIR is not set")
-        })?;
+        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
+            .ok_or_else(|| Self::error("XDG_RUNTIME_DIR is not set"))?;
         let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE")
             .map_err(|_| Self::error("HYPRLAND_INSTANCE_SIGNATURE is not set"))?;
         let socket_path = PathBuf::from(runtime_dir)
@@ -186,15 +185,16 @@ mod tests {
                 "mapped": false
             }
         ]);
-        let windows = HyprlandWindowTracker::parse_clients(
-            clients.to_string().as_bytes(),
-            Some("0xdef"),
-        )
-        .unwrap();
+        let windows =
+            HyprlandWindowTracker::parse_clients(clients.to_string().as_bytes(), Some("0xdef"))
+                .unwrap();
         assert_eq!(windows.len(), 2);
         assert!(!windows[0].focused);
         assert!(windows[1].focused);
-        assert_eq!(windows[0].application.as_ref().unwrap().value, "org.example.Editor");
+        assert_eq!(
+            windows[0].application.as_ref().unwrap().value,
+            "org.example.Editor"
+        );
         assert_eq!(windows[1].window.tracker, "hyprland");
     }
 
