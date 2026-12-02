@@ -11,7 +11,7 @@ end
 noctalia.state.watch("globalmenu.snapshot", function(snapshot)
   local window = snapshot and snapshot.window
   if window and window.application then
-    label = window.application.name or window.application.app_id or "Global Menu"
+    label = window.application.name or window.application.app_id or window.application.value or "Global Menu"
     tooltip = window.title or "Open the active application's native menu"
   else
     label = "Global Menu"
