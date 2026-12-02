@@ -417,6 +417,48 @@ mod tests {
     }
 
     #[test]
+    fn event_monitor_receives_focus_and_close_events_from_socket() {
+        use std::os::unix::net::UnixListener;
+        use std::sync::mpsc;
+
+        let directory = std::env::temp_dir().join(format!(
+            "globalmenu-hyprland-events-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let event_path = directory.join(".socket2.sock");
+        let _ = std::fs::remove_file(&event_path);
+        let listener = UnixListener::bind(&event_path).unwrap();
+        let tracker = HyprlandWindowTracker::new(directory.join(".socket.sock"));
+        let (sender, receiver) = mpsc::channel();
+        let monitor = tracker
+            .start_event_monitor(Arc::new(move |event| {
+                let _ = sender.send(event);
+            }))
+            .unwrap();
+
+        let (mut server, _) = listener.accept().unwrap();
+        server
+            .write_all(
+                b"workspace>>2\\nactivewindowv2>>0x1234\\nclosewindow>>0x5678\\n",
+            )
+            .unwrap();
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
+            HyprlandEvent::ActiveWindowChanged
+        );
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
+            HyprlandEvent::WindowClosed("0x5678".into())
+        );
+
+        drop(server);
+        drop(monitor);
+        std::fs::remove_file(event_path).unwrap();
+        std::fs::remove_dir(directory).unwrap();
+    }
+
+    #[test]
     fn rejects_hyprland_signatures_that_escape_the_runtime_directory() {
         let runtime = Path::new("/run/user/1000");
         for signature in [
