@@ -161,7 +161,38 @@ impl DbusMenuCache {
         true
     }
 
-    /// Replace the cached tree with a freshly fetched complete or partial layout.
+    /// Replace only the children of the subtree named by a LayoutUpdated signal.
+    ///
+    /// The caller must fetch the exact parent node from the service. A mismatched
+    /// node ID or an unknown parent invalidates the cache and requires a full resync.
+    pub fn replace_subtree(
+        &mut self,
+        parent_id: i32,
+        subtree: DbusMenuNode,
+        revision: u32,
+        complete: bool,
+    ) -> bool {
+        if parent_id < 0 || subtree.id != parent_id {
+            self.refresh_required = true;
+            return false;
+        }
+        let replaced = if parent_id == 0 {
+            self.root_children = subtree.children;
+            true
+        } else {
+            replace_node_children(&mut self.root_children, parent_id, subtree.children)
+        };
+        if !replaced {
+            self.refresh_required = true;
+            return false;
+        }
+        self.revision = revision;
+        self.complete = complete;
+        self.refresh_required = false;
+        true
+    }
+
+    /// Replace the entire cached tree after a full GetLayout resynchronization.
     pub fn replace_layout(
         &mut self,
         root_children: Vec<DbusMenuNode>,
@@ -183,6 +214,19 @@ impl DbusMenuCache {
             self.complete && !self.refresh_required,
         )
     }
+}
+
+fn replace_node_children(nodes: &mut [DbusMenuNode], id: i32, children: Vec<DbusMenuNode>) -> bool {
+    for node in nodes {
+        if node.id == id {
+            node.children = children;
+            return true;
+        }
+        if replace_node_children(&mut node.children, id, children.clone()) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Normalize a DBusMenu root's children into the shared menu model.
@@ -311,6 +355,68 @@ mod tests {
     use super::*;
     use globalmenu_core::validate_snapshot;
     use serde_json::json;
+
+    #[test]
+    fn replaces_only_the_subtree_named_by_layout_update() {
+        let root = vec![DbusMenuNode {
+            id: 1,
+            properties: json!({"label": "File"}),
+            children: vec![DbusMenuNode {
+                id: 2,
+                properties: json!({"label": "Old child"}),
+                children: vec![],
+            }],
+        }];
+        let mut cache = DbusMenuCache::new(None, None, root, 4, true);
+        let replaced = cache.replace_subtree(
+            1,
+            DbusMenuNode {
+                id: 1,
+                properties: json!({"label": "File"}),
+                children: vec![DbusMenuNode {
+                    id: 3,
+                    properties: json!({"label": "New child"}),
+                    children: vec![],
+                }],
+            },
+            5,
+            true,
+        );
+        assert!(replaced);
+        assert_eq!(cache.revision(), 5);
+        assert_eq!(cache.snapshot().items[0].children[0].id, "dbusmenu:3");
+        assert!(!cache.refresh_required());
+    }
+
+    #[test]
+    fn invalid_subtree_parent_forces_full_resynchronization() {
+        let mut cache = DbusMenuCache::new(
+            None,
+            None,
+            vec![DbusMenuNode {
+                id: 1,
+                properties: json!({"label": "File"}),
+                children: vec![],
+            }],
+            4,
+            true,
+        );
+        assert!(!cache.replace_subtree(
+            99,
+            DbusMenuNode {
+                id: 99,
+                properties: json!({}),
+                children: vec![],
+            },
+            5,
+            true,
+        ));
+        assert!(cache.refresh_required());
+        assert_eq!(
+            cache.snapshot().source.completeness,
+            MenuCompleteness::Partial
+        );
+    }
 
     #[test]
     fn cache_tracks_property_signals_and_layout_revision_refreshes() {
