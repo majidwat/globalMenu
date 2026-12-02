@@ -221,10 +221,8 @@ mod tests {
         use std::sync::mpsc;
         use std::thread;
 
-        let path = std::env::temp_dir().join(format!(
-            "globalmenu-hyprland-ipc-{}",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("globalmenu-hyprland-ipc-{}", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path).unwrap();
         let (release_tx, release_rx) = mpsc::channel();
