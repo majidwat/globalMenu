@@ -12,6 +12,9 @@ use zbus::zvariant::OwnedValue;
 
 const GTK_ACTIONS_INTERFACE: &str = "org.gtk.Actions";
 
+/// Shared connection handle for managed action-change monitor shutdown.
+pub type ZbusConnection = Connection;
+
 type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 type WireActionDescription = (bool, String, Vec<OwnedValue>);
 type WireActionDescriptions = BTreeMap<String, WireActionDescription>;
@@ -59,6 +62,11 @@ impl ZbusGtkActionsTransport {
             destination: destination.into(),
             object_path: object_path.into(),
         })
+    }
+
+    /// Clone the underlying connection so a blocking signal stream can be stopped.
+    pub fn connection_handle(&self) -> ZbusConnection {
+        self.connection.clone()
     }
 
     fn proxy(&self) -> TransportResult<Proxy<'_>> {
