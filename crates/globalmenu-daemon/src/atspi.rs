@@ -665,9 +665,58 @@ mod tests {
     }
 
     #[test]
-    fn action_reference_rejects_malformed_or_negative_indices() {
-        assert!(parse_action_id(":1.2|/menu/item|0").is_ok());
-        assert!(parse_action_id(":1.2|/menu/item|-1").is_err());
-        assert!(parse_action_id("org.example.App|/menu/item|0").is_err());
+    fn role_aliases_are_case_and_separator_insensitive() {
+        assert_eq!(atspi_role_kind("MENU_BAR"), AtspiRoleKind::MenuBar);
+        assert_eq!(atspi_role_kind("popup-menu"), AtspiRoleKind::Menu);
+        assert_eq!(atspi_role_kind("CHECK_MENU_ITEM"), AtspiRoleKind::CheckMenuItem);
+        assert_eq!(atspi_role_kind("radio-menu-item"), AtspiRoleKind::RadioMenuItem);
+        assert_eq!(atspi_role_kind("menu separator"), AtspiRoleKind::Separator);
+    }
+
+    #[test]
+    fn unrelated_accessible_containers_are_flattened() {
+        let records = vec![
+            record("Panel", "Toolbar", None),
+            record("MenuItem", "Open", Some(0)),
+        ];
+        let items = build_menu_items(&records, None);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].label, "Open");
+        assert_eq!(items[0].kind, MenuItemKind::Action);
+    }
+
+    #[test]
+    fn visibility_and_enabled_state_are_preserved_independently() {
+        let mut hidden = record("MenuItem", "Hidden", None);
+        hidden.visible = false;
+        let mut insensitive = record("MenuItem", "Unavailable", None);
+        insensitive.enabled = false;
+        let items = build_menu_items(&[hidden, insensitive], None);
+        assert!(!items[0].visible);
+        assert!(items[0].enabled);
+        assert!(items[1].visible);
+        assert!(!items[1].enabled);
+    }
+
+    #[test]
+    fn submenu_close_metadata_is_optional_and_never_guessed() {
+        let mut submenu = record("Menu", "Recent", None);
+        submenu.actions = vec![::atspi::Action {
+            name: "open".into(),
+            description: String::new(),
+            keybinding: String::new(),
+        }];
+        let action = submenu_action_ref(&submenu).unwrap();
+        let target = action.target.unwrap();
+        assert_eq!(target["expected_action_name"], "open");
+        assert!(target.get("close_action_id").is_none());
+    }
+
+    #[test]
+    fn malformed_action_references_reject_empty_bus_and_path() {
+        assert!(parse_action_id("|/menu/item|0").is_err());
+        assert!(parse_action_id(":1.2||0").is_err());
+        assert!(parse_action_id(":1.2|relative/path|0").is_err());
+        assert!(parse_action_id(":1.2|/menu/item|not-an-index").is_err());
     }
 }
