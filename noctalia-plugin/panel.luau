@@ -127,12 +127,16 @@ local function toggleMark(item)
 end
 
 local function renderItem(item, depth)
+  if item.visible == false then
+    return nil
+  end
   if item.kind == "separator" then
     return ui.separator({ orientation = "horizontal", color = "outline_variant" })
   end
 
   local prefix = string.rep("  ", math.min(depth, 4))
-  local label = prefix .. toggleMark(item) .. (item.label or "")
+  local accelerator = item.accelerator and ("  " .. item.accelerator) or ""
+  local label = prefix .. toggleMark(item) .. (item.label or "") .. accelerator
   if item.kind == "submenu" then
     local rows = {
       ui.button({
@@ -151,7 +155,9 @@ local function renderItem(item, depth)
     }
     if expanded[item.id] then
       for _, child in ipairs(item.children or {}) do
-        table.insert(rows, renderItem(child, depth + 1))
+        if child.visible ~= false then
+          table.insert(rows, renderItem(child, depth + 1))
+        end
       end
     end
     return ui.column({ gap = 2 }, rows)
@@ -174,7 +180,9 @@ local function renderItem(item, depth)
       ui.column({ gap = 2 }, (function()
         local children = {}
         for _, child in ipairs(item.children or {}) do
-          table.insert(children, renderItem(child, depth + 1))
+          if child.visible ~= false then
+            table.insert(children, renderItem(child, depth + 1))
+          end
         end
         return children
       end)()),
@@ -214,7 +222,9 @@ render = function()
     }))
   else
     for _, item in ipairs(menu.items or {}) do
-      table.insert(body, renderItem(item, 0))
+      if item.visible ~= false then
+        table.insert(body, renderItem(item, 0))
+      end
     end
     if #body == 0 then
       table.insert(body, ui.label({ text = "The native menu is empty.", color = "on_surface_variant" }))
