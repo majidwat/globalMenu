@@ -500,6 +500,31 @@ mod tests {
     }
 
     #[test]
+    fn check_and_radio_menu_state_is_preserved() {
+        let mut check = record("CheckMenuItem", "Show Toolbar", None);
+        check.checkable = true;
+        check.checked = true;
+        let mut radio = record("RadioMenuItem", "Automatic", None);
+        radio.checkable = true;
+        radio.checked = false;
+        let items = build_menu_items(&[check, radio], None);
+        assert_eq!(items[0].toggle, ToggleState::Check { checked: true });
+        assert_eq!(items[1].toggle, ToggleState::Radio { checked: false, group_id: None });
+    }
+
+    #[test]
+    fn submenu_uses_only_a_verified_open_action() {
+        let mut submenu = record("Menu", "Tools", None);
+        submenu.actions = vec![
+            atspi::Action { name: "open".into(), description: String::new(), keybinding: String::new() },
+            atspi::Action { name: "close".into(), description: String::new(), keybinding: String::new() },
+        ];
+        let items = build_menu_items(&[submenu], None);
+        assert_eq!(items[0].kind, MenuItemKind::Submenu);
+        assert!(items[0].action.as_ref().unwrap().action_id.ends_with("|0"));
+    }
+
+    #[test]
     fn action_reference_rejects_malformed_or_negative_indices() {
         assert!(parse_action_id(":1.2|/menu/item|0").is_ok());
         assert!(parse_action_id(":1.2|/menu/item|-1").is_err());
