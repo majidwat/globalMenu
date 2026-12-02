@@ -60,7 +60,7 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update
-          apt-get install --no-install-recommends --yes git ca-certificates dbus-x11 xvfb xauth g++ pkg-config qtbase5-dev libdbusmenu-qt5-dev
+          apt-get install --no-install-recommends --yes git ca-certificates curl dbus-x11 xvfb xauth g++ pkg-config qtbase5-dev libdbusmenu-qt5-dev
 
       - name: Check out source
         uses: actions/checkout@v4
