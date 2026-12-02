@@ -128,7 +128,7 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     // focused application's menu snapshot can be rebuilt.
     let reconnect_baseline = event_count.load(Ordering::Relaxed);
     let registry_restart = std::process::Command::new("pkill")
-        .args(["-TERM", "-x", "at-spi2-registryd"])
+        .args(["-TERM", "-f", "[a]t-spi2-registryd"])
         .status()
         .expect("pkill must be available in the Linux smoke-test environment");
     assert!(
