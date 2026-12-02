@@ -1,0 +1,216 @@
+--!nonstrict
+-- Native application menu panel. All menu data and actions come from the daemon;
+-- the plugin never invents menu items or keyboard shortcuts.
+
+local snapshot = noctalia.state.get("globalmenu.snapshot")
+local errorMessage = noctalia.state.get("globalmenu.error")
+local expanded = {}
+
+local function responseSnapshot(response)
+  if response and response.result == "menu_snapshot" and response.data then
+    return response.data.snapshot
+  end
+  return nil
+end
+
+local function updateSnapshot(menuResponse)
+  local menu = responseSnapshot(menuResponse)
+  if menu ~= nil and snapshot ~= nil then
+    snapshot.menu = menuResponse
+    noctalia.state.set("globalmenu.snapshot", snapshot)
+  end
+end
+
+local function runClient(args, onSuccess)
+  local accepted = noctalia.runAsync(args, function(result)
+    if result.exitCode ~= 0 then
+      errorMessage = result.stderr ~= "" and result.stderr or "Global Menu command failed."
+      noctalia.state.set("globalmenu.error", errorMessage)
+      render()
+      return
+    end
+    if result.stdoutTruncated then
+      errorMessage = "Global Menu response was truncated."
+      render()
+      return
+    end
+    local value, decodeError = noctalia.json.decode(result.stdout)
+    if value == nil then
+      errorMessage = decodeError or "Invalid Global Menu response."
+      render()
+      return
+    end
+    errorMessage = nil
+    noctalia.state.set("globalmenu.error", nil)
+    onSuccess(value)
+  end, 4000)
+  if not accepted then
+    errorMessage = "Could not start globalmenuctl. Check the daemon and PATH."
+    render()
+  end
+end
+
+local function refresh()
+  runClient({ "globalmenuctl", "snapshot" }, function(value)
+    snapshot = value
+    noctalia.state.set("globalmenu.snapshot", value)
+    render()
+  end)
+end
+
+local function activate(item)
+  if snapshot == nil or snapshot.window_id == nil then
+    return
+  end
+  runClient({ "globalmenuctl", "activate", snapshot.window_id, item.id }, function(_value)
+    refresh()
+  end)
+end
+
+local function openSubmenu(item)
+  if snapshot == nil or snapshot.window_id == nil then
+    return
+  end
+  runClient({ "globalmenuctl", "submenu", snapshot.window_id, item.id }, function(response)
+    local menu = responseSnapshot(response)
+    if menu ~= nil then
+      snapshot.menu = response
+      expanded[item.id] = true
+      noctalia.state.set("globalmenu.snapshot", snapshot)
+      render()
+    end
+  end)
+end
+
+local function toggleMark(item)
+  if item.toggle and item.toggle.check and item.toggle.check.checked then
+    return "☑ "
+  end
+  if item.toggle and item.toggle.radio and item.toggle.radio.checked then
+    return "◉ "
+  end
+  if item.toggle and item.toggle.check then
+    return "☐ "
+  end
+  if item.toggle and item.toggle.radio then
+    return "○ "
+  end
+  return ""
+end
+
+local function renderItem(item, depth)
+  if item.kind == "separator" then
+    return ui.separator({ orientation = "horizontal", color = "outline_variant" })
+  end
+
+  local prefix = string.rep("  ", math.min(depth, 4))
+  local label = prefix .. toggleMark(item) .. (item.label or "")
+  if item.kind == "submenu" then
+    return ui.button({
+      text = label .. "  ›",
+      variant = "ghost",
+      enabled = item.enabled ~= false and item.visible ~= false,
+      onClick = function()
+        if expanded[item.id] then
+          expanded[item.id] = nil
+          render()
+        else
+          openSubmenu(item)
+        end
+      end,
+    })
+  end
+
+  if item.kind == "action" and item.action ~= nil then
+    return ui.button({
+      text = label,
+      variant = "ghost",
+      enabled = item.enabled ~= false and item.visible ~= false,
+      onClick = function()
+        activate(item)
+      end,
+    })
+  end
+
+  if item.kind == "section" then
+    return ui.column({ gap = 4 }, {
+      ui.label({ text = item.label or "", color = "on_surface_variant", fontWeight = "medium" }),
+      ui.column({ gap = 2 }, (function()
+        local children = {}
+        for _, child in ipairs(item.children or {}) do
+          table.insert(children, renderItem(child, depth + 1))
+        end
+        return children
+      end)()),
+    })
+  end
+
+  return ui.label({ text = label, color = "on_surface_variant" })
+end
+
+function render()
+  local menuResponse = snapshot and snapshot.menu
+  local menu = responseSnapshot(menuResponse)
+  local window = snapshot and snapshot.window
+  local heading = "No focused application"
+  if window then
+    local app = window.application or {}
+    heading = app.name or app.app_id or window.title or "Active application"
+  end
+
+  local body = {}
+  if errorMessage and errorMessage ~= "" then
+    table.insert(body, ui.label({ text = errorMessage, color = "error" }))
+  elseif menu == nil then
+    table.insert(body, ui.label({
+      text = "No native menu is available for this window. The application may not export GTK or DBusMenu endpoints yet.",
+      color = "on_surface_variant",
+    }))
+  else
+    for _, item in ipairs(menu.items or {}) do
+      table.insert(body, renderItem(item, 0))
+    end
+    if #body == 0 then
+      table.insert(body, ui.label({ text = "The native menu is empty.", color = "on_surface_variant" }))
+    end
+  end
+
+  panel.render(ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, {
+    ui.row({ align = "center", justify = "space_between" }, {
+      ui.label({ text = heading, fontSize = 16, fontWeight = "bold", flexGrow = 1 }),
+      ui.button({ glyph = "refresh-cw", variant = "ghost", onClick = refresh }),
+      ui.button({ glyph = "x", variant = "ghost", onClick = function() panel.close() end }),
+    }),
+    ui.label({
+      text = window and (window.title or window.window_id or "") or "Waiting for a focused window",
+      color = "on_surface_variant",
+    }),
+    ui.separator({ orientation = "horizontal" }),
+    ui.scroll({ flexGrow = 1, gap = 3, align = "stretch" }, body),
+    ui.row({ justify = "space_between", align = "center" }, {
+      ui.label({ text = menu and (menu.source and menu.source.provider or "native") or "No menu", color = "on_surface_variant" }),
+      ui.button({ text = "Refresh", variant = "secondary", onClick = refresh }),
+    }),
+  }))
+end
+
+noctalia.state.watch("globalmenu.snapshot", function(value)
+  snapshot = value
+  render()
+end)
+
+noctalia.state.watch("globalmenu.error", function(value)
+  errorMessage = value
+  render()
+end)
+
+function onOpen(_context)
+  snapshot = noctalia.state.get("globalmenu.snapshot")
+  errorMessage = noctalia.state.get("globalmenu.error")
+  render()
+  refresh()
+end
+
+function onClose()
+  expanded = {}
+end
