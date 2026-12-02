@@ -129,7 +129,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         Vec::new()
     };
-    let dynamic_signal_monitors = Arc::new(Mutex::new(HashMap::<String, Option<SignalMonitor>>::new()));
+    let dynamic_signal_monitors =
+        Arc::new(Mutex::new(HashMap::<String, Option<SignalMonitor>>::new()));
 
     let _hyprland_event_monitor = if let (Some(hyprland), Some(tracker)) =
         (hyprland_tracker.as_ref(), tracker.as_ref())
