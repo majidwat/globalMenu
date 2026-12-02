@@ -17,7 +17,7 @@ Record these values with the test result:
 
 ## Daemon and IPC
 
-1. Install the preview daemon and user service using the instructions in [the installation guide](../README.md#build-and-install).
+1. Install the preview daemon and user service using the instructions in [the installation guide](../README.md#build-and-install-the-daemon).
 2. Start the user service and confirm it stays active:
    `systemctl --user enable --now globalmenu-daemon.service`
    `systemctl --user status globalmenu-daemon.service`
