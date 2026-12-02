@@ -1,10 +1,10 @@
-pub mod dbusmenu;
-
 //! Provider registry and request dispatcher for the Global Menu daemon.
 //!
 //! The default daemon starts with no providers or window tracker. Adapters can
 //! be registered without changing the IPC transport; missing capabilities are
 //! returned as explicit errors rather than fabricated menus or actions.
+
+pub mod dbusmenu;
 
 use globalmenu_core::{
     ActionRef, MenuItem, MenuItemKind, MenuSnapshot,
