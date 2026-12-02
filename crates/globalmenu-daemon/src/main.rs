@@ -47,12 +47,11 @@ fn gtk_endpoint_from_x11_properties(
     properties: &std::collections::BTreeMap<String, String>,
 ) -> Option<GtkEndpoint> {
     let application_id = properties.get("_GTK_APPLICATION_ID")?.clone();
-    if window.application.as_ref().is_some_and(|application| {
-        !gtk_application_ids_match(
-            &application.value,
-            &application_id,
-        )
-    }) {
+    if window
+        .application
+        .as_ref()
+        .is_some_and(|application| !gtk_application_ids_match(&application.value, &application_id))
+    {
         return None;
     }
     let destination = properties.get("_GTK_UNIQUE_BUS_NAME")?.clone();
@@ -535,7 +534,10 @@ mod tests {
         let properties = std::collections::BTreeMap::from([
             ("_GTK_APPLICATION_ID".into(), "org.libreoffice".into()),
             ("_GTK_UNIQUE_BUS_NAME".into(), ":1.77".into()),
-            ("_GTK_APPLICATION_OBJECT_PATH".into(), "/org/libreoffice".into()),
+            (
+                "_GTK_APPLICATION_OBJECT_PATH".into(),
+                "/org/libreoffice".into(),
+            ),
             (
                 "_GTK_MENUBAR_OBJECT_PATH".into(),
                 "/org/libreoffice/window/7340033/menus/menubar".into(),
@@ -561,10 +563,19 @@ mod tests {
 
     #[test]
     fn libreoffice_alias_does_not_match_unrelated_windows() {
-        assert!(gtk_application_ids_match("libreoffice-writer.desktop", "org.libreoffice"));
+        assert!(gtk_application_ids_match(
+            "libreoffice-writer.desktop",
+            "org.libreoffice"
+        ));
         assert!(gtk_application_ids_match("soffice.bin", "org.libreoffice"));
-        assert!(!gtk_application_ids_match("writer.desktop", "org.libreoffice"));
-        assert!(!gtk_application_ids_match("org.example.App", "org.libreoffice"));
+        assert!(!gtk_application_ids_match(
+            "writer.desktop",
+            "org.libreoffice"
+        ));
+        assert!(!gtk_application_ids_match(
+            "org.example.App",
+            "org.libreoffice"
+        ));
     }
 
     #[test]
