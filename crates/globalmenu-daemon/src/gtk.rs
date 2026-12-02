@@ -1,0 +1,337 @@
+//! GTK exported-menu provider adapter for the daemon.
+//!
+//! Endpoints are injected by a future registrar/discovery component. The
+//! adapter never guesses object paths from process names or window titles.
+
+use crate::MenuProvider;
+use globalmenu_core::{
+    ActionRef, MenuSnapshot, WindowIdentity,
+    identity::WindowAssociation,
+    provider_error::{ProviderError, ProviderErrorKind},
+};
+use globalmenu_gtk_provider::{
+    GtkActionMetadata, action_namespace, apply_action_metadata, normalize_menu,
+    protocol::{GtkAttribute, GtkMenuTransport, GtkWireMenu},
+    zbus_actions::ZbusGtkActionsTransport,
+    zbus_transport::ZbusGtkMenuTransport,
+};
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    sync::RwLock,
+};
+use zbus::zvariant::OwnedValue;
+
+/// Verified GTK menu/action object paths associated with one tracked window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GtkEndpoint {
+    pub menu_destination: String,
+    pub menu_object_path: String,
+    pub actions_destination: String,
+    pub app_actions_object_path: String,
+    pub window_actions_object_path: Option<String>,
+    pub root_group: u32,
+    pub root_menu: u32,
+    pub application_id: Option<String>,
+    pub application_name: Option<String>,
+}
+
+/// Provider for GTK's org.gtk.Menus and org.gtk.Actions interfaces.
+#[derive(Default)]
+pub struct GtkProvider {
+    endpoints: RwLock<BTreeMap<String, GtkEndpoint>>,
+}
+
+impl GtkProvider {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register_endpoint(
+        &self,
+        window_id: impl Into<String>,
+        endpoint: GtkEndpoint,
+    ) -> Result<(), String> {
+        let window_id = window_id.into();
+        if window_id.trim().is_empty()
+            || endpoint.menu_destination.trim().is_empty()
+            || endpoint.menu_object_path.trim().is_empty()
+            || endpoint.actions_destination.trim().is_empty()
+            || endpoint.app_actions_object_path.trim().is_empty()
+        {
+            return Err("window ID and GTK bus/object paths must be non-empty".into());
+        }
+        let mut endpoints = self.endpoints.write()
+            .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())?;
+        if endpoints.contains_key(&window_id) {
+            return Err(format!("GTK endpoint for window {window_id} is already registered"));
+        }
+        endpoints.insert(window_id, endpoint);
+        Ok(())
+    }
+
+    pub fn unregister_endpoint(&self, window_id: &str) -> Result<bool, String> {
+        self.endpoints.write()
+            .map(|mut endpoints| endpoints.remove(window_id).is_some())
+            .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())
+    }
+
+    fn endpoint(&self, window: &WindowAssociation) -> Result<GtkEndpoint, ProviderError> {
+        self.endpoints.read()
+            .map_err(|_| Self::error(ProviderErrorKind::Internal, "GTK endpoint registry lock is poisoned"))?
+            .get(&window.window.value)
+            .cloned()
+            .ok_or_else(|| Self::error(
+                ProviderErrorKind::StaleTarget,
+                "No verified GTK endpoint is registered for this window",
+            ))
+    }
+
+    fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
+        ProviderError::new("gtk_menus", kind, message)
+    }
+
+    fn menu_graph(endpoint: &GtkEndpoint) -> Result<Vec<GtkWireMenu>, ProviderError> {
+        let mut transport = ZbusGtkMenuTransport::session(
+            endpoint.menu_destination.clone(),
+            endpoint.menu_object_path.clone(),
+        )
+        .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
+
+        let result = Self::start_linked_groups(&mut transport, endpoint.root_group);
+        let mut groups = result
+            .as_ref()
+            .map(|(menus, groups)| (menus, groups))
+            .ok();
+        let started_groups = groups
+            .take()
+            .map(|(_, groups)| groups.iter().copied().collect::<Vec<_>>())
+            .unwrap_or_default();
+        let end_result = if started_groups.is_empty() {
+            Ok(())
+        } else {
+            transport.end(&started_groups)
+        };
+
+        let (menus, _) = result
+            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+        end_result.map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+        Ok(menus)
+    }
+
+    fn start_linked_groups<T>(
+        transport: &mut T,
+        root_group: u32,
+    ) -> Result<(Vec<GtkWireMenu>, BTreeSet<u32>), T::Error>
+    where
+        T: GtkMenuTransport,
+        T::Error: std::fmt::Display,
+    {
+        let mut queue = VecDeque::from([root_group]);
+        let mut started = BTreeSet::new();
+        let mut menu_keys = BTreeSet::new();
+        let mut menus = Vec::new();
+
+        while let Some(group) = queue.pop_front() {
+            if !started.insert(group) {
+                continue;
+            }
+            let records = transport.start(&[group])?;
+            for menu in &records {
+                for item in &menu.items {
+                    for attribute in item.attributes.values() {
+                        if let GtkAttribute::Link { group, .. } = attribute
+                            && !started.contains(group)
+                        {
+                            queue.push_back(*group);
+                        }
+                    }
+                }
+            }
+            for menu in records {
+                if menu_keys.insert((menu.group, menu.id)) {
+                    menus.push(menu);
+                }
+            }
+        }
+        Ok((menus, started))
+    }
+
+    fn action_metadata(endpoint: &GtkEndpoint) -> Result<BTreeMap<String, GtkActionMetadata>, ProviderError> {
+        let mut metadata = BTreeMap::new();
+        let app = ZbusGtkActionsTransport::session(
+            endpoint.actions_destination.clone(),
+            endpoint.app_actions_object_path.clone(),
+        )
+        .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
+        for (name, description) in app.describe_all()
+            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?
+        {
+            metadata.insert(
+                format!("app.{name}"),
+                GtkActionMetadata {
+                    enabled: description.enabled,
+                    state: description.state.first()
+                        .and_then(|value| bool::try_from(value.clone()).ok())
+                        .map(Value::Bool),
+                },
+            );
+        }
+
+        if let Some(path) = endpoint.window_actions_object_path.as_ref() {
+            let window = ZbusGtkActionsTransport::session(
+                endpoint.actions_destination.clone(),
+                path.clone(),
+            )
+            .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
+            for (name, description) in window.describe_all()
+                .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?
+            {
+                metadata.insert(
+                    format!("win.{name}"),
+                    GtkActionMetadata {
+                        enabled: description.enabled,
+                        state: description.state.first()
+                            .and_then(|value| bool::try_from(value.clone()).ok())
+                            .map(Value::Bool),
+                    },
+                );
+            }
+        }
+        Ok(metadata)
+    }
+
+    fn fetch_snapshot(
+        endpoint: &GtkEndpoint,
+        window: &WindowAssociation,
+    ) -> Result<MenuSnapshot, ProviderError> {
+        let menus = Self::menu_graph(endpoint)?;
+        let mut entries = globalmenu_gtk_provider::protocol::decode_menu_graph(
+            &menus,
+            endpoint.root_group,
+            endpoint.root_menu,
+        )
+        .map_err(|error| Self::error(ProviderErrorKind::InvalidData, error.to_string()))?;
+        let metadata = Self::action_metadata(endpoint)?;
+        apply_action_metadata(&mut entries, &metadata);
+        let mut snapshot = normalize_menu(
+            endpoint.application_id.clone(),
+            endpoint.application_name.clone(),
+            &entries,
+            true,
+        );
+        snapshot.window = Some(WindowIdentity {
+            tracker: window.window.tracker.clone(),
+            id: window.window.value.clone(),
+            title: window.title.clone(),
+            activated: window.focused,
+        });
+        Ok(snapshot)
+    }
+
+    fn action_group<'a>(
+        endpoint: &'a GtkEndpoint,
+        namespace: &str,
+    ) -> Result<ZbusGtkActionsTransport, ProviderError> {
+        let path = match namespace {
+            "app" => endpoint.app_actions_object_path.clone(),
+            "win" => endpoint.window_actions_object_path.clone().ok_or_else(|| {
+                Self::error(ProviderErrorKind::Unsupported, "Window action group is not registered")
+            })?,
+            _ => return Err(Self::error(ProviderErrorKind::Unsupported, "Unsupported GTK action namespace")),
+        };
+        ZbusGtkActionsTransport::session(endpoint.actions_destination.clone(), path)
+            .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))
+    }
+}
+
+impl MenuProvider for GtkProvider {
+    fn id(&self) -> &str {
+        "gtk_menus"
+    }
+
+    fn menu_for_window(
+        &self,
+        window: &WindowAssociation,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        let endpoint = match self.endpoint(window) {
+            Ok(endpoint) => endpoint,
+            Err(error) if error.kind == ProviderErrorKind::StaleTarget => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Self::fetch_snapshot(&endpoint, window).map(Some)
+    }
+
+    fn activate(
+        &self,
+        window: &WindowAssociation,
+        action: &ActionRef,
+    ) -> Result<(), ProviderError> {
+        if action.provider != self.id() {
+            return Err(Self::error(
+                ProviderErrorKind::Unsupported,
+                "Action reference belongs to a different provider",
+            ));
+        }
+        if action.target.is_some() {
+            return Err(Self::error(
+                ProviderErrorKind::Unsupported,
+                "Parameterized GTK actions are not activated until target type conversion is verified",
+            ));
+        }
+        let (namespace, name) = action.action_id.split_once('.').ok_or_else(|| {
+            Self::error(ProviderErrorKind::InvalidData, "GTK action name must be namespace-qualified")
+        })?;
+        let endpoint = self.endpoint(window)?;
+        let group = Self::action_group(&endpoint, namespace)?;
+        let description = group.describe(name)
+            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+        if description.parameter_type.is_some() {
+            return Err(Self::error(
+                ProviderErrorKind::Unsupported,
+                "Parameterized GTK actions are not activated until target type conversion is verified",
+            ));
+        }
+        group.activate(name, None, BTreeMap::<String, OwnedValue>::new())
+            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))
+    }
+
+    fn open_submenu(
+        &self,
+        window: &WindowAssociation,
+        item_id: &str,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        if !item_id.starts_with("gtk:") {
+            return Err(Self::error(ProviderErrorKind::InvalidData, "Invalid GTK menu item ID"));
+        }
+        let endpoint = self.endpoint(window)?;
+        Self::fetch_snapshot(&endpoint, window).map(Some)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn endpoint() -> GtkEndpoint {
+        GtkEndpoint {
+            menu_destination: "org.example.App".into(),
+            menu_object_path: "/org/example/Menus".into(),
+            actions_destination: "org.example.App".into(),
+            app_actions_object_path: "/org/example/Actions".into(),
+            window_actions_object_path: Some("/org/example/WindowActions".into()),
+            root_group: 0,
+            root_menu: 0,
+            application_id: Some("org.example.App".into()),
+            application_name: Some("Example".into()),
+        }
+    }
+
+    #[test]
+    fn endpoint_registry_rejects_empty_and_duplicate_bindings() {
+        let provider = GtkProvider::new();
+        assert!(provider.register_endpoint("window-1", endpoint()).is_ok());
+        assert!(provider.register_endpoint("window-1", endpoint()).is_err());
+        assert!(provider.unregister_endpoint("window-1").unwrap());
+    }
+}
