@@ -61,8 +61,10 @@ shutdown; decoded `LayoutUpdated` and `ItemsPropertiesUpdated` signals refresh
 matching tracked windows through a full provider snapshot read, then publish
 `menu_updated` and `provider_status`. `ItemActivationRequested` is forwarded as
 `menu_activation_requested` with the matching window ID, item ID, and original
-timestamp. GTK live signal integration, real desktop application acceptance, and
-frontend handling of `menu_activation_requested` remain pending. `window_closed`
+timestamp. GTK `org.gtk.Actions.Changed` signals now trigger matching-window snapshot refresh and
+IPC `menu_updated` / `provider_status` fan-out. GTK menu-structure signal integration,
+real desktop application acceptance, and frontend handling of
+`menu_activation_requested` remain pending. `window_closed`
 remains a reserved event variant. Event delivery uses Tokio broadcast
 ordering; if a subscriber falls behind the bounded queue, the server closes that
 connection so the client can reconnect and refresh state. Sequence numbers are not
