@@ -55,6 +55,29 @@ fn atspi_role_kind(role: &str) -> AtspiRoleKind {
 const MAX_DEPTH: usize = 10;
 const MAX_NODES: usize = 750;
 
+#[derive(Default)]
+struct TraversalBudget {
+    visited: usize,
+}
+
+impl TraversalBudget {
+    fn take(&mut self, depth: usize) -> bool {
+        if self.visited >= MAX_NODES || depth > MAX_DEPTH {
+            return false;
+        }
+        self.visited += 1;
+        true
+    }
+
+    fn can_descend(&self, depth: usize) -> bool {
+        self.visited < MAX_NODES && depth < MAX_DEPTH
+    }
+
+    fn remaining_children(&self, pending: usize) -> usize {
+        MAX_NODES.saturating_sub(self.visited.saturating_add(pending))
+    }
+}
+
 #[derive(Clone, Debug)]
 struct AccessibleRecord {
     parent: Option<usize>,
@@ -338,6 +361,7 @@ async fn snapshot_for_pid(
         )
     })?;
     let mut stack = Vec::new();
+    let mut budget = TraversalBudget::default();
     for object_ref in root_children.into_iter().rev() {
         if object_ref.is_null() {
             continue;
@@ -353,7 +377,7 @@ async fn snapshot_for_pid(
     }
 
     while let Some((accessible, parent, bus_name, object_path, depth)) = stack.pop() {
-        if records.len() >= MAX_NODES {
+        if !budget.take(depth) {
             break;
         }
         let role = accessible
@@ -395,13 +419,14 @@ async fn snapshot_for_pid(
             checked: state.contains(State::Checked),
             actions,
         });
-        if depth >= MAX_DEPTH {
+        if !budget.can_descend(depth) {
             continue;
         }
         let Ok(children) = accessible.get_children().await else {
             continue;
         };
-        for child in children.into_iter().rev() {
+        let remaining = budget.remaining_children(stack.len());
+        for child in children.into_iter().take(remaining).rev() {
             if child.is_null() {
                 continue;
             }
@@ -981,6 +1006,34 @@ mod tests {
         assert!(validate_action_index(1, 1).is_err());
         assert!(validate_action_index(-1, 1).is_err());
         assert!(validate_action_index(0, 0).is_err());
+    }
+
+    #[test]
+    fn traversal_budget_caps_nodes_depth_and_pending_children() {
+        let mut budget = TraversalBudget::default();
+        assert!(budget.take(0));
+        assert!(budget.can_descend(0));
+        assert_eq!(budget.remaining_children(0), MAX_NODES - 1);
+
+        for _ in 1..MAX_NODES {
+            assert!(budget.take(1));
+        }
+        assert!(!budget.take(1));
+        assert!(!budget.can_descend(1));
+        assert_eq!(budget.remaining_children(0), 0);
+
+        let mut depth_budget = TraversalBudget::default();
+        assert!(depth_budget.take(MAX_DEPTH));
+        assert!(!depth_budget.can_descend(MAX_DEPTH));
+        assert!(!depth_budget.take(MAX_DEPTH + 1));
+    }
+
+    #[test]
+    fn traversal_budget_reserves_capacity_for_already_queued_nodes() {
+        let mut budget = TraversalBudget::default();
+        assert!(budget.take(0));
+        assert_eq!(budget.remaining_children(10), MAX_NODES - 11);
+        assert_eq!(budget.remaining_children(MAX_NODES), 0);
     }
 
     #[test]
