@@ -61,9 +61,8 @@ impl DaemonConfig {
             ));
         }
         let bytes = fs::read(path)?;
-        serde_json::from_slice(&bytes).map_err(|error| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, error)
-        })
+        serde_json::from_slice(&bytes)
+            .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
     }
 }
 
