@@ -620,6 +620,27 @@ mod tests {
     }
 
     #[test]
+    fn signal_refresh_publishes_updated_snapshot_and_provider_status() {
+        let (handler, _) = handler_with_provider();
+        let mut events = handler.subscribe_events().unwrap();
+        handler
+            .refresh_provider_window(&window(), "fake")
+            .unwrap();
+        assert!(matches!(
+            events.try_recv().unwrap(),
+            IpcEvent::MenuUpdated { window_id, .. } if window_id == "window-1"
+        ));
+        assert!(matches!(
+            events.try_recv().unwrap(),
+            IpcEvent::ProviderStatus {
+                provider,
+                available: true,
+                detail: None
+            } if provider == "fake"
+        ));
+    }
+
+    #[test]
     fn focused_window_query_publishes_focus_changed_event() {
         let (handler, _) = handler_with_provider();
         let mut events = handler.subscribe_events().unwrap();
