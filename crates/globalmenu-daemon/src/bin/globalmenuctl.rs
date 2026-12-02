@@ -13,12 +13,16 @@ use tokio::{
 const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
 fn default_socket_path() -> Result<PathBuf, Box<dyn Error>> {
-    let runtime_dir =
-        env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set; pass --socket PATH")?;
+    let runtime_dir = env::var_os("XDG_RUNTIME_DIR").ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "XDG_RUNTIME_DIR is not set; pass --socket PATH",
+        )
+    })?;
     Ok(PathBuf::from(runtime_dir).join("globalmenu.sock"))
 }
 
-async fn request(socket_path: &Path, request: IpcRequest) -> Result<IpcResponse, Box<dyn Error>> {
+async fn request_inner(socket_path: &Path, request: IpcRequest) -> Result<IpcResponse, Box<dyn Error>> {
     let stream = UnixStream::connect(socket_path).await?;
     let (read_half, mut write_half) = stream.into_split();
     let mut frame = serde_json::to_vec(&IpcEnvelope::request(request))?;
@@ -39,12 +43,32 @@ async fn request(socket_path: &Path, request: IpcRequest) -> Result<IpcResponse,
     if read > MAX_FRAME_BYTES + 1 {
         return Err("daemon response exceeds the 1 MiB IPC frame limit".into());
     }
+    if !response_line.ends_with('\n') {
+        return Err("daemon response is not newline-terminated".into());
+    }
     let envelope: IpcEnvelope = serde_json::from_str(response_line.trim_end())?;
     envelope.validate_version()?;
     match envelope.message {
         IpcMessage::Response(response) => Ok(response),
         _ => Err("daemon returned a non-response IPC message".into()),
     }
+}
+
+async fn request(
+    socket_path: &Path,
+    request: IpcRequest,
+) -> Result<IpcResponse, Box<dyn Error>> {
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        request_inner(socket_path, request),
+    )
+    .await
+    .map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "Global Menu daemon request timed out",
+        )
+    })?
 }
 
 fn print_json(value: &impl serde::Serialize) -> Result<(), Box<dyn Error>> {
