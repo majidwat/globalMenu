@@ -22,7 +22,7 @@ The AppMenu Registrar API is keyed by an X11 `Window` ID; it does not accept a W
 
 ## Protocol operations
 
-- `GetLayout(0, -1, [], 0)` obtains the complete initial tree and revision.
+- `GetLayout(0, -1, [], 0)` obtains the complete initial tree and revision. The transport first calls the canonical revision-aware four-argument method; if the exporter rejects that signature, it retries the legacy three-argument Qt/KDE form and decodes the same `(revision, layout)` result.
 - `AboutToShow(item_id)` asks the application to populate a lazy submenu.
 - `Event(item_id, "opened"/"closed", ...)` reports submenu lifecycle; `Event(item_id, "clicked", ...)` activates an action.
 - `GetGroupProperties` rechecks `enabled` and `visible` immediately before activation.
@@ -45,7 +45,7 @@ The subtree operation updates only the children of the reported parent; it does 
 
 ## Model coverage and known gaps
 
-Nested menus, separators, mnemonic labels, accelerators, toggle/radio state, enabled/visible flags, revision/provenance, shortcut arrays, icon-name strings, icon-data bytes, and 64-bit properties are decoded at the transport/normalization boundary. The shared frontend model does not yet expose/render DBusMenu icon payloads, so icon presentation remains a separate UI task. Unsupported property types are omitted rather than converted to misleading text.
+Nested menus, separators, mnemonic labels, accelerators, toggle/radio state, enabled/visible flags, revision/provenance, shortcut arrays, icon-name strings, icon-data bytes, and 64-bit properties are decoded at the transport/normalization boundary. The shared `MenuItem.icon` field preserves an optional theme icon name and raw bytes up to 256 KiB without changing the model schema version; older serialized snapshots deserialize with no icon. GTK string icon attributes are normalized through the same model. The Noctalia panel resolves theme icon names through `noctalia.appIconPath` and renders matching icons next to menu actions. Raw icon-data bytes remain available in the IPC model but are not yet rasterized by the panel. Unsupported property types are omitted rather than converted to misleading text.
 
 ## Validation
 
@@ -54,7 +54,8 @@ The Session Bus fixtures cover:
 - `GetLayout`, `AboutToShow`, `AboutToShowGroup`, `GetGroupProperties`, and `Event`;
 - canonical X11 AppMenu Registrar lookup;
 - layout/property/activation signals and their decoders;
-- cache property updates, revision invalidation, subtree replacement, unknown-node recovery, and endpoint cleanup.
+- cache property updates, revision invalidation, subtree replacement, unknown-node recovery, and endpoint cleanup;
+- a real `libdbusmenu-qt5` exporter fixture that verifies root layout, shortcuts, disabled/checkmark state, lazy submenu population, QAction activation, and updated toggle state.
 
 Run the provider tests under a session bus:
 
@@ -65,4 +66,4 @@ cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
-These tests validate the D-Bus protocol and daemon cache integration against mock services. They do not substitute for testing a real Qt/KDE or other DBusMenu-exporting application in a live Wayland/XWayland desktop. Only XWayland registrar discovery is currently automated; native Wayland discovery and real-app acceptance remain open.
+Session Bus fixtures validate protocol and daemon cache behavior against mock services; the Qt integration job additionally exercises the production transport against the real `libdbusmenu-qt5` exporter. CI run 46918439025 passed that Qt integration, the separate LibreOffice GTK VCL smoke test, formatting, Clippy, workspace tests, and docs. Only XWayland registrar discovery is currently automated; native Wayland discovery and interactive compositor acceptance remain open.
