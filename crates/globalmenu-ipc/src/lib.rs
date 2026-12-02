@@ -185,7 +185,8 @@ where
                                     if event_receiver.is_none() {
                                         IpcResponse::Error {
                                             code: "event_stream_unavailable".into(),
-                                            message: "This daemon handler does not publish events".into(),
+                                            message: "This daemon handler does not publish events"
+                                                .into(),
                                             retryable: false,
                                         }
                                     } else {
