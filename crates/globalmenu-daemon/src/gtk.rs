@@ -1308,6 +1308,10 @@ mod tests {
             f64::try_from(gtk_action_target("d", &serde_json::json!(1.25)).unwrap()).unwrap(),
             1.25
         );
+        assert!(gtk_action_target("as", &serde_json::json!(["one", "two"])).is_ok());
+        assert!(gtk_action_target("ai", &serde_json::json!([-1, 2])).is_ok());
+        assert!(gtk_action_target("a{ss}", &serde_json::json!({"key": "value"})).is_ok());
+        assert!(gtk_action_target("(ii)", &serde_json::json!([1, 2])).is_ok());
     }
 
     #[test]
