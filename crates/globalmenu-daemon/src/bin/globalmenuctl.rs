@@ -203,7 +203,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
              snapshot                Fetch focused window and its native menu\n\
              menu WINDOW_ID          Fetch a window menu\n\
              activate WINDOW_ID ITEM_ID  Activate a native menu item\n\
-             submenu WINDOW_ID ITEM_ID   Expand a native submenu\n             events                       Stream daemon events until disconnected\n"
+             submenu WINDOW_ID ITEM_ID   Open a native submenu\n             close-submenu WINDOW_ID ITEM_ID  Close a native submenu\n             events                       Stream daemon events until disconnected\n"
         );
         return Ok(());
     }
@@ -244,6 +244,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let window_id = args.next().ok_or("submenu requires WINDOW_ID ITEM_ID")?;
             let item_id = args.next().ok_or("submenu requires WINDOW_ID ITEM_ID")?;
             request(&socket_path, IpcRequest::OpenSubmenu { window_id, item_id }).await?
+        }
+        "close-submenu" => {
+            let window_id = args.next().ok_or("close-submenu requires WINDOW_ID ITEM_ID")?;
+            let item_id = args.next().ok_or("close-submenu requires WINDOW_ID ITEM_ID")?;
+            request(&socket_path, IpcRequest::CloseSubmenu { window_id, item_id }).await?
         }
         "snapshot" => {
             let focused = request(&socket_path, IpcRequest::GetFocusedWindow).await?;
