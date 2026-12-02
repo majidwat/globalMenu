@@ -1045,9 +1045,18 @@ mod tests {
 
     #[test]
     fn event_monitor_retry_backoff_is_exponential_and_bounded() {
-        assert_eq!(next_retry_delay(Duration::from_secs(2)), Duration::from_secs(4));
-        assert_eq!(next_retry_delay(Duration::from_secs(16)), Duration::from_secs(30));
-        assert_eq!(next_retry_delay(Duration::from_secs(30)), Duration::from_secs(30));
+        assert_eq!(
+            next_retry_delay(Duration::from_secs(2)),
+            Duration::from_secs(4)
+        );
+        assert_eq!(
+            next_retry_delay(Duration::from_secs(16)),
+            Duration::from_secs(30)
+        );
+        assert_eq!(
+            next_retry_delay(Duration::from_secs(30)),
+            Duration::from_secs(30)
+        );
     }
 
     #[tokio::test]
