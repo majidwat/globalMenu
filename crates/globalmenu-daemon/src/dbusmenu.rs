@@ -134,32 +134,44 @@ impl DbusMenuProvider {
             let thread_name = format!("dbusmenu-{}", key.replace(':', "-"));
             let monitor = thread::Builder::new()
                 .name(thread_name)
-                .spawn(move || loop {
-                    match ZbusDbusMenuTransport::session(
-                        endpoint.destination.clone(),
-                        endpoint.object_path.clone(),
-                    ) {
-                        Ok(transport) => match transport.receive_all_signals() {
-                            Ok(signals) => {
-                                for message in signals {
-                                    match decode_signal(&message) {
-                                        Ok(Some(signal)) => on_signal(key.clone(), signal),
-                                        Ok(None) => {}
-                                        Err(error) => {
-                                            eprintln!("DBusMenu signal decode failed for {key}: {error}");
+                .spawn(move || {
+                    let mut retry_delay = Duration::from_secs(2);
+                    loop {
+                        let mut stream_connected = false;
+                        match ZbusDbusMenuTransport::session(
+                            endpoint.destination.clone(),
+                            endpoint.object_path.clone(),
+                        ) {
+                            Ok(transport) => match transport.receive_all_signals() {
+                                Ok(signals) => {
+                                    stream_connected = true;
+                                    retry_delay = Duration::from_secs(2);
+                                    for message in signals {
+                                        match decode_signal(&message) {
+                                            Ok(Some(signal)) => on_signal(key.clone(), signal),
+                                            Ok(None) => {}
+                                            Err(error) => {
+                                                eprintln!("DBusMenu signal decode failed for {key}: {error}");
+                                            }
                                         }
                                     }
                                 }
-                            }
+                                Err(error) => {
+                                    eprintln!("DBusMenu signal subscription failed for {key}: {error}");
+                                }
+                            },
                             Err(error) => {
-                                eprintln!("DBusMenu signal subscription failed for {key}: {error}");
+                                eprintln!("DBusMenu signal connection failed for {key}: {error}");
                             }
-                        },
-                        Err(error) => {
-                            eprintln!("DBusMenu signal connection failed for {key}: {error}");
+                        }
+
+                        if stream_connected {
+                            thread::sleep(Duration::from_secs(1));
+                        } else {
+                            thread::sleep(retry_delay);
+                            retry_delay = retry_delay.saturating_mul(2).min(Duration::from_secs(30));
                         }
                     }
-                    thread::sleep(Duration::from_secs(2));
                 })
                 .map_err(|error| error.to_string())?;
             monitors.push(monitor);
