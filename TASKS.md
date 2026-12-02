@@ -238,3 +238,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 
 
 | 2026-12-02 | ChatGPT-assisted implementation | Added strict D-Bus bus-name/object-path validation for GTK and DBusMenu endpoint mappings; daemon now rejects malformed well-known/unique bus names, invalid object paths, and invalid optional GTK window-action paths before registering providers | Added unit tests for valid well-known/unique names, root/nested paths, malformed names, malformed paths, and GTK endpoint combinations; GitHub Actions validation pending | `2a47ed8`, `58b45ee`, `4258d5b` | Endpoint input validation implemented; D-Bus service fixtures and discovery remain open |
+
+| 2026-12-02 | ChatGPT-assisted CI correction | Corrected rustfmt-only CI failures in endpoint validation tests; implementation logic unchanged | Failed runs 46835178368 and 46835183887 both failed only at `cargo fmt --check`; formatting corrected in commit `1b0ae9c`; fresh CI pending | `1b0ae9c` | Awaiting full CI |
