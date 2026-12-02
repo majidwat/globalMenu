@@ -159,7 +159,9 @@ fn transport_calls_a_real_session_bus_service() {
     let properties_message = signals.next().unwrap();
     assert!(matches!(
         decode_signal(&properties_message).unwrap(),
-        Some(globalmenu_dbusmenu_provider::zbus_transport::DbusMenuSignal::ItemsPropertiesUpdated(_))
+        Some(
+            globalmenu_dbusmenu_provider::zbus_transport::DbusMenuSignal::ItemsPropertiesUpdated(_)
+        )
     ));
     let result = cache
         .apply_items_properties_signal_message(&properties_message)
@@ -179,7 +181,11 @@ fn transport_calls_a_real_session_bus_service() {
     let activation_message = signals.next().unwrap();
     assert!(matches!(
         decode_signal(&activation_message).unwrap(),
-        Some(globalmenu_dbusmenu_provider::zbus_transport::DbusMenuSignal::ItemActivationRequested(_))
+        Some(
+            globalmenu_dbusmenu_provider::zbus_transport::DbusMenuSignal::ItemActivationRequested(
+                _
+            )
+        )
     ));
 
 }
