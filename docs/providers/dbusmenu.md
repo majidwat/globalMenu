@@ -55,7 +55,7 @@ The Session Bus fixtures cover:
 - canonical X11 AppMenu Registrar lookup;
 - layout/property/activation signals and their decoders;
 - cache property updates, revision invalidation, subtree replacement, unknown-node recovery, and endpoint cleanup;
-- a real `libdbusmenu-qt5` exporter fixture that verifies root layout, shortcuts, disabled/checkmark state, lazy submenu population, QAction activation, and updated toggle state.
+- a real `libdbusmenu-qt5` exporter fixture that verifies root layout, shortcuts, disabled/checkmark state, lazy submenu population, QAction activation, updated toggle state, and live `LayoutUpdated` / `ItemsPropertiesUpdated` signals (including subtree parent ID and changed toggle property).
 
 Run the provider tests under a session bus:
 
