@@ -1,6 +1,9 @@
 use globalmenu_core::{identity::WindowTracker, ipc::IpcEvent};
 use globalmenu_daemon::{
-    BootstrapHandler, MenuProvider, config::DaemonConfig, dbusmenu::DbusMenuProvider, endpoint,
+    BootstrapHandler, MenuProvider,
+    config::DaemonConfig,
+    dbusmenu::DbusMenuProvider,
+    endpoint,
     gtk::GtkProvider,
     hyprland::{HyprlandEvent, HyprlandWindowTracker},
 };
@@ -88,36 +91,37 @@ async fn main() -> Result<(), Box<dyn Error>> {
             None
         };
 
-    let _hyprland_event_monitor = if let (Some(hyprland), Some(tracker)) =
-        (hyprland_tracker.as_ref(), tracker.as_ref())
-    {
-        let tracker = Arc::clone(tracker);
-        let handler = Arc::clone(&handler);
-        Some(hyprland.start_event_monitor(Arc::new(move |event| match event {
-            HyprlandEvent::ActiveWindowChanged => {
-                let window = match tracker.focused_window() {
-                    Ok(Some(focused)) => tracker
-                        .windows()
-                        .ok()
-                        .and_then(|windows| {
-                            windows.into_iter().find(|window| window.window == focused)
-                        })
-                        .and_then(|window| serde_json::to_value(window).ok()),
-                    Ok(None) => None,
-                    Err(error) => {
-                        eprintln!("Hyprland focus event lookup failed: {error}");
-                        None
+    let _hyprland_event_monitor =
+        if let (Some(hyprland), Some(tracker)) = (hyprland_tracker.as_ref(), tracker.as_ref()) {
+            let tracker = Arc::clone(tracker);
+            let handler = Arc::clone(&handler);
+            Some(
+                hyprland.start_event_monitor(Arc::new(move |event| match event {
+                    HyprlandEvent::ActiveWindowChanged => {
+                        let window = match tracker.focused_window() {
+                            Ok(Some(focused)) => tracker
+                                .windows()
+                                .ok()
+                                .and_then(|windows| {
+                                    windows.into_iter().find(|window| window.window == focused)
+                                })
+                                .and_then(|window| serde_json::to_value(window).ok()),
+                            Ok(None) => None,
+                            Err(error) => {
+                                eprintln!("Hyprland focus event lookup failed: {error}");
+                                None
+                            }
+                        };
+                        handler.publish_event(IpcEvent::FocusChanged { window });
                     }
-                };
-                handler.publish_event(IpcEvent::FocusChanged { window });
-            }
-            HyprlandEvent::WindowClosed(window_id) => {
-                handler.publish_event(IpcEvent::WindowClosed { window_id });
-            }
-        }))?)
-    } else {
-        None
-    };
+                    HyprlandEvent::WindowClosed(window_id) => {
+                        handler.publish_event(IpcEvent::WindowClosed { window_id });
+                    }
+                }))?,
+            )
+        } else {
+            None
+        };
 
     let _signal_monitors = if let Some(tracker) = tracker.as_ref() {
         let tracker = Arc::clone(tracker);
