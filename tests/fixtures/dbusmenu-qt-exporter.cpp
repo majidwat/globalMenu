@@ -20,7 +20,7 @@ int main(int argc, char **argv)
     }
 
     const QString markerPath = QString::fromLocal8Bit(argv[1]);
-    const QDBusConnection bus = QDBusConnection::sessionBus();
+    QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.registerService(QStringLiteral("com.example.GlobalMenuQtExporter"))) {
         return 3;
     }
