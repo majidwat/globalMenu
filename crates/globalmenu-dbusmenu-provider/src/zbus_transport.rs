@@ -11,7 +11,10 @@ use zbus::zvariant::OwnedValue;
 const DBUSMENU_INTERFACE: &str = "com.canonical.dbusmenu";
 
 type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
-type WireNode = (i32, BTreeMap<String, OwnedValue>, Vec<OwnedValue>);
+type WireProperties = BTreeMap<String, OwnedValue>;
+type WirePropertyUpdates = Vec<(i32, WireProperties)>;
+type WirePropertyRemovals = Vec<(i32, Vec<String>)>;
+type WireNode = (i32, WireProperties, Vec<OwnedValue>);
 type WireLayout = (u32, WireNode);
 
 /// Layout invalidation emitted by DBusMenu.
@@ -89,13 +92,8 @@ impl ZbusDbusMenuTransport {
     }
 
     /// Batch submenu preparation requests.
-    pub fn about_to_show_group(
-        &self,
-        item_ids: &[i32],
-    ) -> TransportResult<(Vec<i32>, Vec<i32>)> {
-        Ok(self
-            .proxy()?
-            .call("AboutToShowGroup", &(item_ids,))?)
+    pub fn about_to_show_group(&self, item_ids: &[i32]) -> TransportResult<(Vec<i32>, Vec<i32>)> {
+        Ok(self.proxy()?.call("AboutToShowGroup", &(item_ids,))?)
     }
 
     /// Fetch properties for selected item IDs; an empty ID list requests all items.
@@ -104,7 +102,7 @@ impl ZbusDbusMenuTransport {
         item_ids: &[i32],
         property_names: &[String],
     ) -> TransportResult<Vec<(i32, serde_json::Value)>> {
-        let wire: Vec<(i32, BTreeMap<String, OwnedValue>)> = self
+        let wire: WirePropertyUpdates = self
             .proxy()?
             .call("GetGroupProperties", &(item_ids, property_names))?;
         wire.into_iter()
@@ -154,9 +152,8 @@ pub fn decode_layout_updated(message: &Message) -> TransportResult<LayoutUpdated
 pub fn decode_items_properties_updated(
     message: &Message,
 ) -> TransportResult<ItemsPropertiesUpdated> {
-    type UpdatedWire = Vec<(i32, BTreeMap<String, OwnedValue>)>;
-    type RemovedWire = Vec<(i32, Vec<String>)>;
-    let (updated, removed): (UpdatedWire, RemovedWire) = message.body().deserialize()?;
+    let (updated, removed): (WirePropertyUpdates, WirePropertyRemovals) =
+        message.body().deserialize()?;
     Ok(ItemsPropertiesUpdated {
         updated: updated
             .into_iter()
@@ -171,13 +168,10 @@ pub fn decode_item_activation_requested(
     message: &Message,
 ) -> TransportResult<ItemActivationRequested> {
     let (item_id, timestamp): (i32, u32) = message.body().deserialize()?;
-    Ok(ItemActivationRequested {
-        item_id,
-        timestamp,
-    })
+    Ok(ItemActivationRequested { item_id, timestamp })
 }
 
-fn decode_properties(properties: BTreeMap<String, OwnedValue>) -> serde_json::Value {
+fn decode_properties(properties: WireProperties) -> serde_json::Value {
     let mut decoded = serde_json::Map::new();
     for (name, value) in properties {
         if let Ok(value) = String::try_from(value.clone()) {
