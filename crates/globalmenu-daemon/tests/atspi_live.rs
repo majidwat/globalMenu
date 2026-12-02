@@ -1,9 +1,9 @@
 use globalmenu_core::identity::{ApplicationKey, WindowAssociation, WindowKey};
+use globalmenu_core::provider_error::ProviderErrorKind;
 use globalmenu_daemon::{
     MenuProvider,
     atspi::{AtspiEventMonitor, AtspiProvider},
 };
-use globalmenu_core::provider_error::ProviderErrorKind;
 use std::{
     env, fs,
     path::PathBuf,
@@ -105,7 +105,10 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         .args(["-TERM", &pid.to_string()])
         .status()
         .expect("kill utility must be available in the Linux smoke-test environment");
-    assert!(terminated.success(), "GTK fixture process must terminate cleanly");
+    assert!(
+        terminated.success(),
+        "GTK fixture process must terminate cleanly"
+    );
     let disconnect_deadline = Instant::now() + Duration::from_secs(3);
     while std::process::Command::new("kill")
         .args(["-0", &pid.to_string()])
