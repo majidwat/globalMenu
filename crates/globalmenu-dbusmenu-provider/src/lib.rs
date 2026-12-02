@@ -78,6 +78,94 @@ fn find_node_mut(nodes: &mut [DbusMenuNode], id: i32) -> Option<&mut DbusMenuNod
     None
 }
 
+/// Cached DBusMenu tree with revision tracking and explicit refresh state.
+///
+/// This cache deliberately requests a full layout after any layout
+/// invalidation. Partial subtree replacement is not implemented yet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DbusMenuCache {
+    application_id: Option<String>,
+    application_name: Option<String>,
+    root_children: Vec<DbusMenuNode>,
+    revision: u32,
+    complete: bool,
+    refresh_required: bool,
+}
+
+impl DbusMenuCache {
+    pub fn new(
+        application_id: Option<String>,
+        application_name: Option<String>,
+        root_children: Vec<DbusMenuNode>,
+        revision: u32,
+        complete: bool,
+    ) -> Self {
+        Self {
+            application_id,
+            application_name,
+            root_children,
+            revision,
+            complete,
+            refresh_required: false,
+        }
+    }
+
+    pub fn revision(&self) -> u32 {
+        self.revision
+    }
+
+    pub fn refresh_required(&self) -> bool {
+        self.refresh_required
+    }
+
+    pub fn apply_property_signal(
+        &mut self,
+        signal: &zbus_transport::ItemsPropertiesUpdated,
+    ) -> PropertyUpdateResult {
+        apply_property_updates(
+            &mut self.root_children,
+            &signal.updated,
+            &signal.removed,
+        )
+    }
+
+    /// Mark the cache stale when the server announces a new layout revision.
+    /// Returns true when callers should fetch a fresh layout.
+    pub fn apply_layout_invalidation(
+        &mut self,
+        signal: zbus_transport::LayoutUpdated,
+    ) -> bool {
+        if signal.revision == self.revision {
+            return self.refresh_required;
+        }
+        self.refresh_required = true;
+        true
+    }
+
+    /// Replace the cached tree with a freshly fetched complete or partial layout.
+    pub fn replace_layout(
+        &mut self,
+        root_children: Vec<DbusMenuNode>,
+        revision: u32,
+        complete: bool,
+    ) {
+        self.root_children = root_children;
+        self.revision = revision;
+        self.complete = complete;
+        self.refresh_required = false;
+    }
+
+    pub fn snapshot(&self) -> MenuSnapshot {
+        normalize_layout(
+            self.application_id.clone(),
+            self.application_name.clone(),
+            &self.root_children,
+            self.revision,
+            self.complete && !self.refresh_required,
+        )
+    }
+}
+
 /// Normalize a DBusMenu root's children into the shared menu model.
 pub fn normalize_layout(
     application_id: Option<String>,
@@ -204,6 +292,56 @@ mod tests {
     use super::*;
     use globalmenu_core::validate_snapshot;
     use serde_json::json;
+
+    #[test]
+    fn cache_tracks_property_signals_and_layout_revision_refreshes() {
+        let root = vec![DbusMenuNode {
+            id: 4,
+            properties: json!({"label": "Before"}),
+            children: vec![],
+        }];
+        let mut cache = DbusMenuCache::new(
+            Some("org.example.App".into()),
+            Some("Example".into()),
+            root,
+            7,
+            true,
+        );
+        let signal = zbus_transport::ItemsPropertiesUpdated {
+            updated: vec![(4, json!({"label": "After"}))],
+            removed: vec![],
+        };
+        assert_eq!(cache.apply_property_signal(&signal).updated_nodes, 1);
+        assert_eq!(cache.snapshot().items[0].label, "After");
+        assert!(!cache.refresh_required());
+
+        assert!(cache.apply_layout_invalidation(zbus_transport::LayoutUpdated {
+            revision: 8,
+            parent_id: 0,
+        }));
+        assert!(cache.refresh_required());
+        assert_eq!(
+            cache.snapshot().source.completeness,
+            MenuCompleteness::Partial
+        );
+
+        cache.replace_layout(
+            vec![DbusMenuNode {
+                id: 4,
+                properties: json!({"label": "Fresh"}),
+                children: vec![],
+            }],
+            8,
+            true,
+        );
+        assert!(!cache.refresh_required());
+        assert_eq!(cache.revision(), 8);
+        assert_eq!(cache.snapshot().items[0].label, "Fresh");
+        assert_eq!(
+            cache.snapshot().source.completeness,
+            MenuCompleteness::Complete
+        );
+    }
 
     #[test]
     fn applies_nested_property_updates_and_removals_without_rebuilding_tree() {
