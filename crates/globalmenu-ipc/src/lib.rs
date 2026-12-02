@@ -1,9 +1,7 @@
 //! Length-bounded newline-delimited JSON IPC over a private Unix-domain socket.
 #![cfg(unix)]
 
-use globalmenu_core::ipc::{
-    IpcEnvelope, IpcMessage, IpcRequest, IpcResponse, IPC_SCHEMA_VERSION,
-};
+use globalmenu_core::ipc::{IPC_SCHEMA_VERSION, IpcEnvelope, IpcMessage, IpcRequest, IpcResponse};
 use std::io;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -51,10 +49,9 @@ impl UnixIpcServer {
         }
 
         let listener = UnixListener::bind(&socket_path)?;
-        if let Err(error) = std::fs::set_permissions(
-            &socket_path,
-            std::fs::Permissions::from_mode(0o600),
-        ) {
+        if let Err(error) =
+            std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600))
+        {
             let _ = std::fs::remove_file(&socket_path);
             return Err(error);
         }
@@ -119,8 +116,8 @@ where
                 retryable: false,
             },
         };
-        let encoded = serde_json::to_vec(&IpcEnvelope::response(response))
-            .map_err(io::Error::other)?;
+        let encoded =
+            serde_json::to_vec(&IpcEnvelope::response(response)).map_err(io::Error::other)?;
         write_half.write_all(&encoded).await?;
         write_half.write_all(b"\n").await?;
         write_half.flush().await?;
