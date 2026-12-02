@@ -17,7 +17,7 @@ pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 /// Synchronous request dispatch boundary; implementations should not block on
 /// slow provider operations and should return structured acceptance/errors.
 pub trait IpcRequestHandler: Send + Sync + 'static {
-    fn handle(&self, request: IpcRequest) -> IpcResponse;
+    /// Dispatch synchronously; the socket server runs this method on Tokio's blocking pool.\n    fn handle(&self, request: IpcRequest) -> IpcResponse;
 }
 
 /// Bound socket. Dropping the server removes only the socket path it created.
@@ -114,7 +114,7 @@ impl UnixIpcServer {
                     let (stream, _) = accepted?;
                     let handler = Arc::clone(&handler);
                     connections.spawn(async move {
-                        let _ = serve_connection(stream, handler.as_ref()).await;
+                        let _ = serve_connection(stream, handler).await;
                     });
                 }
             }
@@ -142,7 +142,7 @@ impl Drop for UnixIpcServer {
 }
 
 /// Serve one client until EOF or a framing/IO error.
-pub async fn serve_connection<H>(stream: UnixStream, handler: &H) -> io::Result<()>
+pub async fn serve_connection<H>(stream: UnixStream, handler: Arc<H>) -> io::Result<()>
 where
     H: IpcRequestHandler,
 {
@@ -152,7 +152,7 @@ where
         let response = match serde_json::from_slice::<IpcEnvelope>(&frame) {
             Ok(envelope) => match envelope.validate_version() {
                 Ok(()) => match envelope.message {
-                    IpcMessage::Request(request) => handler.handle(request),
+                    IpcMessage::Request(request) => {\n                        let handler = Arc::clone(&handler);\n                        tokio::task::spawn_blocking(move || handler.handle(request))\n                            .await\n                            .map_err(io::Error::other)?\n                    },
                     _ => IpcResponse::Error {
                         code: "invalid_message".into(),
                         message: "client messages must contain a request".into(),
@@ -262,7 +262,7 @@ mod tests {
         let handler = Arc::new(TestHandler(AtomicUsize::new(0)));
         let server_task = tokio::spawn({
             let handler = Arc::clone(&handler);
-            async move { serve_connection(server, handler.as_ref()).await }
+            async move { serve_connection(server, Arc::clone(&handler)).await }
         });
         let (read, mut write) = client.into_split();
         let mut reader = BufReader::new(read);
