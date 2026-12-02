@@ -7,8 +7,8 @@ pub mod zbus_transport;
 //! inventing missing labels, actions, or state.
 
 use globalmenu_core::{
-    ActionRef, ApplicationIdentity, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem,
-    MenuItemKind, MenuProvenance, MenuSnapshot, MenuSource, ToggleState,
+    ActionRef, ApplicationIdentity, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem, MenuItemKind,
+    MenuProvenance, MenuSnapshot, MenuSource, ToggleState,
 };
 use serde_json::Value;
 
