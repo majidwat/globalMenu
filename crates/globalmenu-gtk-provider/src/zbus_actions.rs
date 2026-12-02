@@ -86,10 +86,9 @@ impl ZbusGtkActionsTransport {
             )));
         }
         let parameters = parameter.into_iter().collect::<Vec<_>>();
-        let _: () = self.proxy()?.call(
-            "Activate",
-            &(action_name, parameters, platform_data),
-        )?;
+        let _: () = self
+            .proxy()?
+            .call("Activate", &(action_name, parameters, platform_data))?;
         Ok(())
     }
 
