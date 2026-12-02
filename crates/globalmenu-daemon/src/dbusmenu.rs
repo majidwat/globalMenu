@@ -650,6 +650,67 @@ mod tests {
         }
     }
 
+    #[derive(Clone, Default)]
+    struct LifecycleCalls {
+        about_to_show: Arc<Mutex<Vec<i32>>>,
+        events: Arc<Mutex<Vec<(i32, String, u32)>>>,
+    }
+
+    struct LifecycleService {
+        calls: LifecycleCalls,
+    }
+
+    #[zbus::interface(name = "com.canonical.dbusmenu")]
+    impl LifecycleService {
+        fn get_layout(
+            &self,
+            _parent_id: i32,
+            _recursion_depth: i32,
+            _property_names: Vec<String>,
+            _known_revision: u32,
+        ) -> (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)) {
+            (4, (0, HashMap::new(), Vec::new()))
+        }
+
+        fn about_to_show(&self, item_id: i32) -> bool {
+            self.calls.about_to_show.lock().unwrap().push(item_id);
+            true
+        }
+
+        fn event(&self, item_id: i32, event: String, _data: OwnedValue, timestamp: u32) {
+            self.calls
+                .events
+                .lock()
+                .unwrap()
+                .push((item_id, event, timestamp));
+        }
+    }
+
+    fn provider_with_submenu(destination: &str) -> (DbusMenuProvider, WindowAssociation) {
+        let provider = DbusMenuProvider::new();
+        let mut endpoint = endpoint();
+        endpoint.destination = destination.into();
+        provider.register_endpoint("0xabc", endpoint).unwrap();
+        provider.caches.lock().unwrap().insert(
+            "0xabc".into(),
+            DbusMenuCache::new(
+                Some("org.example.App".into()),
+                Some("Example".into()),
+                vec![DbusMenuNode {
+                    id: 7,
+                    properties: serde_json::json!({
+                        "label": "File",
+                        "children-display": "submenu"
+                    }),
+                    children: vec![],
+                }],
+                3,
+                true,
+            ),
+        );
+        (provider, application_window())
+    }
+
     fn provider_with_seeded_cache() -> (DbusMenuProvider, WindowAssociation) {
         let provider = DbusMenuProvider::new();
         provider.register_endpoint("0xabc", endpoint()).unwrap();
@@ -779,6 +840,63 @@ mod tests {
         assert!(snapshot.items.is_empty());
         assert_eq!(provider.caches.lock().unwrap()["0xabc"].revision(), 4);
         assert!(!provider.caches.lock().unwrap()["0xabc"].refresh_required());
+    }
+
+    #[test]
+    fn opening_submenu_sends_about_to_show_and_native_opened_event() {
+        let calls = LifecycleCalls::default();
+        let _service = zbus::blocking::connection::Builder::session()
+            .unwrap()
+            .name("com.example.GlobalMenuOpenSubmenuTest")
+            .unwrap()
+            .serve_at(
+                "/org/example/Menu",
+                LifecycleService {
+                    calls: calls.clone(),
+                },
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+        let (provider, window) =
+            provider_with_submenu("com.example.GlobalMenuOpenSubmenuTest");
+        provider
+            .open_submenu(&window, "dbusmenu:7")
+            .unwrap()
+            .unwrap();
+        assert_eq!(*calls.about_to_show.lock().unwrap(), vec![7]);
+        assert_eq!(
+            *calls.events.lock().unwrap(),
+            vec![(7, "opened".into(), 0)]
+        );
+    }
+
+    #[test]
+    fn closing_submenu_sends_native_closed_event() {
+        let calls = LifecycleCalls::default();
+        let _service = zbus::blocking::connection::Builder::session()
+            .unwrap()
+            .name("com.example.GlobalMenuCloseSubmenuTest")
+            .unwrap()
+            .serve_at(
+                "/org/example/Menu",
+                LifecycleService {
+                    calls: calls.clone(),
+                },
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+        let (provider, window) =
+            provider_with_submenu("com.example.GlobalMenuCloseSubmenuTest");
+        provider
+            .close_submenu(&window, "dbusmenu:7")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            *calls.events.lock().unwrap(),
+            vec![(7, "closed".into(), 0)]
+        );
     }
 
     #[test]
