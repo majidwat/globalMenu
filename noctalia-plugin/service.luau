@@ -5,6 +5,8 @@
 local subscription = nil
 local refreshPending = false
 local refreshAgain = false
+local eventPollPending = false
+local eventPollingEnabled = true
 local refresh
 
 local function publishError(message)
@@ -73,9 +75,54 @@ refresh = function()
   end
 end
 
+local function handleDaemonEvent(event)
+  if event == nil or event.event == nil then
+    return
+  end
+  if event.event == "focus_changed"
+    or event.event == "menu_updated"
+    or event.event == "provider_status"
+  then
+    refresh()
+  elseif event.event == "menu_activation_requested" then
+    noctalia.state.set("globalmenu.activationRequest", event.data)
+    refresh()
+    if noctalia.state.get("globalmenu.panelOpen") ~= true then
+      noctalia.togglePanel("majidwat/globalmenu:menu")
+    end
+  end
+end
+
+local function pollDaemonEvent()
+  if not eventPollingEnabled or eventPollPending then
+    return
+  end
+  eventPollPending = true
+  local accepted = noctalia.runAsync({ "globalmenuctl", "events", "--once" }, function(result)
+    eventPollPending = false
+    if not eventPollingEnabled then
+      return
+    end
+    if result.exitCode == 0 and not result.stdoutTruncated and result.stdout ~= "" then
+      local event, decodeError = noctalia.json.decode(result.stdout)
+      if event == nil then
+        publishError(decodeError or "Could not decode Global Menu event.")
+      else
+        handleDaemonEvent(event)
+      end
+    end
+  end, 2500)
+  if not accepted then
+    eventPollPending = false
+  end
+end
+
 local function start()
+  eventPollingEnabled = true
+  noctalia.setUpdateInterval(1500)
   subscribe()
   refresh()
+  pollDaemonEvent()
 end
 
 -- Top-level initialization runs for already-enabled plugins at normal startup;
@@ -86,14 +133,22 @@ function onEnable()
   start()
 end
 
+function update()
+  pollDaemonEvent()
+end
+
 function onSuspend()
+  eventPollingEnabled = false
   stopSubscription()
 end
 
 function onResume()
+  eventPollingEnabled = true
+  noctalia.setUpdateInterval(1500)
   stopSubscription()
   subscribe()
   refresh()
+  pollDaemonEvent()
 end
 
 function onIpc(event, _payload)
@@ -103,5 +158,6 @@ function onIpc(event, _payload)
 end
 
 function onExit(_signal, _reason)
+  eventPollingEnabled = false
   stopSubscription()
 end
