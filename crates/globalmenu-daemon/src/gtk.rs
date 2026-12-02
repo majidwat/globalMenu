@@ -11,7 +11,7 @@ use globalmenu_core::{
 };
 use globalmenu_gtk_provider::{
     GtkActionMetadata, GtkMenuEntry, apply_action_metadata, normalize_menu,
-    protocol::{GtkAttribute, GtkMenuTransport, GtkWireItem, GtkWireMenu},
+    protocol::{GtkAttribute, GtkMenuTransport, GtkWireMenu},
     zbus_actions::{ZbusConnection, ZbusGtkActionsTransport, decode_changed},
     zbus_transport::{ZbusGtkMenuTransport, apply_menu_changes, decode_menu_changed},
 };
@@ -1268,6 +1268,7 @@ impl MenuProvider for GtkProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use globalmenu_gtk_provider::protocol::GtkWireItem;
 
     fn endpoint() -> GtkEndpoint {
         GtkEndpoint {
