@@ -124,19 +124,19 @@ fn run_atspi<T>(
     runtime.block_on(future)
 }
 
-const AT-SPI_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+const AT_SPI_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn run_atspi_bounded<T>(
     future: impl Future<Output = Result<T, ProviderError>>,
     operation: &str,
 ) -> Result<T, ProviderError> {
     run_atspi(async {
-        tokio::time::timeout(AT-SPI_REQUEST_TIMEOUT, future)
+        tokio::time::timeout(AT_SPI_REQUEST_TIMEOUT, future)
             .await
             .map_err(|_| {
                 error(
                     ProviderErrorKind::Unavailable,
-                    format!("AT-SPI {operation} timed out after {AT-SPI_REQUEST_TIMEOUT:?}"),
+                    format!("AT-SPI {operation} timed out after {AT_SPI_REQUEST_TIMEOUT:?}"),
                 )
             })?
     })
