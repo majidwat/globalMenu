@@ -1261,9 +1261,15 @@ mod tests {
     impl MockGtkMenus {
         fn start(&self, groups: Vec<u32>) -> MockGtkMenuContent {
             self.calls.started.lock().unwrap().push(groups.clone());
-            let label = ZValue::new("Open".to_owned()).try_into_owned().unwrap();
-            let item = BTreeMap::from([("label".into(), label)]);
-            vec![(groups[0], 0, vec![item])]
+            if groups[0] == 0 {
+                let label = ZValue::new("Open".to_owned()).try_into_owned().unwrap();
+                let item = BTreeMap::from([("label".into(), label)]);
+                vec![(0, 0, vec![item])]
+            } else {
+                let label = ZValue::new("Child".to_owned()).try_into_owned().unwrap();
+                let item = BTreeMap::from([("label".into(), label)]);
+                vec![(groups[0], 5, vec![item])]
+            }
         }
 
         fn end(&self, _groups: Vec<u32>) {}
@@ -1477,8 +1483,12 @@ mod tests {
             "app:org.example.App"
         );
 
-        let replacement_label = ZValue::new("Close".to_owned()).try_into_owned().unwrap();
-        let replacement_item = BTreeMap::from([("label".into(), replacement_label)]);
+        let replacement_label = ZValue::new("Devices".to_owned()).try_into_owned().unwrap();
+        let submenu_link = ZValue::new((1_u32, 5_u32)).try_into_owned().unwrap();
+        let replacement_item = BTreeMap::from([
+            ("label".into(), replacement_label),
+            (":submenu".into(), submenu_link),
+        ]);
         let changes = vec![(0_u32, 0_u32, 0_u32, 1_u32, vec![replacement_item])];
         service
             .emit_signal(
@@ -1497,9 +1507,11 @@ mod tests {
             .menu_for_window(&application_window())
             .unwrap()
             .unwrap();
-        assert_eq!(updated.items[0].label, "Close");
-        // The menu read consumed the monitor's incrementally updated cache.
-        assert_eq!(*menu_calls.started.lock().unwrap(), vec![vec![0]]);
+        assert_eq!(updated.items[0].label, "Devices");
+        assert_eq!(updated.items[0].kind, MenuItemKind::Submenu);
+        assert_eq!(updated.items[0].children[0].label, "Child");
+        // The new linked group was subscribed once and the menu read used the updated cache.
+        assert_eq!(*menu_calls.started.lock().unwrap(), vec![vec![0], vec![1]]);
         drop(monitors);
         drop(service);
     }
