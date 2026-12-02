@@ -26,6 +26,17 @@ jobs:
         run: cargo test --workspace
       - name: Build docs
         run: cargo doc --workspace --no-deps
+      - name: Build release binaries
+        run: cargo build --release -p globalmenu-daemon
+      - name: Upload Linux release binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: globalmenu-linux-x86_64
+          path: |
+            target/release/globalmenu-daemon
+            target/release/globalmenuctl
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Validate Noctalia plugin manifest and example config
         run: |
