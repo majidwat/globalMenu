@@ -5,7 +5,7 @@ use globalmenu_daemon::{
     dbusmenu::{DbusMenuEndpoint, DbusMenuProvider, SignalMonitor},
     endpoint,
     gtk::{GtkEndpoint, GtkProvider, GtkSignalMonitor},
-    atspi::AtspiProvider,
+    atspi::{AtspiEventMonitor, AtspiProvider},
     hyprland::{HyprlandEvent, HyprlandWindowTracker},
 };
 use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuSignal, ZbusDbusMenuTransport};
@@ -230,6 +230,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let dynamic_signal_monitors =
         Arc::new(Mutex::new(HashMap::<String, Option<SignalMonitor>>::new()));
+
+    let _atspi_event_monitor = if let Some(tracker) = tracker.as_ref() {
+        let tracker = Arc::clone(tracker);
+        let weak_handler = Arc::downgrade(&handler);
+        Some(AtspiEventMonitor::start(Arc::new(move || {
+            let Some(handler) = weak_handler.upgrade() else { return; };
+            let Ok(Some(focused)) = tracker.focused_window() else { return; };
+            let Ok(windows) = tracker.windows() else { return; };
+            if let Some(window) = windows.into_iter().find(|window| window.window == focused) {
+                if let Err(error) = handler.refresh_provider_window(&window, "atspi") {
+                    eprintln!("AT-SPI event refresh failed: {error:?}");
+                }
+            }
+        })))
+    } else {
+        None
+    };
 
     let _gtk_signal_monitors = if let Some(tracker) = tracker.as_ref() {
         let tracker = Arc::clone(tracker);
