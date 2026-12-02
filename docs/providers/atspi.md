@@ -30,7 +30,8 @@ Before activation, the provider reconnects to AT-SPI, re-resolves the D-Bus
 peer PID, re-reads the action list, checks the index, and invokes `DoAction`.
 A stale object, PID mismatch, missing action, or provider refusal is returned
 as an explicit error. Submenu opening uses a verified `open`/`show` action
-when exposed and then refreshes the tree.
+when exposed and then refreshes the tree. Closing uses a verified `close`/`hide`/`collapse`
+action when exposed; the close action reference is retained as opaque provider metadata.
 
 ## Arbitration and limitations
 
