@@ -2,12 +2,14 @@
 #![cfg(unix)]
 
 use globalmenu_core::ipc::{IpcEnvelope, IpcMessage, IpcRequest, IpcResponse};
+use std::future::Future;
 use std::io;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
+use tokio::task::JoinSet;
 
 /// Maximum encoded envelope size, excluding the trailing newline.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
@@ -92,13 +94,34 @@ impl UnixIpcServer {
     where
         H: IpcRequestHandler,
     {
+        self.run_until(handler, std::future::pending()).await
+    }
+
+    /// Serve clients until the supplied shutdown future resolves. Active
+    /// connections are aborted before the socket path is cleaned up.
+    pub async fn run_until<H, F>(self, handler: Arc<H>, shutdown: F) -> io::Result<()>
+    where
+        H: IpcRequestHandler,
+        F: Future<Output = ()> + Send,
+    {
+        tokio::pin!(shutdown);
+        let mut connections = JoinSet::new();
         loop {
-            let (stream, _) = self.listener.accept().await?;
-            let handler = Arc::clone(&handler);
-            tokio::spawn(async move {
-                let _ = serve_connection(stream, handler.as_ref()).await;
-            });
+            tokio::select! {
+                _ = &mut shutdown => break,
+                Some(_) = connections.join_next(), if !connections.is_empty() => {}
+                accepted = self.listener.accept() => {
+                    let (stream, _) = accepted?;
+                    let handler = Arc::clone(&handler);
+                    connections.spawn(async move {
+                        let _ = serve_connection(stream, handler.as_ref()).await;
+                    });
+                }
+            }
         }
+        connections.abort_all();
+        while connections.join_next().await.is_some() {}
+        Ok(())
     }
 
     pub fn socket_path(&self) -> &Path {
@@ -213,6 +236,26 @@ mod tests {
                 _ => IpcResponse::ActionAccepted,
             }
         }
+    }
+
+    #[tokio::test]
+    async fn graceful_shutdown_cleans_socket_and_aborts_clients() {
+        let path = std::env::temp_dir().join(format!(
+            "globalmenu-ipc-shutdown-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let server = UnixIpcServer::bind(&path).unwrap();
+        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(server.run_until(
+            Arc::new(TestHandler(AtomicUsize::new(0))),
+            async move {
+                let _ = shutdown_rx.await;
+            },
+        ));
+        shutdown_tx.send(()).unwrap();
+        task.await.unwrap().unwrap();
+        assert!(!path.exists());
     }
 
     #[tokio::test]
