@@ -1,6 +1,5 @@
 use std::{
-    env,
-    fs,
+    env, fs,
     io::{BufRead, BufReader},
     process::{Child, Command, Stdio},
     thread,
@@ -23,7 +22,12 @@ impl Drop for ChildGuard {
 }
 
 fn find_by_label<'a>(node: &'a DbusMenuNode, label: &str) -> Option<&'a DbusMenuNode> {
-    if node.properties.get("label").and_then(serde_json::Value::as_str) == Some(label) {
+    if node
+        .properties
+        .get("label")
+        .and_then(serde_json::Value::as_str)
+        == Some(label)
+    {
         return Some(node);
     }
     node.children
@@ -79,23 +83,35 @@ fn qt_dbusmenu_exporter_serves_layout_lazy_submenus_and_clicked_events() {
     let tools = find_by_label(&root, "Tools").expect("Qt exporter exposes Tools submenu");
     let tools_id = tools.id;
     assert_eq!(
-        tools.properties.get("children-display").and_then(serde_json::Value::as_str),
+        tools
+            .properties
+            .get("children-display")
+            .and_then(serde_json::Value::as_str),
         Some("submenu")
     );
 
     let toggle = find_by_label(&root, "Toggle").expect("Qt exporter exposes Toggle");
     assert_eq!(
-        toggle.properties.get("toggle-type").and_then(serde_json::Value::as_str),
+        toggle
+            .properties
+            .get("toggle-type")
+            .and_then(serde_json::Value::as_str),
         Some("checkmark")
     );
     assert_eq!(
-        toggle.properties.get("toggle-state").and_then(serde_json::Value::as_i64),
+        toggle
+            .properties
+            .get("toggle-state")
+            .and_then(serde_json::Value::as_i64),
         Some(1)
     );
 
     let disabled = find_by_label(&root, "Disabled").expect("Qt exporter exposes Disabled");
     assert_eq!(
-        disabled.properties.get("enabled").and_then(serde_json::Value::as_bool),
+        disabled
+            .properties
+            .get("enabled")
+            .and_then(serde_json::Value::as_bool),
         Some(false)
     );
 
@@ -113,12 +129,7 @@ fn qt_dbusmenu_exporter_serves_layout_lazy_submenus_and_clicked_events() {
     );
 
     transport
-        .event(
-            open_id,
-            DbusMenuEvent::Clicked,
-            OwnedValue::from(0u32),
-            0,
-        )
+        .event(open_id, DbusMenuEvent::Clicked, OwnedValue::from(0u32), 0)
         .expect("send clicked event to the Qt exporter");
 
     let deadline = Instant::now() + Duration::from_secs(3);
