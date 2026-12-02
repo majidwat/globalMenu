@@ -232,131 +232,131 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                 .into_iter()
                                 .find(|window| window.window.value == address)
                     });
-                if let Some(window) = window.as_mut() {
-                    window.focused = true;
-                    let existing_gtk_key =
-                        gtk_for_discovery.endpoint_key(window).ok().flatten();
-                    let can_enrich_application_endpoint = existing_gtk_key
-                        .as_deref()
-                        .is_some_and(|key| key.starts_with("app:"));
-                    let discovered_gtk_endpoint = if can_enrich_application_endpoint {
-                        discovery_hyprland
-                            .x11_window_properties(window)
-                            .ok()
-                            .flatten()
-                            .and_then(|properties| {
-                                gtk_endpoint_from_x11_properties(window, &properties)
-                            })
-                    } else if existing_gtk_key.is_none() {
-                        discover_gtk_endpoint(window, &discovery_hyprland)
-                    } else {
-                        None
-                    };
-                    if let Some(endpoint) = discovered_gtk_endpoint {
-                        let key = window.window.value.clone();
-                        match gtk_for_discovery.register_endpoint(key.clone(), endpoint) {
-                            Ok(()) => {
-                                let weak_handler = Arc::downgrade(&handler);
-                                let callback_tracker = Arc::clone(&tracker);
-                                let callback_provider = Arc::clone(&gtk_for_discovery);
-                                match gtk_for_discovery.start_signal_monitors_for_endpoint(
-                                    &key,
-                                    Arc::new(move |endpoint_key| {
-                                        let Some(handler) = weak_handler.upgrade() else {
-                                            return;
-                                        };
-                                        if let Ok(windows) = callback_tracker.windows() {
-                                            for tracked in windows {
-                                                if callback_provider
-                                                    .endpoint_key(&tracked)
-                                                    .ok()
-                                                    .flatten()
-                                                    .as_deref()
-                                                    == Some(endpoint_key.as_str())
-                                                {
-                                                    let _ = handler.refresh_provider_window(
-                                                        &tracked,
-                                                        "gtk_menus",
-                                                    );
-                                                }
-                                            }
-                                        }
-                                    }),
-                                ) {
-                                    Ok(monitors) => {
-                                        if let Ok(mut active) =
-                                            dynamic_gtk_monitors_for_events.lock()
-                                        {
-                                            active.insert(key, monitors);
-                                        }
-                                    }
-                                    Err(error) => eprintln!(
-                                        "Could not monitor discovered GTK endpoint: {error}"
-                                    ),
-                                }
-                            }
-                            Err(error) => eprintln!(
-                                "Could not register discovered GTK endpoint: {error}"
-                            ),
-                        }
-                    }
-                    if dbusmenu.endpoint_key(window).ok().flatten().is_none() {
-                        match discovery_hyprland.x11_window_id(window) {
-                            Ok(Some(x11_window_id)) => {
-                                match ZbusDbusMenuTransport::discover_x11_window(x11_window_id) {
-                                    Ok((destination, object_path)) => {
-                                        let endpoint = DbusMenuEndpoint {
-                                            destination,
-                                            object_path,
-                                            application_id: window
-                                                .application
-                                                .as_ref()
-                                                .map(|application| application.value.clone()),
-                                            application_name: None,
-                                        };
-                                        match dbusmenu.register_endpoint(
-                                            window.window.value.clone(),
-                                            endpoint,
-                                        ) {
-                                            Ok(()) => {
-                                                let monitor = match dbusmenu
-                                                    .start_signal_monitor_for_window(
-                                                        &window.window.value,
-                                                        Arc::clone(&signal_handler),
-                                                    ) {
-                                                    Ok(monitor) => monitor,
-                                                    Err(error) => {
-                                                        eprintln!("Could not monitor discovered DBusMenu endpoint: {error}");
-                                                        None
+                    if let Some(window) = window.as_mut() {
+                        window.focused = true;
+                        let existing_gtk_key =
+                            gtk_for_discovery.endpoint_key(window).ok().flatten();
+                        let can_enrich_application_endpoint = existing_gtk_key
+                            .as_deref()
+                            .is_some_and(|key| key.starts_with("app:"));
+                        let discovered_gtk_endpoint = if can_enrich_application_endpoint {
+                            discovery_hyprland
+                                .x11_window_properties(window)
+                                .ok()
+                                .flatten()
+                                .and_then(|properties| {
+                                    gtk_endpoint_from_x11_properties(window, &properties)
+                                })
+                        } else if existing_gtk_key.is_none() {
+                            discover_gtk_endpoint(window, &discovery_hyprland)
+                        } else {
+                            None
+                        };
+                        if let Some(endpoint) = discovered_gtk_endpoint {
+                            let key = window.window.value.clone();
+                            match gtk_for_discovery.register_endpoint(key.clone(), endpoint) {
+                                Ok(()) => {
+                                    let weak_handler = Arc::downgrade(&handler);
+                                    let callback_tracker = Arc::clone(&tracker);
+                                    let callback_provider = Arc::clone(&gtk_for_discovery);
+                                    match gtk_for_discovery.start_signal_monitors_for_endpoint(
+                                        &key,
+                                        Arc::new(move |endpoint_key| {
+                                            let Some(handler) = weak_handler.upgrade() else {
+                                                return;
+                                            };
+                                            if let Ok(windows) = callback_tracker.windows() {
+                                                for tracked in windows {
+                                                    if callback_provider
+                                                        .endpoint_key(&tracked)
+                                                        .ok()
+                                                        .flatten()
+                                                        .as_deref()
+                                                        == Some(endpoint_key.as_str())
+                                                    {
+                                                        let _ = handler.refresh_provider_window(
+                                                            &tracked,
+                                                            "gtk_menus",
+                                                        );
                                                     }
-                                                };
-                                                if let Ok(mut monitors) = dynamic_monitors.lock() {
-                                                    monitors.insert(
-                                                        window.window.value.clone(),
-                                                        monitor,
-                                                    );
                                                 }
                                             }
-                                            Err(error) => {
-                                                eprintln!("Could not register discovered DBusMenu endpoint: {error}");
+                                        }),
+                                    ) {
+                                        Ok(monitors) => {
+                                            if let Ok(mut active) =
+                                                dynamic_gtk_monitors_for_events.lock()
+                                            {
+                                                active.insert(key, monitors);
                                             }
                                         }
-                                    }
-                                    Err(error) => {
-                                        eprintln!("X11 AppMenu registrar lookup failed: {error}");
+                                        Err(error) => eprintln!(
+                                            "Could not monitor discovered GTK endpoint: {error}"
+                                        ),
                                     }
                                 }
+                                Err(error) => eprintln!(
+                                    "Could not register discovered GTK endpoint: {error}"
+                                ),
                             }
-                            Ok(None) => {}
-                            Err(error) => {
-                                eprintln!("Could not resolve focused XWayland window ID: {error}");
+                        }
+                        if dbusmenu.endpoint_key(window).ok().flatten().is_none() {
+                            match discovery_hyprland.x11_window_id(window) {
+                                Ok(Some(x11_window_id)) => {
+                                    match ZbusDbusMenuTransport::discover_x11_window(x11_window_id) {
+                                        Ok((destination, object_path)) => {
+                                            let endpoint = DbusMenuEndpoint {
+                                                destination,
+                                                object_path,
+                                                application_id: window
+                                                    .application
+                                                    .as_ref()
+                                                    .map(|application| application.value.clone()),
+                                                application_name: None,
+                                            };
+                                            match dbusmenu.register_endpoint(
+                                                window.window.value.clone(),
+                                                endpoint,
+                                            ) {
+                                                Ok(()) => {
+                                                    let monitor = match dbusmenu
+                                                        .start_signal_monitor_for_window(
+                                                            &window.window.value,
+                                                            Arc::clone(&signal_handler),
+                                                        ) {
+                                                        Ok(monitor) => monitor,
+                                                        Err(error) => {
+                                                            eprintln!("Could not monitor discovered DBusMenu endpoint: {error}");
+                                                            None
+                                                        }
+                                                    };
+                                                    if let Ok(mut monitors) = dynamic_monitors.lock() {
+                                                        monitors.insert(
+                                                            window.window.value.clone(),
+                                                            monitor,
+                                                        );
+                                                    }
+                                                }
+                                                Err(error) => {
+                                                    eprintln!("Could not register discovered DBusMenu endpoint: {error}");
+                                                }
+                                            }
+                                        }
+                                        Err(error) => {
+                                            eprintln!("X11 AppMenu registrar lookup failed: {error}");
+                                        }
+                                    }
+                                }
+                                Ok(None) => {}
+                                Err(error) => {
+                                    eprintln!("Could not resolve focused XWayland window ID: {error}");
+                                }
                             }
                         }
                     }
-                }
-                let event_window = window.and_then(|window| serde_json::to_value(window).ok());
-                handler.publish_event(IpcEvent::FocusChanged {
-                    window: event_window,
+                    let event_window = window.and_then(|window| serde_json::to_value(window).ok());
+                    handler.publish_event(IpcEvent::FocusChanged {
+                        window: event_window,
                 });
             }
             HyprlandEvent::WindowClosed(window_id) => {
