@@ -5,6 +5,8 @@
 local snapshot = noctalia.state.get("globalmenu.snapshot")
 local errorMessage = noctalia.state.get("globalmenu.error")
 local expanded = {}
+local pendingSubmenus = {}
+local snapshotGeneration = 0
 local render
 
 local function responseSnapshot(response)
@@ -35,30 +37,33 @@ local function hasNoFocusedWindow(response)
     and response.data.window == nil
 end
 
-local function runClient(args, onSuccess)
+local function runClient(args, onSuccess, onFailure)
+  local function fail(message)
+    errorMessage = message
+    noctalia.state.set("globalmenu.error", message)
+    if onFailure then
+      onFailure()
+    end
+    render()
+  end
+
   local accepted = noctalia.runAsync(args, function(result)
     if result.exitCode ~= 0 then
-      errorMessage = result.stderr ~= "" and result.stderr or "Global Menu command failed."
-      noctalia.state.set("globalmenu.error", errorMessage)
-      render()
+      fail(result.stderr ~= "" and result.stderr or "Global Menu command failed.")
       return
     end
     if result.stdoutTruncated then
-      errorMessage = "Global Menu response was truncated."
-      render()
+      fail("Global Menu response was truncated.")
       return
     end
     local value, decodeError = noctalia.json.decode(result.stdout)
     if value == nil then
-      errorMessage = decodeError or "Invalid Global Menu response."
-      render()
+      fail(decodeError or "Invalid Global Menu response.")
       return
     end
     local daemonError = responseError(value)
     if daemonError then
-      errorMessage = daemonError
-      noctalia.state.set("globalmenu.error", daemonError)
-      render()
+      fail(daemonError)
       return
     end
     errorMessage = nil
@@ -66,13 +71,18 @@ local function runClient(args, onSuccess)
     onSuccess(value)
   end, 4000)
   if not accepted then
-    errorMessage = "Could not start globalmenuctl. Check the daemon and PATH."
-    render()
+    fail("Could not start globalmenuctl. Check the daemon and PATH.")
   end
 end
 
 local function refresh()
+  snapshotGeneration += 1
+  local generation = snapshotGeneration
+  pendingSubmenus = {}
   runClient({ "globalmenuctl", "snapshot" }, function(value)
+    if generation ~= snapshotGeneration then
+      return
+    end
     if snapshot ~= nil and snapshot.window_id ~= value.window_id then
       expanded = {}
     end
@@ -95,19 +105,36 @@ local function openSubmenu(item)
   if snapshot == nil or snapshot.window_id == nil then
     return
   end
+  if pendingSubmenus[item.id] then
+    return
+  end
   local requestedWindowId = snapshot.window_id
-  runClient({ "globalmenuctl", "submenu", requestedWindowId, item.id }, function(response)
-    if snapshot == nil or snapshot.window_id ~= requestedWindowId then
-      return
+  local requestedGeneration = snapshotGeneration
+  pendingSubmenus[item.id] = true
+  render()
+  runClient(
+    { "globalmenuctl", "submenu", requestedWindowId, item.id },
+    function(response)
+      pendingSubmenus[item.id] = nil
+      if snapshot == nil
+        or snapshot.window_id ~= requestedWindowId
+        or snapshotGeneration ~= requestedGeneration
+      then
+        return
+      end
+      local menu = responseSnapshot(response)
+      if menu ~= nil then
+        snapshotGeneration += 1
+        snapshot.menu = response
+        expanded[item.id] = true
+        noctalia.state.set("globalmenu.snapshot", snapshot)
+        render()
+      end
+    end,
+    function()
+      pendingSubmenus[item.id] = nil
     end
-    local menu = responseSnapshot(response)
-    if menu ~= nil then
-      snapshot.menu = response
-      expanded[item.id] = true
-      noctalia.state.set("globalmenu.snapshot", snapshot)
-      render()
-    end
-  end)
+  )
 end
 
 local function toggleMark(item)
@@ -140,9 +167,9 @@ local function renderItem(item, depth)
   if item.kind == "submenu" then
     local rows = {
       ui.button({
-        text = label .. "  ›",
+        text = label .. (pendingSubmenus[item.id] and "  …" or "  ›"),
         variant = "ghost",
-        enabled = item.enabled ~= false and item.visible ~= false,
+        enabled = item.enabled ~= false and item.visible ~= false and not pendingSubmenus[item.id],
         onClick = function()
           if expanded[item.id] then
             expanded[item.id] = nil
@@ -232,6 +259,9 @@ render = function()
   end
 
   local sourceLabel = menu and menu.source and menu.source.provider or "No menu"
+  if menu and menu.source and menu.source.provenance then
+    sourceLabel ..= " · " .. menu.source.provenance
+  end
   if menu and menu.source and menu.source.completeness == "partial" then
     sourceLabel ..= " · Partial"
   end
@@ -262,6 +292,8 @@ noctalia.state.watch("globalmenu.snapshot", function(value)
   if snapshot ~= nil and value ~= nil and snapshot.window_id ~= value.window_id then
     expanded = {}
   end
+  snapshotGeneration += 1
+  pendingSubmenus = {}
   snapshot = value
   render()
 end)
@@ -280,4 +312,5 @@ end
 
 function onClose()
   expanded = {}
+  pendingSubmenus = {}
 end
