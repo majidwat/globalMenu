@@ -240,10 +240,8 @@ mod tests {
 
     #[tokio::test]
     async fn graceful_shutdown_cleans_socket_and_aborts_clients() {
-        let path = std::env::temp_dir().join(format!(
-            "globalmenu-ipc-shutdown-{}",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("globalmenu-ipc-shutdown-{}", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let server = UnixIpcServer::bind(&path).unwrap();
         let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
