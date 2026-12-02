@@ -75,7 +75,10 @@ pub fn apply_action_metadata(
     entries: &mut [GtkMenuEntry],
     metadata: &BTreeMap<String, GtkActionMetadata>,
 ) -> usize {
-    fn apply(entries: &mut [GtkMenuEntry], metadata: &BTreeMap<String, GtkActionMetadata>) -> usize {
+    fn apply(
+        entries: &mut [GtkMenuEntry],
+        metadata: &BTreeMap<String, GtkActionMetadata>,
+    ) -> usize {
         let mut matched = 0;
         for entry in entries {
             if let Some(action) = entry.action.as_ref() {
@@ -248,14 +251,20 @@ mod tests {
             ..GtkMenuEntry::default()
         }];
         let metadata = BTreeMap::from([
-            ("app.save".into(), GtkActionMetadata {
-                enabled: true,
-                state: Some(Value::Bool(true)),
-            }),
-            ("win.close".into(), GtkActionMetadata {
-                enabled: false,
-                state: None,
-            }),
+            (
+                "app.save".into(),
+                GtkActionMetadata {
+                    enabled: true,
+                    state: Some(Value::Bool(true)),
+                },
+            ),
+            (
+                "win.close".into(),
+                GtkActionMetadata {
+                    enabled: false,
+                    state: None,
+                },
+            ),
         ]);
 
         assert_eq!(apply_action_metadata(&mut entries, &metadata), 2);
@@ -277,7 +286,10 @@ mod tests {
         }];
         let metadata = BTreeMap::from([(
             "win.open".into(),
-            GtkActionMetadata { enabled: true, state: None },
+            GtkActionMetadata {
+                enabled: true,
+                state: None,
+            },
         )]);
         assert_eq!(apply_action_metadata(&mut entries, &metadata), 0);
         assert_eq!(entries[0].action_enabled, Some(false));
