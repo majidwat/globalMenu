@@ -260,7 +260,7 @@ async fn write_envelope(
         ));
     }
     writer.write_all(&encoded).await?;
-    writer.write_all(b"\\n").await?;
+    writer.write_all(b"\n").await?;
     writer.flush().await
 }
 
