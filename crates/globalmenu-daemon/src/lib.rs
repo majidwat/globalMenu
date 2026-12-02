@@ -1,7 +1,7 @@
 //! Provider registry and request dispatcher for the Global Menu daemon.
 //!
-//! The default daemon starts with no providers or window tracker. Adapters can
-//! be registered without changing the IPC transport; missing capabilities are
+//! The library handler starts empty; the shipped executable registers GTK and
+//! DBusMenu adapters and optionally a Hyprland tracker. Missing capabilities are
 //! returned as explicit errors rather than fabricated menus or actions.
 
 pub mod dbusmenu;
@@ -41,7 +41,7 @@ pub trait MenuProvider: Send + Sync + 'static {
 }
 
 /// Thread-safe daemon state. Providers and a compositor tracker are injected
-/// at startup; the bootstrap executable currently registers neither.
+/// at startup; provider endpoint discovery is a separate capability.
 #[derive(Default)]
 pub struct DaemonHandler {
     tracker: RwLock<Option<Arc<dyn WindowTracker + Send + Sync>>>,
