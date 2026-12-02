@@ -9,8 +9,7 @@ go through the Global Menu daemon using the `globalmenuctl` executable.
 - Noctalia v5.6.0 or newer (`plugin_api = 54`, as declared by the current package).
 - `globalmenuctl` installed and available in the Noctalia process `PATH`.
 - `globalmenu-daemon` running in the same user graphical session.
-- A configured GTK or DBusMenu endpoint for the active application's reported
-  application key. See [the configuration example](../config/globalmenu.example.json).
+- A GTK export discoverable through PID-verified XWayland window properties or the documented native-Wayland GApplication application-wide convention; or a DBusMenu endpoint discoverable through the X11 AppMenu Registrar / explicit configuration. Native-Wayland DBusMenu endpoints still require explicit mapping. See [the configuration example](../config/globalmenu.example.json).
 
 ## Install
 
@@ -31,13 +30,8 @@ configured provider supports them.
 
 ## Current limitations
 
-- Endpoint configuration is explicit; automatic GTK/DBusMenu registrar discovery
-  is not implemented.
-- The daemon currently has a Hyprland window tracker only.
-- GTK scalar parameterized actions support GVariant signatures `s`, `b`, `i`,
-  `u`, `x`, `t`, and `d`; complex variants remain unsupported.
-- DBusMenu layout/property and GTK action/menu structure signals trigger full
-  matching-window snapshot refresh and IPC event broadcasting. Fine-grained cache
-  delta application is not implemented yet.
-- The plugin has not yet been exercised in a live Noctalia/Hyprland desktop
-  session. Rust CI does not validate the Noctalia host API at runtime.
+- Automatic discovery is capability-limited: GTK XWayland properties and GTK GApplication application-wide fallback are implemented; DBusMenu XWayland discovery uses the canonical AppMenu Registrar. Native-Wayland DBusMenu has no standard registrar and requires explicit configuration.
+- The daemon currently has a Hyprland window tracker only; niri/Sway adapters are not included.
+- GTK parameterized actions support scalar signatures `s`, `b`, `i`, `u`, `x`, `t`, and `d`, common primitive arrays, selected dictionaries, and tuples. Unsupported GVariant signatures are rejected explicitly.
+- GTK menu `Changed` deltas and DBusMenu property/subtree updates are applied to provider caches with invalidation/full-resync fallback. The Noctalia service refreshes the matching-window snapshot through IPC events; the AT-SPI fallback intentionally refreshes a bounded full tree.
+- The plugin has not yet been exercised in a live Noctalia/Hyprland desktop session. CI validates Luau syntax and the manifest, not runtime host API behavior.
