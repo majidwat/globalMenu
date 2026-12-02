@@ -903,6 +903,38 @@ mod tests {
     }
 
     #[test]
+    fn signal_monitor_requests_a_full_resync_after_connecting() {
+        let calls = LifecycleCalls::default();
+        let _service = zbus::blocking::connection::Builder::session()
+            .unwrap()
+            .name("com.example.GlobalMenuReconnectTest")
+            .unwrap()
+            .serve_at(
+                "/org/example/Menu",
+                LifecycleService {
+                    calls: calls.clone(),
+                },
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+        let (provider, _) = provider_with_submenu("com.example.GlobalMenuReconnectTest");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let monitor = provider
+            .start_signal_monitor_for_window(
+                "0xabc",
+                Arc::new(move |_, signal| {
+                    let _ = sender.send(signal);
+                }),
+            )
+            .unwrap()
+            .unwrap();
+        let signal = receiver.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(matches!(signal, DbusMenuSignal::ResyncRequired));
+        drop(monitor);
+    }
+
+    #[test]
     fn cached_snapshot_is_reused_until_a_signal_invalidates_it() {
         let (provider, window) = provider_with_seeded_cache();
         let snapshot = provider.menu_for_window(&window).unwrap().unwrap();
