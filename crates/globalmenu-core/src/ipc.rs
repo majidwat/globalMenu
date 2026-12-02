@@ -64,6 +64,11 @@ pub enum IpcEvent {
         window_id: String,
         snapshot: Value,
     },
+    MenuActivationRequested {
+        window_id: String,
+        item_id: i32,
+        timestamp: u32,
+    },
     WindowClosed {
         window_id: String,
     },
@@ -141,6 +146,17 @@ mod tests {
         let decoded: IpcEnvelope = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded, envelope);
         assert_eq!(decoded.validate_version(), Ok(()));
+    }
+
+    #[test]
+    fn menu_activation_event_round_trips() {
+        let envelope = IpcEnvelope::event(IpcEvent::MenuActivationRequested {
+            window_id: "window-1".into(),
+            item_id: 23,
+            timestamp: 1234,
+        });
+        let json = serde_json::to_string(&envelope).unwrap();
+        assert_eq!(serde_json::from_str::<IpcEnvelope>(&json).unwrap(), envelope);
     }
 
     #[test]
