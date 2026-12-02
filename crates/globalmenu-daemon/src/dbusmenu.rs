@@ -18,7 +18,8 @@ use std::{
 use zbus::zvariant::OwnedValue;
 
 /// A verified DBusMenu endpoint associated with one tracked window.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DbusMenuEndpoint {
     pub destination: String,
     pub object_path: String,
@@ -65,6 +66,23 @@ impl DbusMenuProvider {
         Ok(())
     }
 
+    /// Register a verified endpoint for every window whose compositor app ID matches.
+    pub fn register_application_endpoint(
+        &self,
+        application_id: impl Into<String>,
+        endpoint: DbusMenuEndpoint,
+    ) -> Result<(), String> {
+        let application_id = application_id.into();
+        if application_id.trim().is_empty() {
+            return Err("application ID must not be empty".into());
+        }
+        self.register_endpoint(format!("app:{application_id}"), endpoint)
+    }
+
+    pub fn unregister_application_endpoint(&self, application_id: &str) -> Result<bool, String> {
+        self.unregister_endpoint(&format!("app:{application_id}"))
+    }
+
     pub fn unregister_endpoint(&self, window_id: &str) -> Result<bool, String> {
         self.endpoints
             .write()
@@ -80,20 +98,24 @@ impl DbusMenuProvider {
     }
 
     fn endpoint(&self, window: &WindowAssociation) -> Result<DbusMenuEndpoint, ProviderError> {
-        self.endpoints
-            .read()
-            .map_err(|_| {
-                Self::error(
-                    ProviderErrorKind::Internal,
-                    "endpoint registry lock is poisoned",
-                )
-            })?
+        let endpoints = self.endpoints.read().map_err(|_| {
+            Self::error(
+                ProviderErrorKind::Internal,
+                "endpoint registry lock is poisoned",
+            )
+        })?;
+        let application_key = window
+            .application
+            .as_ref()
+            .map(|application| format!("app:{}", application.value));
+        endpoints
             .get(&window.window.value)
+            .or_else(|| application_key.as_ref().and_then(|key| endpoints.get(key)))
             .cloned()
             .ok_or_else(|| {
                 Self::error(
                     ProviderErrorKind::StaleTarget,
-                    "No verified DBusMenu endpoint is registered for this window",
+                    "No verified DBusMenu endpoint is registered for this window or application ID",
                 )
             })
     }
