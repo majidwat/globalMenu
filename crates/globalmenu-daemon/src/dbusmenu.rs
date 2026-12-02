@@ -473,6 +473,17 @@ mod tests {
     }
 
     #[test]
+    fn dynamically_registered_endpoint_can_start_and_stop_its_signal_monitor() {
+        let provider = DbusMenuProvider::new();
+        provider.register_endpoint("0xabc", endpoint()).unwrap();
+        let monitor = provider
+            .start_signal_monitor_for_window("0xabc", Arc::new(|_, _| {}))
+            .unwrap()
+            .unwrap();
+        drop(monitor);
+    }
+
+    #[test]
     fn application_endpoint_is_used_when_no_window_specific_binding_exists() {
         let provider = DbusMenuProvider::new();
         provider
