@@ -8,8 +8,8 @@ pub mod protocol;
 pub mod zbus_actions;
 pub mod zbus_transport;
 use globalmenu_core::{
-    ActionRef, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance,
-    MenuSnapshot, MenuSource, MenuIcon, ToggleState,
+    ActionRef, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuIcon, MenuItem, MenuItemKind,
+    MenuProvenance, MenuSnapshot, MenuSource, ToggleState,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
