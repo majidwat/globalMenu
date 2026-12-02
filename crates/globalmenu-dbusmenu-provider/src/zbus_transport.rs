@@ -14,7 +14,12 @@ type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 type WireProperties = BTreeMap<String, OwnedValue>;
 type WirePropertyUpdates = Vec<(i32, WireProperties)>;
 type WirePropertyRemovals = Vec<(i32, Vec<String>)>;
-type WireNode = (i32, WireProperties, Vec<OwnedValue>);
+#[derive(serde::Deserialize, zbus::zvariant::Type, zbus::zvariant::OwnedValue)]
+struct WireNode {
+    id: i32,
+    properties: WireProperties,
+    children: Vec<OwnedValue>,
+}
 type WireLayout = (u32, WireNode);
 
 /// Layout invalidation emitted by DBusMenu.
@@ -185,19 +190,19 @@ fn decode_properties(properties: WireProperties) -> serde_json::Value {
     decoded.into()
 }
 
-fn decode_node((id, properties, children): WireNode) -> TransportResult<DbusMenuNode> {
-    let decoded = decode_properties(properties);
+fn decode_node(node: WireNode) -> TransportResult<DbusMenuNode> {
+    let decoded = decode_properties(node.properties);
 
     let children = children
         .into_iter()
         .map(|child| {
-            let child: WireNode = child.try_into()?;
+            let child = WireNode::try_from(child)?;
             decode_node(child)
         })
         .collect::<TransportResult<Vec<_>>>()?;
 
     Ok(DbusMenuNode {
-        id,
+        id: node.id,
         properties: decoded,
         children,
     })
