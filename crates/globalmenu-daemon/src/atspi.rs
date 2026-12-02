@@ -14,6 +14,7 @@ use globalmenu_core::{
 };
 use std::{future::Future, sync::{Arc, atomic::{AtomicBool, Ordering}}, thread::{self, JoinHandle}, time::Duration};
 use futures_util::StreamExt;
+use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AtspiRoleKind { MenuBar, Menu, MenuItem, CheckMenuItem, RadioMenuItem, Separator, Other }
