@@ -9,8 +9,8 @@ use ::atspi::{AccessibilityConnection, Interface, State, proxy::accessible::Obje
 use futures_util::StreamExt;
 use globalmenu_core::{
     ActionRef, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance,
-    MenuSnapshot, MenuSource, ToggleState,
-    identity::{WindowAssociation, WindowIdentity},
+    MenuSnapshot, MenuSource, ToggleState, WindowIdentity,
+    identity::WindowAssociation,
     provider_error::{ProviderError, ProviderErrorKind},
 };
 use serde_json::Value;
@@ -343,8 +343,10 @@ async fn snapshot_for_pid(
         if object_ref.is_null() {
             continue;
         }
-        let bus_name = object_ref.name_as_str().to_owned();
-        if process_id(&connection, &bus_name).await.ok() == Some(pid) {
+        let Some(bus_name) = object_ref.name_as_str() else {
+            continue;
+        };
+        if process_id(&connection, bus_name).await.ok() == Some(pid) {
             matched = object_ref
                 .into_accessible_proxy(connection.connection())
                 .await
@@ -371,7 +373,10 @@ async fn snapshot_for_pid(
         if object_ref.is_null() {
             continue;
         }
-        let bus_name = object_ref.name_as_str().to_owned();
+        let Some(bus_name) = object_ref.name_as_str() else {
+            continue;
+        };
+        let bus_name = bus_name.to_owned();
         let object_path = object_ref.path_as_str().to_owned();
         if let Ok(proxy) = object_ref
             .into_accessible_proxy(connection.connection())
@@ -435,7 +440,10 @@ async fn snapshot_for_pid(
             if child.is_null() {
                 continue;
             }
-            let child_bus = child.name_as_str().to_owned();
+            let Some(child_bus) = child.name_as_str() else {
+                continue;
+            };
+            let child_bus = child_bus.to_owned();
             let child_path = child.path_as_str().to_owned();
             if let Ok(proxy) = child.into_accessible_proxy(connection.connection()).await {
                 stack.push((proxy, Some(index), child_bus, child_path, depth + 1));
