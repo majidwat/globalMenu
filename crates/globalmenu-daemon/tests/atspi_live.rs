@@ -101,28 +101,6 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         "AT-SPI Object/Cache event monitor did not receive a new GTK state-change event"
     );
 
-    let terminated = std::process::Command::new("kill")
-        .args(["-TERM", &pid.to_string()])
-        .status()
-        .expect("kill utility must be available in the Linux smoke-test environment");
-    assert!(
-        terminated.success(),
-        "GTK fixture process must terminate cleanly"
-    );
-    let disconnect_deadline = Instant::now() + Duration::from_secs(3);
-    while std::process::Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .status()
-        .is_ok_and(|status| status.success())
-        && Instant::now() < disconnect_deadline
-    {
-        thread::sleep(Duration::from_millis(25));
-    }
-    let disconnected = provider
-        .activate(&window, &action)
-        .expect_err("an action owned by an exited application must not be invoked");
-    assert_eq!(disconnected.kind, ProviderErrorKind::Unavailable);
-
     // Linux comm names are limited to 15 bytes; use a bracketed full-command-line
     // match so pkill does not silently miss `at-spi2-registryd`.
     // Restart the accessibility registry while the GTK application remains alive.
@@ -155,6 +133,28 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         find_action(&refreshed.items, "Activate Marker").is_some(),
         "reconnected AT-SPI registry should expose the GTK fixture menu again"
     );
+
+    let terminated = std::process::Command::new("kill")
+        .args(["-TERM", &pid.to_string()])
+        .status()
+        .expect("kill utility must be available in the Linux smoke-test environment");
+    assert!(
+        terminated.success(),
+        "GTK fixture process must terminate cleanly"
+    );
+    let disconnect_deadline = Instant::now() + Duration::from_secs(3);
+    while std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .status()
+        .is_ok_and(|status| status.success())
+        && Instant::now() < disconnect_deadline
+    {
+        thread::sleep(Duration::from_millis(25));
+    }
+    let disconnected = provider
+        .activate(&window, &action)
+        .expect_err("an action owned by an exited application must not be invoked");
+    assert_eq!(disconnected.kind, ProviderErrorKind::Unavailable);
 
     drop(event_monitor);
 }
