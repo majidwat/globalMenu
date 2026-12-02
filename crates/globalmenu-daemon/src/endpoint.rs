@@ -79,23 +79,54 @@ mod tests {
 
     #[test]
     fn rejects_malformed_bus_names_and_object_paths() {
-        for name in ["", "org", "org..App", "org.example App", "1org.example.App", "org.example.App/"] {
-            assert!(validate_dbus_endpoint(name, "/valid/path").is_err(), "{name}");
+        for name in [
+            "",
+            "org",
+            "org..App",
+            "org.example App",
+            "1org.example.App",
+            "org.example.App/",
+        ] {
+            assert!(
+                validate_dbus_endpoint(name, "/valid/path").is_err(),
+                "{name}"
+            );
         }
-        for path in ["", "relative/path", "/trailing/", "/double//slash", "/bad-char!"] {
-            assert!(validate_dbus_endpoint("org.example.App", path).is_err(), "{path}");
+        for path in [
+            "",
+            "relative/path",
+            "/trailing/",
+            "/double//slash",
+            "/bad-char!",
+        ] {
+            assert!(
+                validate_dbus_endpoint("org.example.App", path).is_err(),
+                "{path}"
+            );
         }
     }
 
     #[test]
     fn validates_all_gtk_object_paths() {
-        assert!(validate_gtk_endpoints(
-            "org.example.App", "/org/gtk/Menus", "org.example.App", "/org/gtk/Actions",
-            Some("/org/gtk/WindowActions")
-        ).is_ok());
-        assert!(validate_gtk_endpoints(
-            "org.example.App", "/org/gtk/Menus", "org.example.App", "/org/gtk/Actions",
-            Some("not/an/object/path")
-        ).is_err());
+        assert!(
+            validate_gtk_endpoints(
+                "org.example.App",
+                "/org/gtk/Menus",
+                "org.example.App",
+                "/org/gtk/Actions",
+                Some("/org/gtk/WindowActions")
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_gtk_endpoints(
+                "org.example.App",
+                "/org/gtk/Menus",
+                "org.example.App",
+                "/org/gtk/Actions",
+                Some("not/an/object/path")
+            )
+            .is_err()
+        );
     }
 }
