@@ -298,3 +298,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - The DBusMenu cache-hardening CI run exposed a rustfmt-only layout difference. Applied the exact rustfmt formatting.
 - Corrective commits: `3cdc23b16f61db7ba0224ca38b01922d7c39ef40` (AT-SPI runtime output), `a48524d3f6ff4495ac6f0b7b8dad3e6e3ef1b662` (format).
 - Do not mark either milestone CI-verified until the follow-up runs complete.
+
+- Follow-up formatting verification found the first formatting correction had not matched rustfmt's preferred multiline layout. Corrected the exact formatting in `e87d5277bbc77cd1a2d90b66f085c873dc43f24d`; the next CI run is authoritative.
