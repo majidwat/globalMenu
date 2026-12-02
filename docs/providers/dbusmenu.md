@@ -39,7 +39,7 @@ The daemon keeps one decoded tree and revision per verified endpoint.
 - `LayoutUpdated(revision, parent_id)` requests only the invalidated subtree using `GetLayout(parent_id, -1, [], 0)`. The returned node must match the requested parent and revision. Only that parent's children are replaced in the cached tree.
 - A missing parent, invalid parent ID, mismatched revision, failed subtree fetch, or malformed delta falls back to a full root-layout refresh. Stale data is exposed as partial until refresh succeeds.
 - A valid property delta or subtree splice is normalized and published immediately through the daemon's `MenuUpdated` event without fetching the entire menu.
-- Window endpoint removal also releases its associated cache. Signal monitors reconnect with bounded backoff and are stopped/joined on endpoint or daemon shutdown.
+- Every successful signal-monitor connection/reconnection emits an internal resync request. The daemon marks the endpoint cache stale and fetches a fresh root layout, preventing changes missed during a bus disconnect from leaving a permanently stale menu. Window endpoint removal also releases its associated cache. Signal monitors reconnect with bounded backoff and are stopped/joined on endpoint or daemon shutdown.
 
 The subtree operation updates only the children of the reported parent; it does not fabricate nodes or infer changes outside the subtree returned by the service.
 
