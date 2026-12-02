@@ -55,8 +55,8 @@ fn normalize_node(node: &DbusMenuNode) -> MenuItem {
     let children_display = string_property(properties, "children-display");
     let is_separator = item_type.as_deref() == Some("separator");
     let has_children = !node.children.is_empty();
-    let is_submenu = !is_separator
-        && (has_children || children_display.as_deref() == Some("submenu"));
+    let is_submenu =
+        !is_separator && (has_children || children_display.as_deref() == Some("submenu"));
     let kind = if is_separator {
         MenuItemKind::Separator
     } else if is_submenu {
@@ -117,7 +117,9 @@ fn shortcut_property(properties: &Value) -> Option<String> {
     let shortcut = properties.get("shortcut")?.as_array()?;
     let first = shortcut.first()?.as_array()?;
     let parts: Option<Vec<&str>> = first.iter().map(Value::as_str).collect();
-    parts.map(|parts| parts.join("+")).filter(|value| !value.is_empty())
+    parts
+        .map(|parts| parts.join("+"))
+        .filter(|value| !value.is_empty())
 }
 
 /// DBusMenu labels use underscore mnemonic markers; doubled underscores escape.
