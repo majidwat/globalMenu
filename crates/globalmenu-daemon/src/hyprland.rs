@@ -521,7 +521,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
-            HyprlandEvent::ActiveWindowChanged
+            HyprlandEvent::ActiveWindowChanged("0x1234".into())
         );
         assert_eq!(
             receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
