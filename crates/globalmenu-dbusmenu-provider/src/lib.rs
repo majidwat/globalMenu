@@ -118,6 +118,24 @@ impl DbusMenuCache {
         self.refresh_required
     }
 
+    /// Decode and apply a live ItemsPropertiesUpdated D-Bus signal message.
+    pub fn apply_items_properties_signal_message(
+        &mut self,
+        message: &zbus::message::Message,
+    ) -> Result<PropertyUpdateResult, Box<dyn std::error::Error + Send + Sync>> {
+        let signal = zbus_transport::decode_items_properties_updated(message)?;
+        Ok(self.apply_property_signal(&signal))
+    }
+
+    /// Decode a live LayoutUpdated D-Bus signal and invalidate the cached layout.
+    pub fn apply_layout_signal_message(
+        &mut self,
+        message: &zbus::message::Message,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        let signal = zbus_transport::decode_layout_updated(message)?;
+        Ok(self.apply_layout_invalidation(signal))
+    }
+
     pub fn apply_property_signal(
         &mut self,
         signal: &zbus_transport::ItemsPropertiesUpdated,
