@@ -336,8 +336,13 @@ impl GtkProvider {
                                             Self::start_linked_groups(&mut transport, root_group);
                                         match start_result {
                                             Ok(mut menus) => {
-                                                if let Ok(mut cache) = thread_menu_cache.write() {
-                                                    cache.insert(callback_key.clone(), menus.clone());
+                                                if let Ok(mut cache) =
+                                                    thread_menu_cache.write()
+                                                {
+                                                    cache.insert(
+                                                        callback_key.clone(),
+                                                        menus.clone(),
+                                                    );
                                                 }
                                                 stream_connected = true;
                                                 retry_delay = Duration::from_secs(2);
@@ -353,7 +358,7 @@ impl GtkProvider {
                                                                 changes,
                                                             )
                                                             .and_then(|()| {
-                                                                Self::start_additional_linked_groups(
+                                                                Self::subscribe_new_groups(
                                                                     &mut transport,
                                                                     &mut updated,
                                                                     &mut started,
