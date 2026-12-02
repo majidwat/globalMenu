@@ -36,9 +36,7 @@ fn gtk_endpoint_from_x11_properties(
         return None;
     }
     let destination = properties.get("_GTK_UNIQUE_BUS_NAME")?.clone();
-    let app_actions_object_path = properties
-        .get("_GTK_APPLICATION_OBJECT_PATH")?
-        .clone();
+    let app_actions_object_path = properties.get("_GTK_APPLICATION_OBJECT_PATH")?.clone();
     let menu_object_path = properties
         .get("_GTK_MENUBAR_OBJECT_PATH")
         .or_else(|| properties.get("_GTK_APP_MENU_OBJECT_PATH"))?
