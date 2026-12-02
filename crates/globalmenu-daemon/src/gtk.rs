@@ -354,7 +354,8 @@ impl GtkProvider {
                                                                     cache
                                                                         .get_mut(&callback_key)
                                                                         .map(|graph| {
-                                                                            apply_menu_changes(graph, changes).is_ok()
+                                                                            apply_menu_changes(graph, changes)
+                                                                                .is_ok()
                                                                         })
                                                                 })
                                                                 .unwrap_or(false);
@@ -367,32 +368,44 @@ impl GtkProvider {
                                                             on_changed(callback_key.clone());
                                                         }
                                                         Err(error) => {
-                                                            if let Ok(mut cache) = thread_menu_cache.write() {
+                                                            if let Ok(mut cache) =
+                                                                thread_menu_cache.write()
+                                                            {
                                                                 cache.remove(&callback_key);
                                                             }
-                                                            eprintln!("GTK menu signal decode failed for {callback_key}: {error}");
+                                                            eprintln!(
+                                                                "GTK menu signal decode failed for {callback_key}: {error}"
+                                                            );
                                                             on_changed(callback_key.clone());
                                                         }
                                                     }
                                                 }
                                             }
                                             Err(error) => {
-                                                eprintln!("GTK menu subscription Start failed for {callback_key}: {error}");
+                                                eprintln!(
+                                                    "GTK menu subscription Start failed for {callback_key}: {error}"
+                                                );
                                             }
                                         }
                                         if !groups.is_empty()
                                             && let Err(error) = transport.end(&groups)
                                         {
-                                            eprintln!("GTK menu subscription End failed for {callback_key}: {error}");
+                                            eprintln!(
+                                                "GTK menu subscription End failed for {callback_key}: {error}"
+                                            );
                                         }
                                     }
                                     Err(error) => {
-                                        eprintln!("GTK menu signal subscription failed for {callback_key}: {error}");
+                                        eprintln!(
+                                            "GTK menu signal subscription failed for {callback_key}: {error}"
+                                        );
                                     }
                                 }
                             }
                             Err(error) => {
-                                eprintln!("GTK menu signal connection failed for {callback_key}: {error}");
+                                eprintln!(
+                                    "GTK menu signal connection failed for {callback_key}: {error}"
+                                );
                             }
                         }
                         if let Ok(mut active) = thread_connection.lock() {
