@@ -56,7 +56,9 @@ impl DbusMenuProvider {
             .write()
             .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())?;
         if endpoints.contains_key(&window_id) {
-            return Err(format!("DBusMenu endpoint for window {window_id} is already registered"));
+            return Err(format!(
+                "DBusMenu endpoint for window {window_id} is already registered"
+            ));
         }
         endpoints.insert(window_id, endpoint);
         Ok(())
@@ -79,13 +81,20 @@ impl DbusMenuProvider {
     fn endpoint(&self, window: &WindowAssociation) -> Result<DbusMenuEndpoint, ProviderError> {
         self.endpoints
             .read()
-            .map_err(|_| Self::error(ProviderErrorKind::Internal, "endpoint registry lock is poisoned"))?
+            .map_err(|_| {
+                Self::error(
+                    ProviderErrorKind::Internal,
+                    "endpoint registry lock is poisoned",
+                )
+            })?
             .get(&window.window.value)
             .cloned()
-            .ok_or_else(|| Self::error(
-                ProviderErrorKind::StaleTarget,
-                "No verified DBusMenu endpoint is registered for this window",
-            ))
+            .ok_or_else(|| {
+                Self::error(
+                    ProviderErrorKind::StaleTarget,
+                    "No verified DBusMenu endpoint is registered for this window",
+                )
+            })
     }
 
     fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
@@ -93,11 +102,8 @@ impl DbusMenuProvider {
     }
 
     fn transport(endpoint: &DbusMenuEndpoint) -> Result<ZbusDbusMenuTransport, ProviderError> {
-        ZbusDbusMenuTransport::session(
-            endpoint.destination.clone(),
-            endpoint.object_path.clone(),
-        )
-        .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))
+        ZbusDbusMenuTransport::session(endpoint.destination.clone(), endpoint.object_path.clone())
+            .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))
     }
 
     fn fetch_snapshot(
@@ -161,9 +167,10 @@ impl MenuProvider for DbusMenuProvider {
                 "Action reference belongs to a different provider",
             ));
         }
-        let item_id = action.action_id.parse::<i32>().map_err(|error| {
-            Self::error(ProviderErrorKind::InvalidData, error.to_string())
-        })?;
+        let item_id = action
+            .action_id
+            .parse::<i32>()
+            .map_err(|error| Self::error(ProviderErrorKind::InvalidData, error.to_string()))?;
         let endpoint = self.endpoint(window)?;
         let transport = Self::transport(&endpoint)?;
         let timestamp = SystemTime::now()
@@ -209,17 +216,19 @@ mod tests {
         assert!(provider.register_endpoint("window-1", endpoint()).is_ok());
         assert_eq!(provider.endpoint_count().unwrap(), 1);
         assert!(provider.register_endpoint("window-1", endpoint()).is_err());
-        assert!(provider
-            .register_endpoint(
-                "",
-                DbusMenuEndpoint {
-                    destination: String::new(),
-                    object_path: String::new(),
-                    application_id: None,
-                    application_name: None,
-                }
-            )
-            .is_err());
+        assert!(
+            provider
+                .register_endpoint(
+                    "",
+                    DbusMenuEndpoint {
+                        destination: String::new(),
+                        object_path: String::new(),
+                        application_id: None,
+                        application_name: None,
+                    }
+                )
+                .is_err()
+        );
         assert!(provider.unregister_endpoint("window-1").unwrap());
         assert_eq!(provider.endpoint_count().unwrap(), 0);
     }
