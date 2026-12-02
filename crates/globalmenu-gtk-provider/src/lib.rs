@@ -31,6 +31,8 @@ pub struct GtkMenuEntry {
     pub label: Option<String>,
     /// Fully qualified GTK action name, e.g. app.open or win.close.
     pub action: Option<String>,
+    /// Optional boolean-state action used to signal that a dynamic submenu is opening/closing.
+    pub submenu_action: Option<String>,
     pub target: Option<Value>,
     /// State from org.gtk.Actions Describe/DescribeAll, if available.
     pub action_enabled: Option<bool>,
@@ -140,7 +142,7 @@ fn normalize_entry(entry: &GtkMenuEntry) -> MenuItem {
         id: entry.id.clone(),
         kind,
         label: entry.label.clone().unwrap_or_default(),
-        enabled: entry.action_enabled.unwrap_or(false),
+        enabled: entry.action_enabled.unwrap_or(entry.link.is_some()),
         visible: entry.visible,
         accelerator: entry.accelerator.clone(),
         toggle,
