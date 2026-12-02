@@ -149,18 +149,18 @@ fn gtk_actions_transport_lists_describes_activates_and_sets_state() {
         .build()
         .unwrap();
 
-    let transport =
-        ZbusGtkActionsTransport::session("org.example.GlobalMenuGtkActionsTest", "/org/example/Actions")
-            .unwrap();
+    let transport = ZbusGtkActionsTransport::session(
+        "org.example.GlobalMenuGtkActionsTest",
+        "/org/example/Actions",
+    )
+    .unwrap();
     assert_eq!(transport.list().unwrap(), vec!["quit", "toggle"]);
     let quit = transport.describe("quit").unwrap();
     assert!(quit.enabled);
     assert_eq!(quit.parameter_type, None);
     assert!(quit.state.is_empty());
 
-    transport
-        .activate("quit", None, BTreeMap::new())
-        .unwrap();
+    transport.activate("quit", None, BTreeMap::new()).unwrap();
     transport
         .set_state(
             "toggle",
