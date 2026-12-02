@@ -8,3 +8,4 @@ repository.workspace = true
 [dependencies]
 globalmenu-core = { path = "../globalmenu-core" }
 serde_json.workspace = true
+zbus = { version = "5", features = ["blocking"] }
