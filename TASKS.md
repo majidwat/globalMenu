@@ -266,3 +266,14 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - [x] Apply both exact rustfmt suggestions for the new property decoder tests (blank-line normalization and wrapped wide-integer assertion). **Evidence:** commit `1b5ad2a54992aa3aef87008f2cb84f5a61a55f69`; CI run 46837531304 PASS.
 
 - [x] Reconcile the DBusMenu protocol checklist with the now-verified `aas` shortcut, `ay` icon-data, and i64 property decoder; explicitly keep frontend icon rendering and live D-Bus fixtures open. **Evidence:** CI run 46837531304 PASS.
+
+
+## Latest implementation log — 2026-12-02
+
+### Endpoint validation hardening
+- [x] Apply the shared D-Bus well-known/unique bus-name and object-path validator at DBusMenu provider registration time. Invalid names and paths are rejected before they enter the endpoint registry; regression tests cover malformed bus names and relative paths.
+- [x] Apply the shared GTK menu/actions endpoint validator at GTK provider registration time, including the optional window-actions object path. Regression tests cover malformed action destinations and malformed optional paths.
+- [ ] Verify the two endpoint-hardening commits in GitHub Actions before marking this milestone CI-complete.
+- Commits: `8b51a6f2fb82385c9ee7acbd649155a135c11b1a` (DBusMenu), `7668e48e13472011142cd9f206d18ffea3745d0d` (GTK).
+- CI: [DBusMenu endpoint validation](https://github.com/majidwat/globalMenu/actions/runs/46838369941), [GTK endpoint validation](https://github.com/majidwat/globalMenu/actions/runs/46838377084).
+- Remaining major work is unchanged: live DBusMenu signal subscription/cache fan-out, mock D-Bus protocol fixtures, automatic X11 registrar integration, Wayland-native discovery, full AT-SPI provider, and live desktop acceptance tests.
