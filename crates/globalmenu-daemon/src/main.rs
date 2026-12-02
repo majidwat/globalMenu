@@ -252,7 +252,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .focused_window()
             .ok()
             .flatten()
-            .map(|window| window.window.value);
+            .map(|window| window.value);
         let event_handler: Arc<dyn Fn(HyprlandEvent) + Send + Sync> = Arc::new(move |event| {
             match event {
                 HyprlandEvent::ActiveWindowChanged(address) => {
