@@ -101,8 +101,10 @@ application exports the relevant D-Bus interfaces; it does not prove menu
 completeness or that every action behaves correctly.
 
 Automated tests use mock session-bus services to verify discovery, menu/action
-transport, submenu state transitions, and incremental menu deltas. A live
-LibreOffice/GTK desktop session has not been available in the implementation
-environment, so no real-application compatibility result is claimed. Run the
-diagnostic with LibreOffice focused and record its exact version and output
-before marking that acceptance test complete.
+transport, submenu state transitions, and incremental menu deltas. The GTK
+Provider Validation workflow also installs the distribution's real LibreOffice
+GTK VCL backend, owns the canonical AppMenu registrar name, launches Writer under
+Xvfb, discovers its real X11 window, and checks the exported `org.gtk.Menus`
+`Start` and per-window `org.gtk.Actions` `List` / `DescribeAll` methods. Run the
+same check on a user's interactive desktop with `bash scripts/gtk-live-check.sh
+--active` to validate the installed compositor/session combination as well.
