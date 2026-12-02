@@ -168,7 +168,11 @@ impl GtkProvider {
             .iter()
             .map(|(key, endpoint)| (key.clone(), endpoint.clone()))
             .collect::<Vec<_>>();
-        Self::start_signal_monitors_for_endpoints(endpoints, on_changed, Arc::clone(&self.menu_cache))
+        Self::start_signal_monitors_for_endpoints(
+            endpoints,
+            on_changed,
+            Arc::clone(&self.menu_cache),
+        )
     }
 
     /// Start reconnecting signal monitors for one dynamically discovered window.
@@ -184,7 +188,11 @@ impl GtkProvider {
             .get(key)
             .cloned()
             .ok_or_else(|| format!("GTK endpoint {key} is not registered"))?;
-        Self::start_signal_monitors_for_endpoints(vec![(key.to_owned(), endpoint)], on_changed, Arc::clone(&self.menu_cache))
+        Self::start_signal_monitors_for_endpoints(
+            vec![(key.to_owned(), endpoint)],
+            on_changed,
+            Arc::clone(&self.menu_cache),
+        )
     }
 
     fn start_signal_monitors_for_endpoints(
@@ -465,7 +473,12 @@ impl GtkProvider {
         let key = self
             .endpoint_key(window)
             .map_err(|error| Self::error(ProviderErrorKind::Internal, error))?
-            .ok_or_else(|| Self::error(ProviderErrorKind::StaleTarget, "GTK endpoint key disappeared"))?;
+            .ok_or_else(|| {
+                Self::error(
+                    ProviderErrorKind::StaleTarget,
+                    "GTK endpoint key disappeared",
+                )
+            })?;
         let menus = self.menu_graph_for(&key, endpoint)?;
         let entries = globalmenu_gtk_provider::protocol::decode_menu_graph(
             &menus,
@@ -499,7 +512,12 @@ impl GtkProvider {
                 .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
             self.menu_cache
                 .write()
-                .map_err(|_| Self::error(ProviderErrorKind::Internal, "GTK menu cache lock is poisoned"))?
+                .map_err(|_| {
+                    Self::error(
+                        ProviderErrorKind::Internal,
+                        "GTK menu cache lock is poisoned",
+                    )
+                })?
                 .remove(&key);
         }
 
@@ -634,7 +652,12 @@ impl GtkProvider {
         if let Some(menus) = self
             .menu_cache
             .read()
-            .map_err(|_| Self::error(ProviderErrorKind::Internal, "GTK menu cache lock is poisoned"))?
+            .map_err(|_| {
+                Self::error(
+                    ProviderErrorKind::Internal,
+                    "GTK menu cache lock is poisoned",
+                )
+            })?
             .get(key)
             .cloned()
         {
@@ -1245,18 +1268,9 @@ mod tests {
             "app:org.example.App"
         );
 
-        let replacement_label = ZValue::new("Close".to_owned())
-            .try_into_owned()
-            .unwrap();
-        let replacement_item =
-            BTreeMap::from([("label".into(), replacement_label)]);
-        let changes = vec![(
-            0_u32,
-            0_u32,
-            0_u32,
-            1_u32,
-            vec![replacement_item],
-        )];
+        let replacement_label = ZValue::new("Close".to_owned()).try_into_owned().unwrap();
+        let replacement_item = BTreeMap::from([("label".into(), replacement_label)]);
+        let changes = vec![(0_u32, 0_u32, 0_u32, 1_u32, vec![replacement_item])];
         service
             .emit_signal(
                 None::<&str>,
@@ -1270,7 +1284,10 @@ mod tests {
             receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
             "app:org.example.App"
         );
-        let updated = provider.menu_for_window(&application_window()).unwrap().unwrap();
+        let updated = provider
+            .menu_for_window(&application_window())
+            .unwrap()
+            .unwrap();
         assert_eq!(updated.items[0].label, "Close");
         // The menu read consumed the monitor's incrementally updated cache.
         assert_eq!(*menu_calls.started.lock().unwrap(), vec![vec![0]]);
