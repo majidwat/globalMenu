@@ -197,16 +197,12 @@ fn discovers_x11_endpoint_from_canonical_appmenu_registrar() {
         .unwrap()
         .name("com.canonical.AppMenu.Registrar")
         .unwrap()
-        .serve_at(
-            "/com/canonical/AppMenu/Registrar",
-            MockAppMenuRegistrar,
-        )
+        .serve_at("/com/canonical/AppMenu/Registrar", MockAppMenuRegistrar)
         .unwrap()
         .build()
         .unwrap();
 
-    let (destination, object_path) =
-        ZbusDbusMenuTransport::discover_x11_window(42).unwrap();
+    let (destination, object_path) = ZbusDbusMenuTransport::discover_x11_window(42).unwrap();
     assert_eq!(destination, "com.example.Editor");
     assert_eq!(object_path, "/com/example/Menu");
 
