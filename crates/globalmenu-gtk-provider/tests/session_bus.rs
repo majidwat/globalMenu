@@ -52,8 +52,8 @@ impl MockDiscoverMenus {
 
 #[test]
 fn discovers_application_menu_from_standard_gapplication_export_path() {
-    let application_id = "org.example.GlobalMenuGtkDiscoverTest";
-    let menu_path = "/org/example/GlobalMenuGtkDiscoverTest/menus/menubar";
+    let application_id = "org.example.Global-MenuGtkDiscoverTest";
+    let menu_path = "/org/example/Global_MenuGtkDiscoverTest/menus/MenuBar";
     let service = Builder::session()
         .unwrap()
         .name(application_id)
@@ -72,7 +72,7 @@ fn discovers_application_menu_from_standard_gapplication_export_path() {
     assert!(discovered.destination.starts_with(':'));
     assert_eq!(
         discovered.application_object_path,
-        "/org/example/GlobalMenuGtkDiscoverTest"
+        "/org/example/Global_MenuGtkDiscoverTest"
     );
     assert_eq!(discovered.menu_object_path, menu_path);
     drop(service);
