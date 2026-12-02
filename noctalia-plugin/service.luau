@@ -4,6 +4,7 @@
 
 local subscription = nil
 local refreshPending = false
+local refreshAgain = false
 
 local function publishError(message)
   noctalia.state.set("globalmenu.error", message)
@@ -11,6 +12,7 @@ end
 
 local function refresh()
   if refreshPending then
+    refreshAgain = true
     return
   end
   refreshPending = true
@@ -31,10 +33,18 @@ local function refresh()
     end
     noctalia.state.set("globalmenu.snapshot", snapshot)
     noctalia.state.set("globalmenu.error", nil)
+    if refreshAgain then
+      refreshAgain = false
+      refresh()
+    end
   end, 4000)
   if not accepted then
     refreshPending = false
     publishError("Could not start globalmenuctl. Check that it is installed and in PATH.")
+    if refreshAgain then
+      refreshAgain = false
+      refresh()
+    end
   end
 end
 
