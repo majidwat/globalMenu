@@ -13,7 +13,7 @@ use globalmenu_gtk_provider::{
     GtkActionMetadata, apply_action_metadata, normalize_menu,
     protocol::{GtkAttribute, GtkMenuTransport, GtkWireMenu},
     zbus_actions::{ZbusConnection, ZbusGtkActionsTransport, decode_changed},
-    zbus_transport::ZbusGtkMenuTransport,
+    zbus_transport::{ZbusGtkMenuTransport, decode_menu_changed},
 };
 use serde_json::Value;
 use std::{
@@ -255,6 +255,81 @@ impl GtkProvider {
                     thread: Some(monitor_thread),
                 });
             }
+
+            let menu_destination = endpoint.menu_destination.clone();
+            let menu_object_path = endpoint.menu_object_path.clone();
+            let on_changed = Arc::clone(&on_changed);
+            let stop = Arc::new(AtomicBool::new(false));
+            let connection = Arc::new(Mutex::new(None));
+            let thread_stop = Arc::clone(&stop);
+            let thread_connection = Arc::clone(&connection);
+            let thread_name = format!("gtk-menus-{}", key.replace(':', "-"));
+            let monitor_thread = thread::Builder::new()
+                .name(thread_name)
+                .spawn(move || {
+                    let mut retry_delay = Duration::from_secs(2);
+                    loop {
+                        if thread_stop.load(Ordering::Acquire) {
+                            break;
+                        }
+                        let mut stream_connected = false;
+                        match ZbusGtkMenuTransport::session(
+                            menu_destination.clone(),
+                            menu_object_path.clone(),
+                        ) {
+                            Ok(transport) => {
+                                if thread_stop.load(Ordering::Acquire) {
+                                    break;
+                                }
+                                if let Ok(mut active) = thread_connection.lock() {
+                                    *active = Some(transport.connection_handle());
+                                }
+                                match transport.receive_changed() {
+                                    Ok(signals) => {
+                                        stream_connected = true;
+                                        retry_delay = Duration::from_secs(2);
+                                        for message in signals {
+                                            if thread_stop.load(Ordering::Acquire) {
+                                                break;
+                                            }
+                                            match decode_menu_changed(&message) {
+                                                Ok(_changes) => on_changed(key.clone()),
+                                                Err(error) => {
+                                                    eprintln!("GTK menu signal decode failed for {key}: {error}");
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Err(error) => {
+                                        eprintln!("GTK menu signal subscription failed for {key}: {error}");
+                                    }
+                                }
+                            }
+                            Err(error) => {
+                                eprintln!("GTK menu signal connection failed for {key}: {error}");
+                            }
+                        }
+                        if let Ok(mut active) = thread_connection.lock() {
+                            active.take();
+                        }
+                        if thread_stop.load(Ordering::Acquire) {
+                            break;
+                        }
+                        if stream_connected {
+                            thread::park_timeout(Duration::from_secs(1));
+                        } else {
+                            thread::park_timeout(retry_delay);
+                            retry_delay =
+                                retry_delay.saturating_mul(2).min(Duration::from_secs(30));
+                        }
+                    }
+                })
+                .map_err(|error| error.to_string())?;
+            monitors.push(GtkSignalMonitor {
+                stop,
+                connection,
+                thread: Some(monitor_thread),
+            });
         }
         Ok(monitors)
     }
