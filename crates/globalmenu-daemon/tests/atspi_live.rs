@@ -7,10 +7,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn find_action<'a>(
-    items: &'a [globalmenu_core::MenuItem],
+fn find_action(
+    items: &[globalmenu_core::MenuItem],
     label: &str,
-) -> Option<&'a globalmenu_core::MenuItem> {
+) -> Option<&globalmenu_core::MenuItem> {
     for item in items {
         if item.label == label && item.action.is_some() {
             return Some(item);
