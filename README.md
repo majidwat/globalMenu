@@ -92,6 +92,12 @@ globalmenuctl focused
 globalmenuctl snapshot
 ```
 
+Every successful main-branch CI run publishes a `globalmenu-linux-x86_64`
+artifact containing both binaries for 14 days. Open the corresponding
+[GitHub Actions run](https://github.com/majidwat/globalMenu/actions) and download
+the artifact from its **Artifacts** section. This is a Linux x86_64 build, not a
+multi-distribution package.
+
 ### Application endpoint configuration
 
 The daemon reads `$XDG_CONFIG_HOME/globalmenu/config.json`, or
