@@ -2,6 +2,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+static gboolean toggle_sensitive(gpointer user_data) {
+    static gboolean enabled = TRUE;
+    GtkWidget *item = GTK_WIDGET(user_data);
+    enabled = !enabled;
+    gtk_widget_set_sensitive(item, enabled);
+    return G_SOURCE_CONTINUE;
+}
+
 static void on_activate(GtkMenuItem *item, gpointer user_data) {
     (void)item;
     (void)user_data;
@@ -29,6 +37,7 @@ int main(int argc, char **argv) {
     GtkWidget *item = gtk_menu_item_new_with_label("Activate Marker");
     g_signal_connect(item, "activate", G_CALLBACK(on_activate), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu_bar), item);
+    g_timeout_add(500, toggle_sensitive, item);
     gtk_box_pack_start(GTK_BOX(box), menu_bar, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(window), box);
 
