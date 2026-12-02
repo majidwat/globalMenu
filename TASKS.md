@@ -261,6 +261,6 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - [x] Apply the exact rustfmt correction reported by registrar test CI (extra blank line only); no logic changed. **Evidence:** commit `eff0528a36cc914750c3f9ddd998d67dce04f6e3`; CI run 46837168720 PASS.
 
 
-| 2026-12-02 | ChatGPT-assisted implementation | Extended DBusMenu property decoding to preserve `aas` shortcut arrays, `ay` icon-data bytes, and 64-bit integer properties; added typed regression fixture coverage | CI pending; no live application fixture yet | `0785f2a63936f9fe739e56816cf7cf5678ab9bc4` | Protocol property coverage expanded; live D-Bus service fixture remains open |
+| 2026-12-02 | ChatGPT-assisted implementation | Extended DBusMenu property decoding to preserve `aas` shortcut arrays, `ay` icon-data bytes, and 64-bit integer properties; added typed regression fixture coverage | CI run 46837531304 PASS: format, Clippy, workspace tests, docs, Linux release binaries/artifact upload, Noctalia manifest/config validation, and Luau compilation; no live application fixture yet | `0785f2a63936f9fe739e56816cf7cf5678ab9bc4`, `1b5ad2a54992aa3aef87008f2cb84f5a61a55f69` | Property decoding CI-verified; live D-Bus service fixture remains open |
 
-- [x] Apply both exact rustfmt suggestions for the new property decoder tests (blank-line normalization and wrapped wide-integer assertion). **Evidence:** commit `1b5ad2a54992aa3aef87008f2cb84f5a61a55f69`; CI pending.
+- [x] Apply both exact rustfmt suggestions for the new property decoder tests (blank-line normalization and wrapped wide-integer assertion). **Evidence:** commit `1b5ad2a54992aa3aef87008f2cb84f5a61a55f69`; CI run 46837531304 PASS.
