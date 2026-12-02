@@ -11,7 +11,7 @@ use globalmenu_core::{
     provider_error::{ProviderError, ProviderErrorKind},
 };
 use globalmenu_dbusmenu_provider::{
-    normalize_layout,
+    DbusMenuCache, DbusMenuNode, normalize_layout,
     zbus_transport::{
         DbusMenuEvent, DbusMenuSignal, ZbusConnection, ZbusDbusMenuTransport, decode_signal,
     },
@@ -146,12 +146,14 @@ fn spawn_signal_monitor(
 #[derive(Default)]
 pub struct DbusMenuProvider {
     endpoints: RwLock<HashMap<String, DbusMenuEndpoint>>,
+    caches: Mutex<HashMap<String, DbusMenuCache>>,
 }
 
 impl DbusMenuProvider {
     pub fn new() -> Self {
         Self {
             endpoints: RwLock::new(HashMap::new()),
+            caches: Mutex::new(HashMap::new()),
         }
     }
 
@@ -200,10 +202,16 @@ impl DbusMenuProvider {
     }
 
     pub fn unregister_endpoint(&self, window_id: &str) -> Result<bool, String> {
-        self.endpoints
+        let removed = self
+            .endpoints
             .write()
             .map(|mut endpoints| endpoints.remove(window_id).is_some())
-            .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())
+            .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())?;
+        self.caches
+            .lock()
+            .map_err(|_| "DBusMenu cache lock is poisoned".to_owned())?
+            .remove(window_id);
+        Ok(removed)
     }
 
     /// Resolve the exact endpoint registry key selected for a tracked window.
@@ -267,7 +275,10 @@ impl DbusMenuProvider {
             .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())
     }
 
-    fn endpoint(&self, window: &WindowAssociation) -> Result<DbusMenuEndpoint, ProviderError> {
+    fn endpoint_entry(
+        &self,
+        window: &WindowAssociation,
+    ) -> Result<(String, DbusMenuEndpoint), ProviderError> {
         let endpoints = self.endpoints.read().map_err(|_| {
             Self::error(
                 ProviderErrorKind::Internal,
@@ -278,16 +289,33 @@ impl DbusMenuProvider {
             .application
             .as_ref()
             .map(|application| format!("app:{}", application.value));
-        endpoints
-            .get(&window.window.value)
-            .or_else(|| application_key.as_ref().and_then(|key| endpoints.get(key)))
-            .cloned()
+        let (key, endpoint) = endpoints
+            .get_key_value(&window.window.value)
+            .or_else(|| application_key.as_ref().and_then(|key| endpoints.get_key_value(key)))
             .ok_or_else(|| {
                 Self::error(
                     ProviderErrorKind::StaleTarget,
                     "No verified DBusMenu endpoint is registered for this window or application ID",
                 )
-            })
+            })?;
+        Ok((key.clone(), endpoint.clone()))
+    }
+
+    fn endpoint(&self, window: &WindowAssociation) -> Result<DbusMenuEndpoint, ProviderError> {
+        self.endpoint_entry(window).map(|(_, endpoint)| endpoint)
+    }
+
+    fn snapshot_for_window(
+        mut snapshot: MenuSnapshot,
+        window: &WindowAssociation,
+    ) -> MenuSnapshot {
+        snapshot.window = Some(WindowIdentity {
+            tracker: window.window.tracker.clone(),
+            id: window.window.value.clone(),
+            title: window.title.clone(),
+            activated: window.focused,
+        });
+        snapshot
     }
 
     fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
@@ -300,6 +328,8 @@ impl DbusMenuProvider {
     }
 
     fn fetch_snapshot(
+        &self,
+        endpoint_key: &str,
         endpoint: &DbusMenuEndpoint,
         window: &WindowAssociation,
     ) -> Result<MenuSnapshot, ProviderError> {
@@ -307,20 +337,90 @@ impl DbusMenuProvider {
         let (revision, root) = transport
             .get_layout(0, -1, &[], 0)
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
-        let mut snapshot = normalize_layout(
+        if root.id != 0 {
+            return Err(Self::error(
+                ProviderErrorKind::InvalidData,
+                "DBusMenu GetLayout root node ID must be zero",
+            ));
+        }
+        let cache = DbusMenuCache::new(
             endpoint.application_id.clone(),
             endpoint.application_name.clone(),
-            &root.children,
+            root.children,
             revision,
             true,
         );
-        snapshot.window = Some(WindowIdentity {
-            tracker: window.window.tracker.clone(),
-            id: window.window.value.clone(),
-            title: window.title.clone(),
-            activated: window.focused,
-        });
+        let snapshot = Self::snapshot_for_window(cache.snapshot(), window);
+        self.caches
+            .lock()
+            .map_err(|_| Self::error(ProviderErrorKind::Internal, "DBusMenu cache lock is poisoned"))?
+            .insert(endpoint_key.to_owned(), cache);
         Ok(snapshot)
+    }
+
+    fn apply_signal(
+        &self,
+        window: &WindowAssociation,
+        signal: &DbusMenuSignal,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        let (endpoint_key, endpoint) = self.endpoint_entry(window)?;
+        match signal {
+            DbusMenuSignal::ItemsPropertiesUpdated(delta) => {
+                let mut caches = self.caches.lock().map_err(|_| {
+                    Self::error(ProviderErrorKind::Internal, "DBusMenu cache lock is poisoned")
+                })?;
+                let Some(cache) = caches.get_mut(&endpoint_key) else {
+                    return Ok(None);
+                };
+                let result = cache.apply_property_signal(delta);
+                if result.unknown_nodes > 0 || cache.refresh_required() {
+                    return Ok(None);
+                }
+                Ok(Some(Self::snapshot_for_window(cache.snapshot(), window)))
+            }
+            DbusMenuSignal::LayoutUpdated(delta) => {
+                if delta.parent_id < 0 {
+                    if let Ok(mut caches) = self.caches.lock()
+                        && let Some(cache) = caches.get_mut(&endpoint_key)
+                    {
+                        cache.mark_stale();
+                    }
+                    return Ok(None);
+                }
+                {
+                    let mut caches = self.caches.lock().map_err(|_| {
+                        Self::error(ProviderErrorKind::Internal, "DBusMenu cache lock is poisoned")
+                    })?;
+                    let Some(cache) = caches.get_mut(&endpoint_key) else {
+                        return Ok(None);
+                    };
+                    if delta.revision == cache.revision() && !cache.refresh_required() {
+                        return Ok(Some(Self::snapshot_for_window(cache.snapshot(), window)));
+                    }
+                    cache.mark_stale();
+                }
+
+                let transport = Self::transport(&endpoint)?;
+                let (revision, subtree) = match transport.get_layout(delta.parent_id, -1, &[], 0) {
+                    Ok(layout) => layout,
+                    Err(_) => return Ok(None),
+                };
+                if revision != delta.revision || subtree.id != delta.parent_id {
+                    return Ok(None);
+                }
+                let mut caches = self.caches.lock().map_err(|_| {
+                    Self::error(ProviderErrorKind::Internal, "DBusMenu cache lock is poisoned")
+                })?;
+                let Some(cache) = caches.get_mut(&endpoint_key) else {
+                    return Ok(None);
+                };
+                if !cache.replace_subtree(delta.parent_id, subtree, revision, true) {
+                    return Ok(None);
+                }
+                Ok(Some(Self::snapshot_for_window(cache.snapshot(), window)))
+            }
+            DbusMenuSignal::ItemActivationRequested(_) => Ok(None),
+        }
     }
 
     fn find_item<'a>(items: &'a [MenuItem], item_id: &str) -> Option<&'a MenuItem> {
@@ -353,12 +453,22 @@ impl MenuProvider for DbusMenuProvider {
         &self,
         window: &WindowAssociation,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
-        let endpoint = match self.endpoint(window) {
+        let (endpoint_key, endpoint) = match self.endpoint_entry(window) {
             Ok(endpoint) => endpoint,
             Err(error) if error.kind == ProviderErrorKind::StaleTarget => return Ok(None),
             Err(error) => return Err(error),
         };
-        Self::fetch_snapshot(&endpoint, window).map(Some)
+        if let Some(snapshot) = self
+            .caches
+            .lock()
+            .map_err(|_| Self::error(ProviderErrorKind::Internal, "DBusMenu cache lock is poisoned"))?
+            .get(&endpoint_key)
+            .filter(|cache| !cache.refresh_required())
+            .map(|cache| Self::snapshot_for_window(cache.snapshot(), window))
+        {
+            return Ok(Some(snapshot));
+        }
+        self.fetch_snapshot(&endpoint_key, &endpoint, window).map(Some)
     }
 
     fn activate(
@@ -376,7 +486,7 @@ impl MenuProvider for DbusMenuProvider {
             .action_id
             .parse::<i32>()
             .map_err(|error| Self::error(ProviderErrorKind::InvalidData, error.to_string()))?;
-        let endpoint = self.endpoint(window)?;
+        let (_, endpoint) = self.endpoint_entry(window)?;
         let transport = Self::transport(&endpoint)?;
         let properties = transport
             .get_group_properties(&[item_id], &["enabled".into(), "visible".into()])
@@ -414,8 +524,10 @@ impl MenuProvider for DbusMenuProvider {
         item_id: &str,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
         let native_id = Self::parse_item_id(item_id)?;
-        let endpoint = self.endpoint(window)?;
-        let current = Self::fetch_snapshot(&endpoint, window)?;
+        let (endpoint_key, endpoint) = self.endpoint_entry(window)?;
+        let current = self
+            .menu_for_window(window)?
+            .ok_or_else(|| Self::error(ProviderErrorKind::StaleTarget, "DBusMenu endpoint is no longer available"))?;
         let item = Self::find_item(&current.items, item_id).ok_or_else(|| {
             Self::error(
                 ProviderErrorKind::StaleTarget,
@@ -439,7 +551,15 @@ impl MenuProvider for DbusMenuProvider {
         transport
             .about_to_show(native_id)
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
-        Self::fetch_snapshot(&endpoint, window).map(Some)
+        self.fetch_snapshot(&endpoint_key, &endpoint, window).map(Some)
+    }
+
+    fn handle_dbusmenu_signal(
+        &self,
+        window: &WindowAssociation,
+        signal: &DbusMenuSignal,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        self.apply_signal(window, signal)
     }
 }
 
