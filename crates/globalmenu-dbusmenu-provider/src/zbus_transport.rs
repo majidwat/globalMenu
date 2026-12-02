@@ -10,6 +10,9 @@ use zbus::message::Message;
 use zbus::zvariant::{Dict, OwnedValue, Structure, Value};
 
 const DBUSMENU_INTERFACE: &str = "com.canonical.dbusmenu";
+const APPMENU_REGISTRAR_NAME: &str = "com.canonical.AppMenu.Registrar";
+const APPMENU_REGISTRAR_PATH: &str = "/com/canonical/AppMenu/Registrar";
+const APPMENU_REGISTRAR_INTERFACE: &str = "com.canonical.AppMenu.Registrar";
 
 type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 type WireProperties = BTreeMap<String, OwnedValue>;
@@ -70,6 +73,31 @@ impl ZbusDbusMenuTransport {
             self.object_path.as_str(),
             DBUSMENU_INTERFACE,
         )?)
+    }
+
+    /// Resolve an X11 window ID through the canonical AppMenu registrar.
+    ///
+    /// This API is intentionally X11-only: the registrar keys registrations by
+    /// XWindow IDs and cannot map Wayland surface handles or compositor app IDs.
+    /// The returned service name and object path are the registrar's authoritative
+    /// endpoint; callers should still validate them before persisting configuration.
+    pub fn discover_x11_window(window_id: u32) -> TransportResult<(String, String)> {
+        if window_id == 0 {
+            return Err(Box::new(IoError::new(
+                ErrorKind::InvalidInput,
+                "X11 window ID must be non-zero",
+            )));
+        }
+        let connection = Connection::session()?;
+        let registrar = Proxy::new(
+            &connection,
+            APPMENU_REGISTRAR_NAME,
+            APPMENU_REGISTRAR_PATH,
+            APPMENU_REGISTRAR_INTERFACE,
+        )?;
+        let (service, object_path): (String, zbus::zvariant::OwnedObjectPath) =
+            registrar.call("GetMenuForWindow", &(window_id,))?;
+        Ok((service, object_path.to_string()))
     }
 
     /// Fetch a recursive layout. Use parent id 0 for the complete menu.
