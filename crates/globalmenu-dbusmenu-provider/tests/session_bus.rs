@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use globalmenu_dbusmenu_provider::zbus_transport::{
     DbusMenuEvent, ZbusDbusMenuTransport, decode_item_activation_requested,
-    decode_items_properties_updated, decode_layout_updated,
 };
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
@@ -109,6 +108,18 @@ fn transport_calls_a_real_session_bus_service() {
     );
     assert!(calls.events.lock().unwrap().is_empty());
 
+    let mut cache = globalmenu_dbusmenu_provider::DbusMenuCache::new(
+        Some("com.example.Editor".into()),
+        Some("Editor".into()),
+        vec![globalmenu_dbusmenu_provider::DbusMenuNode {
+            id: 23,
+            properties: serde_json::json!({"label": "Before"}),
+            children: Vec::new(),
+        }],
+        17,
+        true,
+    );
+
     let mut layout_signals = transport.receive_layout_updated().unwrap();
     std::thread::sleep(Duration::from_millis(50));
     service
@@ -121,17 +132,18 @@ fn transport_calls_a_real_session_bus_service() {
         )
         .unwrap();
     let layout_message = layout_signals.next().unwrap();
-    assert_eq!(
-        decode_layout_updated(&layout_message).unwrap(),
-        globalmenu_dbusmenu_provider::zbus_transport::LayoutUpdated {
-            revision: 18,
-            parent_id: 0,
-        }
-    );
+    assert!(cache.apply_layout_signal_message(&layout_message).unwrap());
+    assert!(cache.refresh_required());
 
     let mut property_signals = transport.receive_items_properties_updated().unwrap();
     std::thread::sleep(Duration::from_millis(50));
-    let empty_updates: Vec<(i32, BTreeMap<String, OwnedValue>)> = Vec::new();
+    let updated_properties = BTreeMap::from([(
+        "label".to_owned(),
+        zbus::zvariant::Value::new("After".to_owned())
+            .try_into_owned()
+            .unwrap(),
+    )]);
+    let updates = vec![(23, updated_properties)];
     let empty_removals: Vec<(i32, Vec<String>)> = Vec::new();
     service
         .emit_signal(
@@ -139,13 +151,15 @@ fn transport_calls_a_real_session_bus_service() {
             "/com/example/GlobalMenu",
             "com.canonical.dbusmenu",
             "ItemsPropertiesUpdated",
-            &(empty_updates, empty_removals),
+            &(updates, empty_removals),
         )
         .unwrap();
     let properties_message = property_signals.next().unwrap();
-    let properties = decode_items_properties_updated(&properties_message).unwrap();
-    assert!(properties.updated.is_empty());
-    assert!(properties.removed.is_empty());
+    let result = cache
+        .apply_items_properties_signal_message(&properties_message)
+        .unwrap();
+    assert_eq!(result.updated_nodes, 1);
+    assert_eq!(cache.snapshot().items[0].label, "After");
 
     let mut activation_signals = transport.receive_item_activation_requested().unwrap();
     std::thread::sleep(Duration::from_millis(50));
