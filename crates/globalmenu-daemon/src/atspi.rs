@@ -273,7 +273,11 @@ async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnaps
     }
 
     let items = build_menu_items(&records, None);
-    if items.is_empty() { return Ok(None); }
+    let note = if items.is_empty() {
+        "The focused application is registered with AT-SPI, but no recognized menu roles were exposed.".to_owned()
+    } else {
+        "Reconstructed from AT-SPI roles and actions; some application menu details may not be exposed by its accessibility bridge.".to_owned()
+    };
     Ok(Some(MenuSnapshot {
         schema_version: MODEL_SCHEMA_VERSION,
         application: globalmenu_core::ApplicationIdentity {
@@ -291,7 +295,7 @@ async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnaps
             provider: "atspi".into(),
             provenance: MenuProvenance::Accessibility,
             completeness: MenuCompleteness::Partial,
-            note: Some("Reconstructed from AT-SPI roles and actions; some application menu details may not be exposed by its accessibility bridge.".into()),
+            note: Some(note),
         },
         captured_at_unix_ms: None,
         items,
