@@ -414,7 +414,7 @@ impl IpcRequestHandler for DaemonHandler {
 mod tests {
     use super::*;
     use globalmenu_core::{
-        ApplicationIdentity, MenuCompleteness, MenuProvenance, MenuSource, ToggleState,
+        ApplicationIdentity, MenuProvenance, MenuSource, ToggleState,
         identity::{WindowKey, WindowTrackerError},
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
