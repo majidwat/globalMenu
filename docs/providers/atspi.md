@@ -33,6 +33,11 @@ as an explicit error. Submenu opening uses a verified `open`/`show` action
 when exposed and then refreshes the tree. Closing uses a verified `close`/`hide`/`collapse`
 action when exposed; the close action reference is retained as opaque provider metadata.
 
+Each focused-window tree snapshot has a 10-second deadline and each action
+activation a 5-second deadline. Event-monitor connection and registration attempts
+are cancellable during shutdown; stale-subscription cleanup is bounded to one
+second per event family so an unresponsive registry cannot pin the daemon.
+
 ## Arbitration and limitations
 
 The daemon orders complete native GTK/DBusMenu snapshots ahead of AT-SPI.
