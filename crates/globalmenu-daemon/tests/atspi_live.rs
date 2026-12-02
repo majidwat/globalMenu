@@ -39,7 +39,6 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     let marker = PathBuf::from(
         env::var_os("GLOBALMENU_ATSPI_MARKER").expect("fixture marker path must be set"),
     );
-    let _ = fs::remove_file(&marker);
 
     let window = WindowAssociation {
         window: WindowKey {
