@@ -82,6 +82,7 @@ local function handleDaemonEvent(event)
   if event.event == "focus_changed"
     or event.event == "menu_updated"
     or event.event == "provider_status"
+    or event.event == "window_closed"
   then
     refresh()
   elseif event.event == "menu_activation_requested" then
