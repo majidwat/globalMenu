@@ -97,6 +97,7 @@ fn spawn_signal_monitor(
                             Ok(signals) => {
                                 stream_connected = true;
                                 retry_delay = Duration::from_secs(2);
+                                on_signal(key.clone(), DbusMenuSignal::ResyncRequired);
                                 for message in signals {
                                     if thread_stop.load(Ordering::Acquire) {
                                         break;
@@ -429,6 +430,14 @@ impl DbusMenuProvider {
                     return Ok(None);
                 }
                 Ok(Some(Self::snapshot_for_window(cache.snapshot(), window)))
+            }
+            DbusMenuSignal::ResyncRequired => {
+                if let Ok(mut caches) = self.caches.lock()
+                    && let Some(cache) = caches.get_mut(&endpoint_key)
+                {
+                    cache.mark_stale();
+                }
+                Ok(None)
             }
             DbusMenuSignal::ItemActivationRequested(_) => Ok(None),
         }
