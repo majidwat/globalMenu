@@ -97,7 +97,7 @@ impl AtspiEventMonitor {
                         let cache_events = connection.register_event::<atspi::events::CacheEvents>().await;
                         if let Err(error) = object_events.and(cache_events) {
                             eprintln!("AT-SPI event registration failed: {error}");
-                            tokio::time::sleep(retry).await;
+                            wait_retry(&thread_stop, retry).await;
                             retry = (retry * 2).min(Duration::from_secs(30));
                             continue;
                         }
@@ -119,10 +119,11 @@ impl AtspiEventMonitor {
                                 }
                             }
                         }
-                        drop(events);\n                        let _ = connection.deregister_event::<atspi::events::ObjectEvents>().await;
+                        drop(events);
+                        let _ = connection.deregister_event::<atspi::events::ObjectEvents>().await;
                         let _ = connection.deregister_event::<atspi::events::CacheEvents>().await;
                         if !thread_stop.load(Ordering::Acquire) {
-                            tokio::time::sleep(retry).await;
+                            wait_retry(&thread_stop, retry).await;
                             retry = (retry * 2).min(Duration::from_secs(30));
                         }
                     }
@@ -142,7 +143,14 @@ impl Drop for AtspiEventMonitor {
     }
 }
 
-async fn wait_retry(stop: &AtomicBool, duration: Duration) {\n    tokio::select! {\n        _ = tokio::time::sleep(duration) => {},\n        _ = async { while !stop.load(Ordering::Acquire) { tokio::time::sleep(Duration::from_millis(100)).await; } } => {},\n    }\n}\n\nasync fn process_id(connection: &AccessibilityConnection, bus_name: &str) -> Result<u32, ProviderError> {
+async fn wait_retry(stop: &AtomicBool, duration: Duration) {
+    tokio::select! {
+        _ = tokio::time::sleep(duration) => {},
+        _ = async { while !stop.load(Ordering::Acquire) { tokio::time::sleep(Duration::from_millis(100)).await; } } => {},
+    }
+}
+
+async fn process_id(connection: &AccessibilityConnection, bus_name: &str) -> Result<u32, ProviderError> {
     let reply = connection.connection()
         .call_method(
             Some("org.freedesktop.DBus"),
@@ -222,15 +230,16 @@ async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnaps
         let role = accessible.get_role().await.map(|r| format!("{r:?}")).unwrap_or_else(|_| "unknown".into());
         let name = accessible.name().await.unwrap_or_default();
         let state = accessible.get_state().await.unwrap_or_default();
-        let has_action_interface = accessible.get_interfaces().await\n            .map(|set| set.contains(Interface::Action)).unwrap_or(false);
+        let has_action_interface = accessible.get_interfaces().await
+            .map(|set| set.contains(Interface::Action)).unwrap_or(false);
         let is_menu_role = matches!(
             atspi_role_kind(&role),
             AtspiRoleKind::MenuBar
-                | crate::AtspiRoleKind::Menu
-                | crate::AtspiRoleKind::MenuItem
-                | crate::AtspiRoleKind::CheckMenuItem
-                | crate::AtspiRoleKind::RadioMenuItem
-                | crate::AtspiRoleKind::Separator
+                | AtspiRoleKind::Menu
+                | AtspiRoleKind::MenuItem
+                | AtspiRoleKind::CheckMenuItem
+                | AtspiRoleKind::RadioMenuItem
+                | AtspiRoleKind::Separator
         );
         let actions = if is_menu_role && has_action_interface {
             action_list(&connection, &bus_name, &object_path).await
@@ -305,11 +314,11 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
         let kind = crate::atspi_role_kind(&record.role);
         let children = build_menu_items(records, Some(index));
         let item = match kind {
-            crate::AtspiRoleKind::MenuBar => {
+            AtspiRoleKind::MenuBar => {
                 result.extend(children);
                 continue;
             }
-            crate::AtspiRoleKind::Menu => MenuItem {
+            AtspiRoleKind::Menu => MenuItem {
                 id: format!("atspi:{}:{}", record.bus_name, record.object_path),
                 kind: MenuItemKind::Submenu,
                 label: record.name.clone(),
@@ -321,7 +330,7 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
                 action: action_ref(record, &["open", "show"]),
                 children,
             },
-            crate::AtspiRoleKind::MenuItem | crate::AtspiRoleKind::CheckMenuItem | crate::AtspiRoleKind::RadioMenuItem => {
+            AtspiRoleKind::MenuItem | AtspiRoleKind::CheckMenuItem | AtspiRoleKind::RadioMenuItem => {
                 let submenu = !children.is_empty();
                 let action = if submenu { action_ref(record, &["open", "show"]) } else { action_ref(record, &["click", "activate", "press"]) };
                 let accelerator = action.as_ref().and_then(|_| {
@@ -336,7 +345,7 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
                     visible: record.visible,
                     accelerator,
                     icon: None,
-                    toggle: if record.checkable && kind == crate::AtspiRoleKind::RadioMenuItem {
+                    toggle: if record.checkable && kind == AtspiRoleKind::RadioMenuItem {
                         ToggleState::Radio { checked: record.checked, group_id: None }
                     } else if record.checkable {
                         ToggleState::Check { checked: record.checked }
@@ -345,7 +354,7 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
                     children,
                 }
             }
-            crate::AtspiRoleKind::Separator => MenuItem {
+            AtspiRoleKind::Separator => MenuItem {
                 id: format!("atspi:{}:{}", record.bus_name, record.object_path),
                 kind: MenuItemKind::Separator,
                 label: String::new(),
@@ -357,7 +366,7 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
                 action: None,
                 children: Vec::new(),
             },
-            crate::AtspiRoleKind::Other => {
+            AtspiRoleKind::Other => {
                 result.extend(children);
                 continue;
             }
@@ -443,7 +452,7 @@ impl MenuProvider for AtspiProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::AtspiRoleKind;
+    use AtspiRoleKind;
 
     fn record(role: &str, name: &str, parent: Option<usize>) -> AccessibleRecord {
         AccessibleRecord {
