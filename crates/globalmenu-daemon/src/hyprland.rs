@@ -69,7 +69,9 @@ impl HyprlandWindowTracker {
 
     fn socket_path(runtime_dir: &Path, signature: &str) -> Result<PathBuf, WindowTrackerError> {
         let mut components = Path::new(signature).components();
-        if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() {
+        if !matches!(components.next(), Some(Component::Normal(_)))
+            || components.next().is_some()
+        {
             return Err(Self::error(
                 "HYPRLAND_INSTANCE_SIGNATURE must be a single path component",
             ));
