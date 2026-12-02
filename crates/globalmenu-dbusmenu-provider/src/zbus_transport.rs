@@ -52,6 +52,9 @@ pub enum DbusMenuSignal {
     LayoutUpdated(LayoutUpdated),
     ItemsPropertiesUpdated(ItemsPropertiesUpdated),
     ItemActivationRequested(ItemActivationRequested),
+    /// Synthetic monitor lifecycle event; not a wire-level DBusMenu signal.
+    /// Callers must discard their cache and fetch a fresh root layout.
+    ResyncRequired,
 }
 
 /// Protocol-defined DBusMenu event names. Keeping this typed prevents callers
