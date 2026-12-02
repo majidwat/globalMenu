@@ -37,7 +37,9 @@ fn valid_bus_name(name: &str) -> bool {
     if name.is_empty() || name.len() > 255 || name.contains(':') && !name.starts_with(':') {
         return false;
     }
-    let (body, unique) = name.strip_prefix(':').map_or((name, false), |body| (body, true));
+    let (body, unique) = name
+        .strip_prefix(':')
+        .map_or((name, false), |body| (body, true));
     let parts: Vec<_> = body.split('.').collect();
     if parts.len() < 2 || parts.iter().any(|part| part.is_empty()) {
         return false;
