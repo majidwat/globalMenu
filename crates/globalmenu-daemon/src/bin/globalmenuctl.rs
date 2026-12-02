@@ -383,6 +383,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn one_shot_event_client_returns_none_when_no_event_arrives() {
+        let path = env::temp_dir().join(format!(
+            "globalmenuctl-events-empty-{}.sock",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read_half, mut write_half) = stream.into_split();
+            let mut reader = BufReader::new(read_half);
+            let mut request_line = String::new();
+            reader.read_line(&mut request_line).await.unwrap();
+            let acknowledgement = IpcEnvelope::response(IpcResponse::EventsSubscribed);
+            write_half
+                .write_all(serde_json::to_string(&acknowledgement).unwrap().as_bytes())
+                .await
+                .unwrap();
+            write_half.write_all(b"\\n").await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        });
+
+        let event = stream_one_event(&path, std::time::Duration::from_millis(20))
+            .await
+            .unwrap();
+        assert_eq!(event, None);
+        server.await.unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
     async fn client_round_trips_a_versioned_request_and_response() {
         let path = env::temp_dir().join(format!("globalmenuctl-test-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&path);
