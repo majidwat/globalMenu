@@ -130,14 +130,12 @@ fn run_atspi_bounded<T>(
     operation: &str,
 ) -> Result<T, ProviderError> {
     run_atspi(async {
-        tokio::time::timeout(timeout, future)
-            .await
-            .map_err(|_| {
-                error(
-                    ProviderErrorKind::Unavailable,
-                    format!("AT-SPI {operation} timed out after {timeout:?}"),
-                )
-            })?
+        tokio::time::timeout(timeout, future).await.map_err(|_| {
+            error(
+                ProviderErrorKind::Unavailable,
+                format!("AT-SPI {operation} timed out after {timeout:?}"),
+            )
+        })?
     })
 }
 
@@ -780,7 +778,11 @@ impl MenuProvider for AtspiProvider {
         &self,
         window: &WindowAssociation,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
-        run_atspi_bounded(snapshot_for_pid(window), Duration::from_secs(10), "menu snapshot")
+        run_atspi_bounded(
+            snapshot_for_pid(window),
+            Duration::from_secs(10),
+            "menu snapshot",
+        )
     }
 
     fn activate(
@@ -800,7 +802,11 @@ impl MenuProvider for AtspiProvider {
                 "action belongs to another provider",
             ));
         }
-        run_atspi_bounded(activate_action(action, pid), Duration::from_secs(5), "action activation")
+        run_atspi_bounded(
+            activate_action(action, pid),
+            Duration::from_secs(5),
+            "action activation",
+        )
     }
 
     fn open_submenu(
@@ -1085,10 +1091,7 @@ mod tests {
             Duration::from_millis(10),
             "test request",
         );
-        assert_eq!(
-            result.unwrap_err().kind,
-            ProviderErrorKind::Unavailable
-        );
+        assert_eq!(result.unwrap_err().kind, ProviderErrorKind::Unavailable);
     }
 
     #[test]
