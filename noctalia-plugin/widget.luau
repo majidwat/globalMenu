@@ -2,29 +2,53 @@
 local label = "Global Menu"
 local tooltip = "Open the active application's native menu"
 
-local function render()
-  barWidget.setGlyph("menu")
-  barWidget.setText(label)
-  barWidget.setTooltip(tooltip)
+local function responseError(response)
+  if response and response.result == "error" and response.data then
+    return response.data.message or response.data.code or "Global Menu request failed."
+  end
+  return nil
 end
 
-noctalia.state.watch("globalmenu.snapshot", function(snapshot)
-  local window = snapshot and snapshot.window
-  if window and window.application then
-    label = window.application.name or window.application.app_id or window.application.value or "Global Menu"
+local function updateFromSnapshot(snapshot)
+  local windowResponse = snapshot and snapshot.window
+  local window = windowResponse
+    and windowResponse.result == "focused_window"
+    and windowResponse.data
+    and windowResponse.data.window
+    or nil
+
+  local daemonError = responseError(windowResponse) or responseError(snapshot and snapshot.menu)
+  if daemonError then
+    label = "Global Menu"
+    tooltip = daemonError
+  elseif window then
+    local app = window.application or {}
+    label = app.value or window.title or "Global Menu"
     tooltip = window.title or "Open the active application's native menu"
   else
     label = "Global Menu"
     tooltip = "No focused application window"
   end
   render()
-end)
+end
+
+local function render()
+  barWidget.setGlyph("menu")
+  barWidget.setText(label)
+  barWidget.setTooltip(tooltip)
+end
+
+noctalia.state.watch("globalmenu.snapshot", updateFromSnapshot)
 
 noctalia.state.watch("globalmenu.error", function(message)
   if message ~= nil and message ~= "" then
+    label = "Global Menu"
     tooltip = message
-    render()
+  else
+    updateFromSnapshot(noctalia.state.get("globalmenu.snapshot"))
+    return
   end
+  render()
 end)
 
 function update()
@@ -34,12 +58,4 @@ end
 
 function onClick()
   noctalia.togglePanel("majidwat/globalmenu:menu")
-  noctalia.runAsync({ "globalmenuctl", "snapshot" }, function(result)
-    if result.exitCode == 0 then
-      local snapshot = noctalia.json.decode(result.stdout)
-      if snapshot ~= nil then
-        noctalia.state.set("globalmenu.snapshot", snapshot)
-      end
-    end
-  end, 4000)
 end
