@@ -4,7 +4,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Project status
 
-**Early development; not yet a usable end-user global menu.** The repository contains the provider-independent menu model, hardened Unix socket IPC, daemon dispatcher, GTK and DBusMenu provider adapters, and a Hyprland window tracker. The shipped daemon registers GTK and DBusMenu providers at startup and attempts to register the Hyprland tracker when `XDG_RUNTIME_DIR` and `HYPRLAND_INSTANCE_SIGNATURE` identify a live session. The providers require verified bus-name/object-path endpoints. The daemon can load per-application mappings from its XDG JSON configuration, but automatic GTK/DBusMenu discovery and registrar integration are not implemented. Provider registration alone does not discover an application's menu. The GTK adapter currently activates only no-parameter actions; parameterized GVariant targets remain unsupported. AT-SPI is still a diagnostic probe, not a menu provider. Live D-Bus fixtures, desktop/compositor runtime validation, event broadcasting, and end-to-end Noctalia runtime validation remain outstanding. Blocking provider calls are dispatched on Tokio's blocking pool, and unsupported capabilities return explicit errors rather than fabricated menus.
+**Early development; not yet a usable end-user global menu.** The repository contains the provider-independent menu model, hardened Unix socket IPC, daemon dispatcher, GTK and DBusMenu provider adapters, and a Hyprland window tracker. The shipped daemon registers GTK and DBusMenu providers at startup and attempts to register the Hyprland tracker when `XDG_RUNTIME_DIR` and `HYPRLAND_INSTANCE_SIGNATURE` identify a live session. The providers require verified bus-name/object-path endpoints. The daemon can load per-application mappings from its XDG JSON configuration. The DBusMenu transport now exposes lookup through the canonical AppMenu registrar for X11 window IDs, but that X11-only lookup is not yet wired into the Wayland daemon tracker; automatic GTK discovery and Wayland-native DBusMenu discovery remain unimplemented. Provider registration alone does not discover an application's menu. The GTK adapter currently activates only no-parameter actions; parameterized GVariant targets remain unsupported. AT-SPI is still a diagnostic probe, not a menu provider. Live D-Bus fixtures, desktop/compositor runtime validation, event broadcasting, and end-to-end Noctalia runtime validation remain outstanding. Blocking provider calls are dispatched on Tokio's blocking pool, and unsupported capabilities return explicit errors rather than fabricated menus.
 
 - Project checklist and agent handoff: [TASKS.md](TASKS.md)
 - Initial architecture: [docs/architecture/architecture.md](docs/architecture/architecture.md)
@@ -97,6 +97,17 @@ artifact containing both binaries and the resolved Cargo.lock for 14 days. Open 
 [GitHub Actions run](https://github.com/majidwat/globalMenu/actions) and download
 the artifact from its **Artifacts** section. This is a Linux x86_64 build, not a
 multi-distribution package.
+
+### DBusMenu registrar lookup
+
+The DBusMenu transport exposes `ZbusDbusMenuTransport::discover_x11_window(xid)`,
+which calls `com.canonical.AppMenu.Registrar.GetMenuForWindow(u)` and returns
+the registered bus destination and object path. This is a genuine registrar
+lookup, but the registrar contract is keyed by **X11 window IDs**. Hyprland
+Wayland window addresses/app IDs are not X11 IDs, so the daemon does not pass
+Wayland identifiers to this API or claim automatic Wayland discovery. Wiring
+this lookup into an X11 tracker and implementing a Wayland-native discovery
+mechanism are separate tasks.
 
 ### Application endpoint configuration
 
