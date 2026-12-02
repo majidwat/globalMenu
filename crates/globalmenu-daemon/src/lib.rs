@@ -894,6 +894,62 @@ mod tests {
     }
 
     #[test]
+    fn atspi_event_refresh_does_not_replace_a_native_provider_snapshot() {
+        let handler = DaemonHandler::new();
+        handler
+            .register_window_tracker(Arc::new(FakeTracker { window: window() }))
+            .unwrap();
+
+        let mut native = snapshot();
+        native.source.provider = "gtk_menus".into();
+        native.items[0].action.as_mut().unwrap().provider = "gtk_menus".into();
+        handler
+            .register_provider(Arc::new(StaticProvider {
+                provider_id: "gtk_menus",
+                snapshot: native,
+            }))
+            .unwrap();
+
+        let mut accessibility = snapshot();
+        accessibility.source.provider = "atspi".into();
+        accessibility.source.provenance = MenuProvenance::Accessibility;
+        accessibility.source.completeness = MenuCompleteness::Partial;
+        accessibility.items[0].action.as_mut().unwrap().provider = "atspi".into();
+        handler
+            .register_provider(Arc::new(StaticProvider {
+                provider_id: "atspi",
+                snapshot: accessibility,
+            }))
+            .unwrap();
+
+        handler.refresh_provider_window(&window(), "gtk_menus").unwrap();
+        handler.refresh_atspi_fallback_window(&window()).unwrap();
+        assert_eq!(handler.snapshot("window-1").unwrap().source.provider, "gtk_menus");
+    }
+
+    #[test]
+    fn atspi_event_refresh_populates_an_empty_fallback_cache() {
+        let handler = DaemonHandler::new();
+        handler
+            .register_window_tracker(Arc::new(FakeTracker { window: window() }))
+            .unwrap();
+        let mut accessibility = snapshot();
+        accessibility.source.provider = "atspi".into();
+        accessibility.source.provenance = MenuProvenance::Accessibility;
+        accessibility.source.completeness = MenuCompleteness::Partial;
+        accessibility.items[0].action.as_mut().unwrap().provider = "atspi".into();
+        handler
+            .register_provider(Arc::new(StaticProvider {
+                provider_id: "atspi",
+                snapshot: accessibility,
+            }))
+            .unwrap();
+
+        handler.refresh_atspi_fallback_window(&window()).unwrap();
+        assert_eq!(handler.snapshot("window-1").unwrap().source.provider, "atspi");
+    }
+
+    #[test]
     fn rejects_provider_snapshots_for_a_different_window() {
         let (handler, _) = handler_with_provider();
         let mut wrong_window = snapshot();
