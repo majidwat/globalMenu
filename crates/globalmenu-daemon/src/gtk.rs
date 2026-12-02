@@ -868,16 +868,10 @@ impl GtkProvider {
         namespace: &str,
     ) -> Result<&'a str, ProviderError> {
         match namespace {
-            "app" if endpoint.application_id.as_deref() == Some("org.libreoffice") => endpoint
+            "app" if endpoint.application_id.as_deref() == Some("org.libreoffice") => Ok(endpoint
                 .window_actions_object_path
                 .as_deref()
-                .or(Some(endpoint.app_actions_object_path.as_str()))
-                .ok_or_else(|| {
-                    Self::error(
-                        ProviderErrorKind::Unsupported,
-                        "LibreOffice GTK window action group is not registered",
-                    )
-                }),
+                .unwrap_or(endpoint.app_actions_object_path.as_str())),
             "app" => Ok(endpoint.app_actions_object_path.as_str()),
             "win" => endpoint.window_actions_object_path.as_deref().ok_or_else(|| {
                 Self::error(
