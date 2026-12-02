@@ -27,7 +27,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 
 ## Current project status
 - Overall status: **Core, IPC daemon, opt-in IPC event streaming, DBusMenu signal-driven refresh/event fan-out, GTK/DBusMenu adapters, Hyprland tracking, CLI, application endpoint config, and a Noctalia plugin preview are implemented; automatic discovery, GTK live signals, and live desktop validation remain in progress**
-- Current milestone: **Daemon loads verified per-application GTK/DBusMenu endpoint mappings from XDG JSON config; DBusMenu signals now trigger matching-window refresh and IPC event fan-out, while GTK signals, automatic Wayland discovery, and live runtime testing remain outstanding**
+- Current milestone: **Daemon loads verified per-application GTK/DBusMenu endpoint mappings from XDG JSON config; DBusMenu signals trigger matching-window refresh and IPC event fan-out, while GTK live signals, automatic Wayland discovery, and live runtime testing remain outstanding**
 - Active agent: **ChatGPT-assisted implementation/documentation**
 - Last updated: **2026-12-02**
 
@@ -284,7 +284,7 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - [x] Verify the two endpoint-hardening commits in GitHub Actions. **Evidence:** run 46838419543 passed format, Clippy, workspace tests, docs, release build, artifact upload, Noctalia manifest validation, and Luau compilation.
 - Commits: `8b51a6f2fb82385c9ee7acbd649155a135c11b1a` (DBusMenu), `7668e48e13472011142cd9f206d18ffea3745d0d` (GTK).
 - CI: [DBusMenu endpoint validation](https://github.com/majidwat/globalMenu/actions/runs/46838369941), [GTK endpoint validation](https://github.com/majidwat/globalMenu/actions/runs/46838377084).
-- Remaining major work is unchanged: live DBusMenu signal subscription/cache fan-out, mock D-Bus protocol fixtures, automatic X11 registrar integration, Wayland-native discovery, full AT-SPI provider, and live desktop acceptance tests.
+- Remaining major work at this point: live GTK/AT-SPI providers, automatic X11 registrar integration, Wayland-native discovery, and live desktop acceptance tests. Later updates below record the DBusMenu mock fixtures, registrar mock, and signal-driven daemon refresh completed on 2026-12-02.
 
 
 ### AT-SPI diagnostic role normalization
@@ -317,7 +317,7 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - [x] Reject negative item IDs before attempting a D-Bus call.
 - [x] Stop synthesizing a timestamp from Unix wall-clock time. The daemon IPC boundary has no originating input-event timestamp, so it now correctly sends zero (unknown) instead.
 - [x] Add unit coverage for the event-name mapping.
-- [ ] Verify implementation in GitHub Actions before marking this milestone CI-complete.
+- [x] Verify implementation in GitHub Actions. **Evidence:** full CI run 46846403280 passed after the daemon call site was aligned with typed transport events; the typed-event milestone is CI-verified.
 - Commits: `1a29de65e69cb6ab9337dbd70936926ac890a64a` (typed transport events), `cf93df4883bf7b8ca3af09acabbeb7d7ea61c9f8` (daemon timestamp semantics).
 
 
