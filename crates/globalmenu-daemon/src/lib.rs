@@ -10,7 +10,6 @@ pub mod endpoint;
 pub mod gtk;
 pub mod hyprland;
 
-use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuSignal, ItemActivationRequested};
 use globalmenu_core::{
     ActionRef, MenuCompleteness, MenuItem, MenuItemKind, MenuSnapshot,
     identity::{WindowAssociation, WindowTracker},
@@ -18,6 +17,7 @@ use globalmenu_core::{
     provider_error::{ProviderError, ProviderErrorKind},
     validate_snapshot,
 };
+use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuSignal, ItemActivationRequested};
 use globalmenu_ipc::IpcRequestHandler;
 use std::{
     collections::BTreeMap,
