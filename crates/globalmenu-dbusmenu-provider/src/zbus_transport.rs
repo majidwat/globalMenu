@@ -217,6 +217,10 @@ fn decode_wire_node(value: OwnedValue) -> TransportResult<WireNode> {
         .into_iter()
         .map(|(key, value)| {
             let key = String::try_from(OwnedValue::try_from(key)?)?;
+            let value = match value {
+                Value::Value(inner) => *inner,
+                value => value,
+            };
             let value = OwnedValue::try_from(value)?;
             Ok((key, value))
         })
