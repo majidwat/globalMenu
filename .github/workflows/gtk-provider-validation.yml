@@ -1,0 +1,47 @@
+name: GTK Provider Validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gtk-provider-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Format, Clippy, tests, and docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install D-Bus test runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes dbus-daemon
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests with a session bus
+        run: dbus-run-session -- cargo test --locked --workspace --all-targets
+
+      - name: Build documentation
+        run: cargo doc --locked --workspace --no-deps
