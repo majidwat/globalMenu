@@ -225,6 +225,24 @@ impl DaemonHandler {
             })
     }
 
+    /// Refresh the AT-SPI fallback only when no higher-priority provider owns
+    /// the current cached snapshot. Native GTK/DBusMenu signal handlers remain
+    /// responsible for replacing an accessibility snapshot when they update.
+    pub fn refresh_atspi_fallback_window(
+        &self,
+        window: &WindowAssociation,
+    ) -> Result<(), IpcResponse> {
+        let is_owned_by_native_provider = self.snapshots
+            .lock()
+            .map_err(|_| Self::error("internal", "snapshot cache lock is poisoned", false))?
+            .get(&window.window.value)
+            .is_some_and(|snapshot| snapshot.source.provider != "atspi");
+        if is_owned_by_native_provider {
+            return Ok(());
+        }
+        self.refresh_provider_window(window, "atspi")
+    }
+
     /// Handle a decoded DBusMenu signal for one tracked window.
     pub fn handle_dbusmenu_signal(
         &self,
