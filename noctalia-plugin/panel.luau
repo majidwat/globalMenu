@@ -5,6 +5,7 @@
 local snapshot = noctalia.state.get("globalmenu.snapshot")
 local errorMessage = noctalia.state.get("globalmenu.error")
 local expanded = {}
+local render
 
 local function responseSnapshot(response)
   if response and response.result == "menu_snapshot" and response.data then
@@ -148,7 +149,7 @@ local function renderItem(item, depth)
   return ui.label({ text = label, color = "on_surface_variant" })
 end
 
-function render()
+render = function()
   local menuResponse = snapshot and snapshot.menu
   local menu = responseSnapshot(menuResponse)
   local window = snapshot and snapshot.window
