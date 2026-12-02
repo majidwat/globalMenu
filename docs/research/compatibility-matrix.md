@@ -1,16 +1,16 @@
 # Compatibility matrix (research baseline)
 
-Date: 2026-12-01  
-This matrix is **research-only**. No target applications were launched and no menu action was tested. “Potential” means a documented source path exists, not verified compatibility.
+Date: 2026-12-02  
+This matrix combines research with the automated integration evidence listed below. “Fixture verified” means a controlled protocol/accessibility fixture passed; it does not imply broad compatibility with all applications using that toolkit.
 
 ## Menu source/provider matrix
 
 | Source/provider | GTK | Qt6 | Electron/Chromium | Firefox | Wayland caveats | Status |
 |---|---|---|---|---|---|
-| `org.gtk.Menus` + `org.gtk.Actions` | Potential native path when app exports GMenu and action groups | Not the typical Qt source | Not typical | Not typical | GTK export/path properties may require window/app metadata; protocol needs fixtures | Documentation reviewed; no tests |
-| `com.canonical.dbusmenu` | Possible when app/module exports | Possible if app exports/registers | Possible only if built/configured to export | Possible only if app exports | Registrar and appmenu Wayland support are not universal; X11 window IDs cannot be assumed on Wayland | Initial research; details unverified |
+| `org.gtk.Menus` + `org.gtk.Actions` | GTK3/GTK4 native path when app exports GMenu and action groups | Not the typical Qt source | Not typical | Not typical | GTK export/path properties may require window/app metadata | Session-bus mock services and LibreOffice GTK VCL export-presence smoke passed; full menu/action semantics still app-specific |
+| `com.canonical.dbusmenu` | Possible when app/module exports | Qt DBusMenu exporter fixture verified against Rust transport (Qt5); other app support varies | Possible only if built/configured to export | Possible only if app exports | Registrar and appmenu Wayland support are not universal; X11 window IDs cannot be assumed on Wayland | Session-bus mocks and a real Qt DBusMenu exporter fixture pass; automatic discovery is currently XWayland registrar-only |
 | KDE `org_kde_kwin_appmenu` Wayland protocol | Not a GTK export path | Qt Wayland can expose DBusMenu address | N/A unless app uses integration | N/A | Compositor capability/version-dependent; protocol object only points to DBusMenu service/path | Protocol docs reviewed; no live tests |
-| AT-SPI2 | Potential accessibility tree/actions | Potential accessibility tree/actions (Qt accessibility setup may be needed) | Conditional, depends on accessibility flags and exposed tree | Conditional and may be lazy/reveal-dependent | Cross-toolkit, but tree may be incomplete or menus lazy; never infer native completeness | Docs/upstream review; no tests |
+| AT-SPI2 | GTK3 accessible menubar discovery, action activation, and Object/Cache event delivery verified in a controlled CI fixture | Potential accessibility tree/actions (Qt accessibility setup may be needed; no live Qt fixture yet) | Conditional, depends on accessibility flags and exposed tree | Conditional and may be lazy/reveal-dependent | Cross-toolkit, but tree may be incomplete or menus lazy; never infer native completeness | Live GTK3 fixture verifies PID-matched discovery, DoAction, event delivery, and safe action rejection after app exit; Qt/Electron/Firefox remain untested |
 | Curated shortcuts / key synthesis | Not native menu extraction | Not native menu extraction | Not native menu extraction | Not native menu extraction | Requires deliberate opt-in; injection can be unreliable and security-sensitive | Existing plugin reference only; not planned as native provider |
 | Window/session fallback actions | Shell/compositor actions | Shell/compositor actions | Shell/compositor actions | Shell/compositor actions | Compositor-specific action API; clearly separate from app menu | Feature design not yet defined |
 
@@ -31,7 +31,14 @@ This matrix is **research-only**. No target applications were launched and no me
 | AmanCode22/global-menu | Existing Noctalia plugin API 26; Python D-Bus/Wayland daemon and Luau UI | README/manifest/source reviewed; not tested in our shell |
 | yolo-labz/noctalia-appmenu | Rust AT-SPI bridge + Quickshell/QML plugin, niri-focused and explicitly not the separate Rust Noctalia shell | Architecture review; not a compatible drop-in |
 
-## Application test plan (not yet run)
+## Automated integration evidence (2026-12-02)
+
+- **GTK3 / AT-SPI:** `scripts/atspi-gtk-smoke.sh` launches a real GTK3 menubar under Xvfb and a session D-Bus. The Rust live test resolves the application by its verified PID, discovers an Action-capable menu item, invokes `DoAction`, checks an activation marker, observes a subsequent Object/Cache event, terminates the application, and verifies that a stale action is rejected. GTK Provider Validation run 46952433706 passed the initial live fixture. Follow-up assertions for post-activation event delivery and process-exit rejection are being revalidated by the current CI run; do not treat those follow-up assertions as green until that run completes.
+- **Qt DBusMenu:** a real Qt5 `dbusmenu-qt` exporter fixture is compiled and queried by the Rust DBusMenu transport in CI. This validates the exporter/transport protocol path, not a complete desktop Qt application's menu UX.
+- **LibreOffice GTK VCL:** CI launches LibreOffice Writer with GTK3 VCL and verifies that its GTK menu and per-window action interfaces are exported. This is export-presence evidence only; menu completeness, submenu behavior, state changes, and actual Rust-provider activation are not yet certified.
+- **CI:** GTK Provider Validation run 46952433706 passed all four jobs: formatting/Clippy/workspace tests/docs, Qt exporter integration, LibreOffice GTK smoke, and live GTK AT-SPI fixture. Rust CI run 46952433780 also passed. Later follow-up commits add stricter action-reference validation and stronger AT-SPI lifecycle assertions and must be checked in their own final CI run.
+
+## Application test plan (not yet fully run)
 
 | Application | Toolkit/source hypothesis | Result |
 |---|---|---|
