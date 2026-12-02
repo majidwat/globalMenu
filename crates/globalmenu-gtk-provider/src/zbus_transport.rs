@@ -249,7 +249,6 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
         return object.get("value").cloned().map(GtkAttribute::Json);
     }
     Some(GtkAttribute::Json(encoded))
-
 }
 
 #[cfg(test)]
