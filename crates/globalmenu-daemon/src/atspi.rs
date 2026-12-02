@@ -88,7 +88,7 @@ impl AtspiEventMonitor {
                             Ok(connection) => connection,
                             Err(error) => {
                                 eprintln!("AT-SPI event connection unavailable: {error}");
-                                tokio::time::sleep(retry).await;
+                                wait_retry(&thread_stop, retry).await;
                                 retry = (retry * 2).min(Duration::from_secs(30));
                                 continue;
                             }
@@ -119,7 +119,7 @@ impl AtspiEventMonitor {
                                 }
                             }
                         }
-                        let _ = connection.deregister_event::<atspi::events::ObjectEvents>().await;
+                        drop(events);\n                        let _ = connection.deregister_event::<atspi::events::ObjectEvents>().await;
                         let _ = connection.deregister_event::<atspi::events::CacheEvents>().await;
                         if !thread_stop.load(Ordering::Acquire) {
                             tokio::time::sleep(retry).await;
@@ -142,7 +142,7 @@ impl Drop for AtspiEventMonitor {
     }
 }
 
-async fn process_id(connection: &AccessibilityConnection, bus_name: &str) -> Result<u32, ProviderError> {
+async fn wait_retry(stop: &AtomicBool, duration: Duration) {\n    tokio::select! {\n        _ = tokio::time::sleep(duration) => {},\n        _ = async { while !stop.load(Ordering::Acquire) { tokio::time::sleep(Duration::from_millis(100)).await; } } => {},\n    }\n}\n\nasync fn process_id(connection: &AccessibilityConnection, bus_name: &str) -> Result<u32, ProviderError> {
     let reply = connection.connection()
         .call_method(
             Some("org.freedesktop.DBus"),
@@ -245,7 +245,7 @@ async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnaps
             role,
             name,
             enabled: state.contains(State::Enabled) && state.contains(State::Sensitive),
-            visible: state.contains(State::Showing),
+            visible: state.contains(State::Visible) || state.contains(State::Showing),
             checkable: state.contains(State::Checkable),
             checked: state.contains(State::Checked),
             actions,
