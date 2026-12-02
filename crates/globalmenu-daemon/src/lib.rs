@@ -53,6 +53,18 @@ pub trait MenuProvider: Send + Sync + 'static {
         // Providers without a native close lifecycle have nothing to reset.
         Ok(None)
     }
+
+    /// Apply a provider-native DBusMenu signal to its live cache.
+    ///
+    /// Ok(Some(snapshot)) means the signal was applied incrementally;
+    /// Ok(None) asks the daemon to perform a normal provider refresh.
+    fn handle_dbusmenu_signal(
+        &self,
+        _window: &WindowAssociation,
+        _signal: &DbusMenuSignal,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        Ok(None)
+    }
 }
 
 /// Thread-safe daemon state. Providers and a compositor tracker are injected
@@ -219,8 +231,30 @@ impl DaemonHandler {
         signal: DbusMenuSignal,
     ) -> Result<(), IpcResponse> {
         match signal {
-            DbusMenuSignal::LayoutUpdated(_) | DbusMenuSignal::ItemsPropertiesUpdated(_) => {
-                self.refresh_provider_window(window, "dbusmenu")
+            signal @ (DbusMenuSignal::LayoutUpdated(_)
+            | DbusMenuSignal::ItemsPropertiesUpdated(_)) => {
+                let provider = self.provider("dbusmenu")?;
+                match provider.handle_dbusmenu_signal(window, &signal) {
+                    Ok(Some(snapshot)) => {
+                        let _ = self.cache_snapshot(&window.window.value, snapshot)?;
+                        self.publish_event(IpcEvent::ProviderStatus {
+                            provider: "dbusmenu".into(),
+                            available: true,
+                            detail: None,
+                        });
+                        Ok(())
+                    }
+                    Ok(None) => self.refresh_provider_window(window, "dbusmenu"),
+                    Err(error) => {
+                        let detail = format!("{}: {}", error.provider, error.message);
+                        self.publish_event(IpcEvent::ProviderStatus {
+                            provider: "dbusmenu".into(),
+                            available: false,
+                            detail: Some(detail),
+                        });
+                        Err(Self::provider_error(error))
+                    }
+                }
             }
             DbusMenuSignal::ItemActivationRequested(ItemActivationRequested {
                 item_id,
