@@ -50,10 +50,10 @@ pub struct SignalMonitor {
 impl Drop for SignalMonitor {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
-        if let Ok(mut connection) = self.connection.lock() {
-            if let Some(connection) = connection.take() {
-                let _ = connection.close();
-            }
+        if let Ok(mut connection) = self.connection.lock()
+            && let Some(connection) = connection.take()
+        {
+            let _ = connection.close();
         }
         if let Some(thread) = self.thread.take() {
             thread.thread().unpark();
