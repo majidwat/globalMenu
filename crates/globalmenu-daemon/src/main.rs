@@ -9,6 +9,7 @@ use globalmenu_daemon::{
 };
 use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuSignal, ZbusDbusMenuTransport};
 use globalmenu_ipc::UnixIpcServer;
+use std::collections::HashMap;
 use std::error::Error;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -128,7 +129,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         Vec::new()
     };
-    let dynamic_signal_monitors = Arc::new(Mutex::new(Vec::<SignalMonitor>::new()));
+    let dynamic_signal_monitors = Arc::new(Mutex::new(HashMap::<String, Option<SignalMonitor>>::new()));
 
     let _hyprland_event_monitor = if let (Some(hyprland), Some(tracker)) =
         (hyprland_tracker.as_ref(), tracker.as_ref())
@@ -170,21 +171,22 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                             endpoint,
                                         ) {
                                             Ok(()) => {
-                                                match dbusmenu.start_signal_monitor_for_window(
-                                                    &window.window.value,
-                                                    Arc::clone(&signal_handler),
-                                                ) {
-                                                    Ok(Some(monitor)) => {
-                                                        if let Ok(mut monitors) =
-                                                            dynamic_monitors.lock()
-                                                        {
-                                                            monitors.push(monitor);
-                                                        }
-                                                    }
-                                                    Ok(None) => {}
+                                                let monitor = match dbusmenu
+                                                    .start_signal_monitor_for_window(
+                                                        &window.window.value,
+                                                        Arc::clone(&signal_handler),
+                                                    ) {
+                                                    Ok(monitor) => monitor,
                                                     Err(error) => {
                                                         eprintln!("Could not monitor discovered DBusMenu endpoint: {error}");
+                                                        None
                                                     }
+                                                };
+                                                if let Ok(mut monitors) = dynamic_monitors.lock() {
+                                                    monitors.insert(
+                                                        window.window.value.clone(),
+                                                        monitor,
+                                                    );
                                                 }
                                             }
                                             Err(error) => {
@@ -211,6 +213,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 });
             }
             HyprlandEvent::WindowClosed(window_id) => {
+                if let Ok(mut monitors) = dynamic_monitors.lock()
+                    && monitors.remove(&window_id).is_some()
+                {
+                    let _ = dbusmenu.unregister_endpoint(&window_id);
+                }
                 handler.publish_event(IpcEvent::WindowClosed { window_id });
             }
         }))?)
