@@ -115,7 +115,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends --yes \
-            at-spi2-core dbus-x11 xvfb xauth gcc pkg-config \
+            at-spi2-core dbus-x11 xvfb xauth gcc pkg-config procps \
             libgtk-3-dev libglib2.0-bin
 
       - name: Install Rust toolchain
