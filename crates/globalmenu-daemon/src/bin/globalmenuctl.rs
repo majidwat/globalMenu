@@ -1,0 +1,132 @@
+//! Small command-line client for the Global Menu daemon IPC socket.
+use globalmenu_core::ipc::{IpcEnvelope, IpcMessage, IpcRequest, IpcResponse};
+use std::{env, error::Error, path::PathBuf};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::UnixStream,
+};
+
+const MAX_FRAME_BYTES: usize = 1024 * 1024;
+
+fn default_socket_path() -> Result<PathBuf, Box<dyn Error>> {
+    let runtime_dir = env::var_os("XDG_RUNTIME_DIR")
+        .ok_or("XDG_RUNTIME_DIR is not set; pass --socket PATH")?;
+    Ok(PathBuf::from(runtime_dir).join("globalmenu.sock"))
+}
+
+async fn request(socket_path: &PathBuf, request: IpcRequest) -> Result<IpcResponse, Box<dyn Error>> {
+    let stream = UnixStream::connect(socket_path).await?;
+    let (read_half, mut write_half) = stream.into_split();
+    let mut frame = serde_json::to_vec(&IpcEnvelope::request(request))?;
+    if frame.len() > MAX_FRAME_BYTES {
+        return Err("request exceeds the 1 MiB IPC frame limit".into());
+    }
+    frame.push(b'\n');
+    write_half.write_all(&frame).await?;
+    write_half.shutdown().await?;
+
+    let mut reader = BufReader::new(read_half);
+    let mut limited = reader.take((MAX_FRAME_BYTES + 2) as u64);
+    let mut response_line = String::new();
+    let read = limited.read_line(&mut response_line).await?;
+    if read == 0 {
+        return Err("daemon closed the connection without a response".into());
+    }
+    if read > MAX_FRAME_BYTES + 1 {
+        return Err("daemon response exceeds the 1 MiB IPC frame limit".into());
+    }
+    let envelope: IpcEnvelope = serde_json::from_str(response_line.trim_end())?;
+    envelope.validate_version()?;
+    match envelope.message {
+        IpcMessage::Response(response) => Ok(response),
+        _ => Err("daemon returned a non-response IPC message".into()),
+    }
+}
+
+fn print_json(value: &impl serde::Serialize) -> Result<(), Box<dyn Error>> {
+    println!("{}", serde_json::to_string(value)?);
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let mut args = env::args().skip(1);
+    let mut socket_path = default_socket_path().unwrap_or_else(|_| PathBuf::from(""));
+    let first = args.next().unwrap_or_else(|| "help".into());
+    let command = if first == "--socket" {
+        socket_path = PathBuf::from(args.next().ok_or("--socket requires a path")?);
+        args.next().unwrap_or_else(|| "help".into())
+    } else {
+        if socket_path.as_os_str().is_empty() {
+            return Err("XDG_RUNTIME_DIR is not set; pass --socket PATH".into());
+        }
+        // A command may be supplied without an explicit socket override.
+        args = env::args().skip(2);
+        first
+    };
+
+    let response = match command.as_str() {
+        "status" => request(&socket_path, IpcRequest::GetStatus).await?,
+        "focused" => request(&socket_path, IpcRequest::GetFocusedWindow).await?,
+        "menu" => {
+            let window_id = args.next().ok_or("menu requires WINDOW_ID")?;
+            request(&socket_path, IpcRequest::GetMenu { window_id }).await?
+        }
+        "activate" => {
+            let window_id = args.next().ok_or("activate requires WINDOW_ID ITEM_ID")?;
+            let item_id = args.next().ok_or("activate requires WINDOW_ID ITEM_ID")?;
+            request(&socket_path, IpcRequest::ActivateItem { window_id, item_id }).await?
+        }
+        "submenu" => {
+            let window_id = args.next().ok_or("submenu requires WINDOW_ID ITEM_ID")?;
+            let item_id = args.next().ok_or("submenu requires WINDOW_ID ITEM_ID")?;
+            request(&socket_path, IpcRequest::OpenSubmenu { window_id, item_id }).await?
+        }
+        "snapshot" => {
+            let focused = request(&socket_path, IpcRequest::GetFocusedWindow).await?;
+            match focused {
+                IpcResponse::FocusedWindow { window: Some(window) } => {
+                    let window_id = window
+                        .get("window")
+                        .and_then(|value| value.get("value"))
+                        .and_then(serde_json::Value::as_str)
+                        .ok_or("focused-window response did not contain window.value")?
+                        .to_owned();
+                    let menu = request(
+                        &socket_path,
+                        IpcRequest::GetMenu {
+                            window_id: window_id.clone(),
+                        },
+                    )
+                    .await?;
+                    return print_json(&serde_json::json!({
+                        "window": window,
+                        "window_id": window_id,
+                        "menu": menu,
+                    }));
+                }
+                other => {
+                    return print_json(&serde_json::json!({
+                        "window": other,
+                        "menu": null,
+                    }));
+                }
+            }
+        }
+        "help" | "--help" | "-h" => {
+            println!(
+                "globalmenuctl [--socket PATH] COMMAND\n\n\
+                 Commands:\n\
+                 status                 Show daemon and registered providers\n\
+                 focused                Show the focused window\n\
+                 snapshot                Fetch focused window and its native menu\n\
+                 menu WINDOW_ID          Fetch a window menu\n\
+                 activate WINDOW_ID ITEM_ID  Activate a native menu item\n\
+                 submenu WINDOW_ID ITEM_ID   Expand a native submenu\n"
+            );
+            return Ok(());
+        }
+        _ => return Err(format!("unknown command: {command}; run globalmenuctl help").into()),
+    };
+    print_json(&response)
+}
