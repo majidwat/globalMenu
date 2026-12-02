@@ -1,3 +1,5 @@
+pub mod dbusmenu;
+
 //! Provider registry and request dispatcher for the Global Menu daemon.
 //!
 //! The default daemon starts with no providers or window tracker. Adapters can
