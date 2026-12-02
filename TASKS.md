@@ -242,3 +242,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 | 2026-12-02 | ChatGPT-assisted CI correction | Corrected rustfmt-only CI failures in endpoint validation tests; implementation logic unchanged | Failed runs 46835178368 and 46835183887 both failed only at `cargo fmt --check`; formatting corrected in commit `1b0ae9c`; fresh CI pending | `1b0ae9c` | Awaiting full CI |
 
 | 2026-12-02 | ChatGPT-assisted CI correction | Applied all remaining rustfmt suggestions to endpoint validation and startup wiring after run 379 exposed formatting diffs in both files | Run 46835287613 failed only at `cargo fmt --check`; corrected in commits `9672d85` and `f4252cf`; fresh CI pending | `9672d85`, `f4252cf` | Awaiting full CI |
+
+| 2026-12-02 | ChatGPT-assisted CI correction | Fixed the remaining rustfmt-only mismatch in the DBusMenu startup validation call; GTK validation formatting was already correct | Run 46835352605 failed only on the line wrapping of this call; corrected in commit `61f7183`; fresh CI pending | `61f7183` | Awaiting full CI |
