@@ -101,6 +101,12 @@ fn decode_one(
             _ => None,
         };
         let accelerator = string_attr(attrs, "accel");
+        let icon = string_attr(attrs, "icon-name")
+            .or_else(|| string_attr(attrs, "icon"))
+            .map(|name| MenuIcon {
+                name: Some(name),
+                data: None,
+            });
         let visible = !matches!(attrs.get("visible"), Some(GtkAttribute::Bool(false)));
         if let Some((kind, target_key)) = link_attr(attrs)? {
             let children = decode_one(menus, target_key, active)?;
@@ -111,6 +117,7 @@ fn decode_one(
                 submenu_action,
                 target,
                 accelerator,
+                icon,
                 visible,
                 link: Some(kind),
                 children,
@@ -123,6 +130,7 @@ fn decode_one(
                 action,
                 target,
                 accelerator,
+                icon,
                 visible,
                 ..GtkMenuEntry::default()
             });
