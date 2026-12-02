@@ -440,7 +440,7 @@ mod tests {
         let (mut server, _) = listener.accept().unwrap();
         server
             .write_all(
-                b"workspace>>2\\nactivewindowv2>>0x1234\\nclosewindow>>0x5678\\n",
+                b"workspace>>2\nactivewindowv2>>0x1234\nclosewindow>>0x5678\n",
             )
             .unwrap();
         assert_eq!(
