@@ -57,6 +57,51 @@ async fn request_inner(
     }
 }
 
+async fn stream_events(socket_path: &Path) -> Result<(), Box<dyn Error>> {
+    let stream = UnixStream::connect(socket_path).await?;
+    let (read_half, mut write_half) = stream.into_split();
+    let mut frame = serde_json::to_vec(&IpcEnvelope::request(IpcRequest::SubscribeEvents))?;
+    if frame.len() > MAX_FRAME_BYTES {
+        return Err("event subscription request exceeds the IPC frame limit".into());
+    }
+    frame.push(b'\\n');
+    write_half.write_all(&frame).await?;
+    write_half.flush().await?;
+
+    let mut reader = BufReader::new(read_half);
+    let mut subscribed = false;
+    loop {
+        let mut line = String::new();
+        let read = reader.read_line(&mut line).await?;
+        if read == 0 {
+            return if subscribed {
+                Ok(())
+            } else {
+                Err("daemon closed the connection before confirming event subscription".into())
+            };
+        }
+        if read > MAX_FRAME_BYTES + 1 {
+            return Err("daemon event frame exceeds the 1 MiB IPC frame limit".into());
+        }
+        if !line.ends_with('\\n') {
+            return Err("daemon event frame is not newline-terminated".into());
+        }
+        let envelope: IpcEnvelope = serde_json::from_str(line.trim_end())?;
+        envelope.validate_version()?;
+        match envelope.message {
+            IpcMessage::Response(IpcResponse::EventsSubscribed) => subscribed = true,
+            IpcMessage::Response(IpcResponse::Error { code, message, .. }) => {
+                return Err(format!("event subscription rejected ({code}): {message}").into());
+            }
+            IpcMessage::Event(event) if subscribed => print_json(&event)?,
+            IpcMessage::Event(_) => {
+                return Err("daemon sent an event before confirming subscription".into());
+            }
+            _ => return Err("daemon returned an unexpected IPC message in event stream".into()),
+        }
+    }
+}
+
 async fn request(socket_path: &Path, request: IpcRequest) -> Result<IpcResponse, Box<dyn Error>> {
     tokio::time::timeout(
         std::time::Duration::from_secs(5),
@@ -100,7 +145,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
              snapshot                Fetch focused window and its native menu\n\
              menu WINDOW_ID          Fetch a window menu\n\
              activate WINDOW_ID ITEM_ID  Activate a native menu item\n\
-             submenu WINDOW_ID ITEM_ID   Expand a native submenu\n"
+             submenu WINDOW_ID ITEM_ID   Expand a native submenu\n             events                       Stream daemon events until disconnected\n"
         );
         return Ok(());
     }
@@ -109,6 +154,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Some(path) => path,
         None => default_socket_path()?,
     };
+
+    if command == "events" {
+        return stream_events(&socket_path).await;
+    }
 
     let response = match command.as_str() {
         "status" => request(&socket_path, IpcRequest::GetStatus).await?,
