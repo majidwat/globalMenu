@@ -3,7 +3,7 @@
 //! Endpoints are registered by a future registrar/window-discovery adapter.
 //! This module does not guess service names or object paths.
 
-use crate::MenuProvider;
+use crate::{MenuProvider, endpoint::validate_dbus_endpoint};
 use globalmenu_core::{
     MenuItem, MenuItemKind, MenuSnapshot, WindowIdentity,
     identity::WindowAssociation,
@@ -47,12 +47,10 @@ impl DbusMenuProvider {
         endpoint: DbusMenuEndpoint,
     ) -> Result<(), String> {
         let window_id = window_id.into();
-        if window_id.trim().is_empty()
-            || endpoint.destination.trim().is_empty()
-            || endpoint.object_path.trim().is_empty()
-        {
-            return Err("window ID, bus destination, and object path must be non-empty".into());
+        if window_id.trim().is_empty() {
+            return Err("window ID must not be empty".into());
         }
+        validate_dbus_endpoint(&endpoint.destination, &endpoint.object_path)?;
         let mut endpoints = self
             .endpoints
             .write()
@@ -368,6 +366,12 @@ mod tests {
         let provider = DbusMenuProvider::new();
         assert!(provider.register_endpoint("window-1", endpoint()).is_ok());
         assert_eq!(provider.endpoint_count().unwrap(), 1);
+        let mut malformed = endpoint();
+        malformed.destination = "not a bus name".into();
+        assert!(provider.register_endpoint("window-2", malformed).is_err());
+        let mut malformed = endpoint();
+        malformed.object_path = "relative/path".into();
+        assert!(provider.register_endpoint("window-3", malformed).is_err());
         assert!(provider.register_endpoint("window-1", endpoint()).is_err());
         assert!(
             provider
