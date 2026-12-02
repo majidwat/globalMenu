@@ -21,7 +21,7 @@ enum AtspiRoleKind { MenuBar, Menu, MenuItem, CheckMenuItem, RadioMenuItem, Sepa
 fn atspi_role_kind(role: &str) -> AtspiRoleKind {
     match role.trim().to_ascii_lowercase().replace(['_', '-'], " ").as_str() {
         "menu bar" | "menubar" => AtspiRoleKind::MenuBar,
-        "menu" | "popup menu" => AtspiRoleKind::Menu,
+        "menu" | "popup menu" | "popupmenu" => AtspiRoleKind::Menu,
         "menu item" | "menuitem" => AtspiRoleKind::MenuItem,
         "check menu item" | "checkmenuitem" => AtspiRoleKind::CheckMenuItem,
         "radio menu item" | "radiomenuitem" => AtspiRoleKind::RadioMenuItem,
@@ -488,6 +488,13 @@ mod tests {
             checked: false,
             actions: vec![atspi::Action { name: "click".into(), description: String::new(), keybinding: "Ctrl+O".into() }],
         }
+    }
+
+    #[test]
+    fn recognizes_camel_case_popup_menu_role() {
+        assert_eq!(atspi_role_kind("PopupMenu"), AtspiRoleKind::Menu);
+        assert_eq!(atspi_role_kind("MenuBar"), AtspiRoleKind::MenuBar);
+        assert_eq!(atspi_role_kind("CheckMenuItem"), AtspiRoleKind::CheckMenuItem);
     }
 
     #[test]
