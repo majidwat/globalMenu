@@ -7,6 +7,16 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+async fn shutdown_signal() -> std::io::Result<()> {
+    let mut terminate = tokio::signal::unix::signal(
+        tokio::signal::unix::SignalKind::terminate(),
+    )?;
+    tokio::select! {
+        result = tokio::signal::ctrl_c() => result,
+        _ = terminate.recv() => Ok(()),
+    }
+}
+
 fn socket_path() -> Result<PathBuf, Box<dyn Error>> {
     if let Some(path) = std::env::args_os().nth(1) {
         return Ok(PathBuf::from(path));
@@ -58,8 +68,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     eprintln!("globalmenu-daemon listening on {}", path.display());
     server
         .run_until(handler, async {
-            if let Err(error) = tokio::signal::ctrl_c().await {
-                eprintln!("failed to listen for Ctrl-C: {error}");
+            if let Err(error) = shutdown_signal().await {
+                eprintln!("failed to listen for shutdown signal: {error}");
             }
         })
         .await?;
