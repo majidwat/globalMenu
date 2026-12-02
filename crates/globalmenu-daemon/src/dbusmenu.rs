@@ -178,14 +178,6 @@ impl DbusMenuProvider {
         Ok(())
     }
 
-    /// Remove a window-specific endpoint after the compositor reports that window closed.
-    pub fn unregister_endpoint(&self, window_id: &str) -> Result<Option<DbusMenuEndpoint>, String> {
-        self.endpoints
-            .write()
-            .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())
-            .map(|mut endpoints| endpoints.remove(window_id))
-    }
-
     /// Register a verified endpoint for every window whose compositor app ID matches.
     pub fn register_application_endpoint(
         &self,
