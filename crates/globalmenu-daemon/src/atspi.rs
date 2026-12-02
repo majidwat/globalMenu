@@ -5,7 +5,7 @@
 //! menu detail, so snapshots are always marked partial and never presented as
 //! native-export menus.
 use crate::MenuProvider;
-use atspi::{AccessibilityConnection, Interface, State, proxy::accessible::ObjectRefExt};
+use ::atspi::{AccessibilityConnection, Interface, State, proxy::accessible::ObjectRefExt};
 use globalmenu_core::{
     ActionRef, MenuCompleteness, MenuItem, MenuItemKind, MenuProvenance, MenuSnapshot,
     MenuSource, MODEL_SCHEMA_VERSION, ToggleState,
@@ -44,7 +44,7 @@ struct AccessibleRecord {
     visible: bool,
     checkable: bool,
     checked: bool,
-    actions: Vec<atspi::Action>,
+    actions: Vec<::atspi::Action>,
 }
 
 fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
@@ -93,8 +93,8 @@ impl AtspiEventMonitor {
                                 continue;
                             }
                         };
-                        let object_events = connection.register_event::<atspi::events::ObjectEvents>().await;
-                        let cache_events = connection.register_event::<atspi::events::CacheEvents>().await;
+                        let object_events = connection.register_event::<::atspi::events::ObjectEvents>().await;
+                        let cache_events = connection.register_event::<::atspi::events::CacheEvents>().await;
                         if let Err(error) = object_events.and(cache_events) {
                             eprintln!("AT-SPI event registration failed: {error}");
                             wait_retry(&thread_stop, retry).await;
@@ -120,8 +120,8 @@ impl AtspiEventMonitor {
                             }
                         }
                         drop(events);
-                        let _ = connection.deregister_event::<atspi::events::ObjectEvents>().await;
-                        let _ = connection.deregister_event::<atspi::events::CacheEvents>().await;
+                        let _ = connection.deregister_event::<::atspi::events::ObjectEvents>().await;
+                        let _ = connection.deregister_event::<::atspi::events::CacheEvents>().await;
                         if !thread_stop.load(Ordering::Acquire) {
                             wait_retry(&thread_stop, retry).await;
                             retry = (retry * 2).min(Duration::from_secs(30));
@@ -169,7 +169,7 @@ async fn action_list(
     connection: &AccessibilityConnection,
     bus_name: &str,
     object_path: &str,
-) -> Vec<atspi::Action> {
+) -> Vec<::atspi::Action> {
     let Ok(reply) = connection.connection()
         .call_method(
             Some(bus_name),
@@ -181,7 +181,7 @@ async fn action_list(
         .await else {
             return Vec::new();
         };
-    reply.body().deserialize::<Vec<atspi::Action>>().unwrap_or_default()
+    reply.body().deserialize::<Vec<::atspi::Action>>().unwrap_or_default()
 }
 
 async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnapshot>, ProviderError> {
@@ -486,7 +486,7 @@ mod tests {
             visible: true,
             checkable: false,
             checked: false,
-            actions: vec![atspi::Action { name: "click".into(), description: String::new(), keybinding: "Ctrl+O".into() }],
+            actions: vec![::atspi::Action { name: "click".into(), description: String::new(), keybinding: "Ctrl+O".into() }],
         }
     }
 
@@ -519,7 +519,7 @@ mod tests {
     #[test]
     fn unknown_action_names_are_not_exposed_as_activatable_items() {
         let mut item = record("MenuItem", "Run", None);
-        item.actions = vec![atspi::Action {
+        item.actions = vec![::atspi::Action {
             name: "vendor-private-command".into(),
             description: String::new(),
             keybinding: String::new(),
@@ -565,8 +565,8 @@ mod tests {
     fn submenu_uses_only_a_verified_open_action() {
         let mut submenu = record("Menu", "Tools", None);
         submenu.actions = vec![
-            atspi::Action { name: "open".into(), description: String::new(), keybinding: String::new() },
-            atspi::Action { name: "close".into(), description: String::new(), keybinding: String::new() },
+            ::atspi::Action { name: "open".into(), description: String::new(), keybinding: String::new() },
+            ::atspi::Action { name: "close".into(), description: String::new(), keybinding: String::new() },
         ];
         let items = build_menu_items(&[submenu], None);
         assert_eq!(items[0].kind, MenuItemKind::Submenu);
