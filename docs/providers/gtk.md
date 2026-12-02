@@ -30,13 +30,14 @@ supported by this provider.
 
 ## Dynamic submenus
 
-A menu item may export a `submenu-action` attribute. The provider requires a
-namespace-qualified action (`app.*` or `win.*`) whose state is exactly one
-boolean and has no parameter. Opening the submenu sends `org.gtk.Actions.SetState`
-with `true`; closing it sends `false`. The provider then invalidates the
-cached menu graph and retrieves a fresh graph so application-populated lazy
-children are reflected. Invalid, missing, or non-boolean submenu actions are
-reported rather than silently treated as a successful dynamic expansion.
+A menu item may export a `submenu-action` attribute. When present, the provider
+requires a namespace-qualified action (`app.*` or `win.*`) whose state is exactly
+one boolean and has no parameter. Opening the submenu sends
+`org.gtk.Actions.SetState` with `true`; closing it sends `false`. The provider
+then invalidates the cached menu graph and retrieves a fresh graph so
+application-populated lazy children are reflected. Static submenus without a
+`submenu-action` are simply refreshed; malformed or non-boolean actions are
+reported instead of being treated as valid dynamic actions.
 
 The IPC protocol exposes both `OpenSubmenu` and `CloseSubmenu`. The CLI
 commands are:
