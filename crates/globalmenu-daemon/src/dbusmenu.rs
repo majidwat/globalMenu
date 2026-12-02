@@ -5,7 +5,7 @@
 
 use crate::MenuProvider;
 use globalmenu_core::{
-    MenuSnapshot, WindowIdentity,
+    MenuItem, MenuItemKind, MenuSnapshot, WindowIdentity,
     identity::WindowAssociation,
     provider_error::{ProviderError, ProviderErrorKind},
 };
@@ -157,6 +157,18 @@ impl DbusMenuProvider {
         Ok(snapshot)
     }
 
+    fn find_item<'a>(items: &'a [MenuItem], item_id: &str) -> Option<&'a MenuItem> {
+        for item in items {
+            if item.id == item_id {
+                return Some(item);
+            }
+            if let Some(found) = Self::find_item(&item.children, item_id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
     fn parse_item_id(item_id: &str) -> Result<i32, ProviderError> {
         item_id
             .strip_prefix("dbusmenu:")
@@ -237,34 +249,31 @@ impl MenuProvider for DbusMenuProvider {
         window: &WindowAssociation,
         item_id: &str,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
-        let item_id = Self::parse_item_id(item_id)?;
+        let native_id = Self::parse_item_id(item_id)?;
         let endpoint = self.endpoint(window)?;
-        let transport = Self::transport(&endpoint)?;
-        let properties = transport
-            .get_group_properties(&[item_id], &["enabled".into(), "visible".into()])
-            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
-        let Some((_, properties)) = properties.into_iter().find(|(id, _)| *id == item_id) else {
-            return Err(Self::error(
+        let current = Self::fetch_snapshot(&endpoint, window)?;
+        let item = Self::find_item(&current.items, item_id).ok_or_else(|| {
+            Self::error(
                 ProviderErrorKind::StaleTarget,
                 "DBusMenu submenu no longer exists",
+            )
+        })?;
+        if item.kind != MenuItemKind::Submenu {
+            return Err(Self::error(
+                ProviderErrorKind::InvalidData,
+                "DBusMenu item is no longer a submenu",
             ));
-        };
-        if properties
-            .get("enabled")
-            .and_then(serde_json::Value::as_bool)
-            == Some(false)
-            || properties
-                .get("visible")
-                .and_then(serde_json::Value::as_bool)
-                == Some(false)
-        {
+        }
+        if !item.enabled || !item.visible {
             return Err(Self::error(
                 ProviderErrorKind::PermissionDenied,
                 "DBusMenu submenu is no longer enabled and visible",
             ));
         }
+
+        let transport = Self::transport(&endpoint)?;
         transport
-            .about_to_show(item_id)
+            .about_to_show(native_id)
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
         Self::fetch_snapshot(&endpoint, window).map(Some)
     }
