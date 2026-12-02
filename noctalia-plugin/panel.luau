@@ -21,6 +21,20 @@ local function responseError(response)
   return nil
 end
 
+local function focusedWindowFromResponse(response)
+  if response and response.result == "focused_window" and response.data then
+    return response.data.window
+  end
+  return nil
+end
+
+local function hasNoFocusedWindow(response)
+  return response
+    and response.result == "focused_window"
+    and response.data ~= nil
+    and response.data.window == nil
+end
+
 local function runClient(args, onSuccess)
   local accepted = noctalia.runAsync(args, function(result)
     if result.exitCode ~= 0 then
@@ -40,6 +54,13 @@ local function runClient(args, onSuccess)
       render()
       return
     end
+    local daemonError = responseError(value)
+    if daemonError then
+      errorMessage = daemonError
+      noctalia.state.set("globalmenu.error", daemonError)
+      render()
+      return
+    end
     errorMessage = nil
     noctalia.state.set("globalmenu.error", nil)
     onSuccess(value)
@@ -52,6 +73,9 @@ end
 
 local function refresh()
   runClient({ "globalmenuctl", "snapshot" }, function(value)
+    if snapshot ~= nil and snapshot.window_id ~= value.window_id then
+      expanded = {}
+    end
     snapshot = value
     noctalia.state.set("globalmenu.snapshot", value)
     render()
@@ -71,7 +95,11 @@ local function openSubmenu(item)
   if snapshot == nil or snapshot.window_id == nil then
     return
   end
-  runClient({ "globalmenuctl", "submenu", snapshot.window_id, item.id }, function(response)
+  local requestedWindowId = snapshot.window_id
+  runClient({ "globalmenuctl", "submenu", requestedWindowId, item.id }, function(response)
+    if snapshot == nil or snapshot.window_id ~= requestedWindowId then
+      return
+    end
     local menu = responseSnapshot(response)
     if menu ~= nil then
       snapshot.menu = response
@@ -159,10 +187,11 @@ end
 render = function()
   local menuResponse = snapshot and snapshot.menu
   local menu = responseSnapshot(menuResponse)
-  local window = snapshot and snapshot.window
-  local focusedWindow = window and window.window ~= nil and window or nil
+  local windowResponse = snapshot and snapshot.window
+  local focusedWindow = focusedWindowFromResponse(windowResponse)
+  local noFocusedWindow = hasNoFocusedWindow(windowResponse)
   local daemonError = errorMessage
-    or responseError(window)
+    or responseError(windowResponse)
     or responseError(menuResponse)
   local heading = "No focused application"
   if focusedWindow then
@@ -173,6 +202,11 @@ render = function()
   local body = {}
   if daemonError and daemonError ~= "" then
     table.insert(body, ui.label({ text = daemonError, color = "error" }))
+  elseif noFocusedWindow then
+    table.insert(body, ui.label({
+      text = "Waiting for a focused application.",
+      color = "on_surface_variant",
+    }))
   elseif menu == nil then
     table.insert(body, ui.label({
       text = "No native menu is available for this window. The application may not export GTK or DBusMenu endpoints yet.",
@@ -207,6 +241,9 @@ render = function()
 end
 
 noctalia.state.watch("globalmenu.snapshot", function(value)
+  if snapshot ~= nil and value ~= nil and snapshot.window_id ~= value.window_id then
+    expanded = {}
+  end
   snapshot = value
   render()
 end)
