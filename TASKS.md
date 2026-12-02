@@ -250,3 +250,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - [x] Correct the two rustfmt-reported layouts in `endpoint.rs` and daemon wiring in `main.rs`. **Evidence:** committed directly to `main`; endpoint commit `26dacbe6df0ae8cd72c95670bf9b49474d435dc6`, daemon commit `ebce37a7114362a16965c42582a82a62c42311ef`.
 - [/] Re-run Rust CI and inspect formatting, Clippy, workspace tests, and docs. Do not mark this repair verified until the workflow is green.
 - Next: add a deterministic mock D-Bus service/fixture and protocol-level tests for DBusMenu layout and event lifecycle; keep real desktop integration limitations explicit.
+
+- [x] Resolve Clippy's `collapsible_if` diagnostic in GTK optional window-action path validation. **Evidence:** direct `main` commit `c8aa6bddea3ba1d999be9327e8cde1519ee2d146`; CI verification pending.
