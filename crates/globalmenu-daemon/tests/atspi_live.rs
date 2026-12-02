@@ -1,9 +1,10 @@
 use globalmenu_core::identity::{ApplicationKey, WindowAssociation, WindowKey};
-use globalmenu_daemon::{MenuProvider, atspi::AtspiProvider};
+use globalmenu_daemon::{MenuProvider, atspi::{AtspiEventMonitor, AtspiProvider}};
 use std::{
     env, fs,
     path::PathBuf,
     thread,
+    sync::{Arc, atomic::{AtomicUsize, Ordering}},
     time::{Duration, Instant},
 };
 
@@ -48,6 +49,12 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         focused: true,
     };
     let provider = AtspiProvider;
+    let event_count = Arc::new(AtomicUsize::new(0));
+    let event_count_callback = Arc::clone(&event_count);
+    let event_monitor = AtspiEventMonitor::start(Arc::new(move || {
+        event_count_callback.fetch_add(1, Ordering::Relaxed);
+    }))
+    .expect("AT-SPI event monitor thread must start");
     let deadline = Instant::now() + Duration::from_secs(12);
     let snapshot = loop {
         if let Ok(Some(snapshot)) = provider.menu_for_window(&window)
@@ -75,4 +82,14 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     }
     let contents = fs::read_to_string(&marker).expect("GTK activation marker must be written");
     assert_eq!(contents, "activated");
+
+    let event_deadline = Instant::now() + Duration::from_secs(5);
+    while event_count.load(Ordering::Relaxed) == 0 && Instant::now() < event_deadline {
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        event_count.load(Ordering::Relaxed) > 0,
+        "AT-SPI Object/Cache event monitor did not receive GTK state changes"
+    );
+    drop(event_monitor);
 }
