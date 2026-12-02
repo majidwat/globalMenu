@@ -176,7 +176,7 @@ mod tests {
                 .write_all(serde_json::to_string(&response).unwrap().as_bytes())
                 .await
                 .unwrap();
-            write_half.write_all(b"\\n").await.unwrap();
+            write_half.write_all(b"\n").await.unwrap();
         });
 
         let response = request(&path, IpcRequest::GetStatus).await.unwrap();
