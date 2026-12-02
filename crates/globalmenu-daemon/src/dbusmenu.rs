@@ -9,12 +9,11 @@ use globalmenu_core::{
     identity::WindowAssociation,
     provider_error::{ProviderError, ProviderErrorKind},
 };
-use globalmenu_dbusmenu_provider::{normalize_layout, zbus_transport::ZbusDbusMenuTransport};
-use std::{
-    collections::HashMap,
-    sync::RwLock,
-    time::{SystemTime, UNIX_EPOCH},
+use globalmenu_dbusmenu_provider::{
+    normalize_layout,
+    zbus_transport::{DbusMenuEvent, ZbusDbusMenuTransport},
 };
+use std::{collections::HashMap, sync::RwLock};
 use zbus::zvariant::OwnedValue;
 
 /// A verified DBusMenu endpoint associated with one tracked window.
@@ -233,12 +232,10 @@ impl MenuProvider for DbusMenuProvider {
                 "DBusMenu item is no longer enabled and visible",
             ));
         }
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u32;
+        // No native input timestamp is available at this IPC boundary. DBusMenu
+        // defines zero as the unknown/no-originating-event timestamp.
         transport
-            .event(item_id, "clicked", OwnedValue::from(0u32), timestamp)
+            .event(item_id, DbusMenuEvent::Clicked, OwnedValue::from(0u32), 0)
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))
     }
 
