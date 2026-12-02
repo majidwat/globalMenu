@@ -1,6 +1,6 @@
 # Global Menu IPC Contract
 
-Status: **schema v1 and standalone Unix socket transport implemented; daemon/provider integration pending**
+Status: **schema v1, Unix socket transport, and bootstrap daemon executable implemented; provider integration pending**
 
 This document describes the typed request/event contract in `globalmenu-core::ipc`.
 The backend must not expose provider-specific action IDs as UI-generated strings; the
@@ -85,8 +85,10 @@ let server = UnixIpcServer::bind("/run/user/1000/globalmenu.sock")?;
 server.run(Arc::new(handler)).await?;
 ```
 
-The crate is CI-verified (format, Clippy, workspace tests, and docs; run
-46823899841). It is not yet a complete daemon: no executable wires provider
-discovery, compositor focus, event broadcasting, graceful shutdown, or activation
-routing into this transport. Socket access is protected by filesystem permissions;
+The transport and bootstrap daemon are CI-verified (format, Clippy, workspace tests,
+and docs; run 46824671689). The daemon binds this socket, handles Ctrl-C shutdown,
+reports an empty provider registry, and returns explicit errors for requests that
+require unavailable providers or a window tracker. It is not yet a functional global
+menu service: provider discovery, compositor focus, event broadcasting, and native
+activation routing are not wired in. Socket access is protected by filesystem permissions;
 peer-credential policy and event-stream sequencing remain future work.
