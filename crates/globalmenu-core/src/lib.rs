@@ -275,6 +275,57 @@ mod tests {
     }
 
     #[test]
+    fn labels_are_not_identity_and_unicode_rtl_text_is_preserved() {
+        let snapshot = MenuSnapshot {
+            schema_version: MODEL_SCHEMA_VERSION,
+            items: vec![
+                action_item("first-open", "Open"),
+                action_item("second-open", "Open"),
+                action_item("arabic", "فتح الملف"),
+                action_item("persian", "باز کردن پرونده"),
+                action_item("cjk", "ファイルを開く"),
+                action_item("emoji", "🗂️ Open"),
+            ],
+            ..MenuSnapshot::default()
+        };
+
+        assert_eq!(validate_snapshot(&snapshot), Ok(()));
+        assert_eq!(snapshot.items[2].label, "فتح الملف");
+        assert_eq!(snapshot.items[3].label, "باز کردن پرونده");
+        assert_eq!(snapshot.items[4].label, "ファイルを開く");
+        assert_eq!(snapshot.items[5].label, "🗂️ Open");
+    }
+
+    #[test]
+    fn rejects_duplicate_ids_across_nested_sections() {
+        let snapshot = MenuSnapshot {
+            schema_version: MODEL_SCHEMA_VERSION,
+            items: vec![MenuItem {
+                id: "file".into(),
+                kind: MenuItemKind::Submenu,
+                label: "ملف".into(),
+                children: vec![
+                    MenuItem {
+                        id: "recent".into(),
+                        kind: MenuItemKind::Section,
+                        label: "Recent".into(),
+                        children: vec![action_item("shared-id", "فتح")],
+                        ..MenuItem::default()
+                    },
+                    action_item("shared-id", "Open another"),
+                ],
+                ..MenuItem::default()
+            }],
+            ..MenuSnapshot::default()
+        };
+
+        let errors = validate_snapshot(&snapshot).unwrap_err();
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].contains("duplicate item ID"));
+        assert!(errors[0].contains("items[0][1]"));
+    }
+
+    #[test]
     fn old_menu_snapshots_deserialize_without_icon_metadata() {
         let item: MenuItem = serde_json::from_value(serde_json::json!({
             "id": "legacy",
