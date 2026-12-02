@@ -313,30 +313,34 @@ impl GtkProvider {
 fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, ProviderError> {
     macro_rules! convert {
         ($value:expr) => {
-            ZValue::new($value)
-                .try_into_owned()
-                .map_err(|error| {
-                    GtkProvider::error(
-                        ProviderErrorKind::InvalidData,
-                        format!("Could not encode GTK action target: {error}"),
-                    )
-                })
+            ZValue::new($value).try_into_owned().map_err(|error| {
+                GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    format!("Could not encode GTK action target: {error}"),
+                )
+            })
         };
     }
 
     match signature {
-        "s" => target.as_str().map(|value| convert!(value.to_owned())).unwrap_or_else(|| {
-            Err(GtkProvider::error(
-                ProviderErrorKind::InvalidData,
-                "GTK action target must be a string",
-            ))
-        }),
-        "b" => target.as_bool().map(|value| convert!(value)).unwrap_or_else(|| {
-            Err(GtkProvider::error(
-                ProviderErrorKind::InvalidData,
-                "GTK action target must be a boolean",
-            ))
-        }),
+        "s" => target
+            .as_str()
+            .map(|value| convert!(value.to_owned()))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be a string",
+                ))
+            }),
+        "b" => target
+            .as_bool()
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be a boolean",
+                ))
+            }),
         "i" => target
             .as_i64()
             .and_then(|value| i32::try_from(value).ok())
