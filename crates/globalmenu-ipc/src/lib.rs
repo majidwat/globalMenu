@@ -43,7 +43,23 @@ impl UnixIpcServer {
         }
         match std::fs::symlink_metadata(&socket_path) {
             Ok(metadata) if metadata.file_type().is_socket() => {
-                std::fs::remove_file(&socket_path)?;
+                match std::os::unix::net::UnixStream::connect(&socket_path) {
+                    Ok(_) => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::AddrInUse,
+                            "IPC socket is already accepting connections",
+                        ));
+                    }
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
+                        ) =>
+                    {
+                        std::fs::remove_file(&socket_path)?;
+                    }
+                    Err(error) => return Err(error),
+                }
             }
             Ok(_) => {
                 return Err(io::Error::new(
@@ -275,8 +291,8 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     }
 
-    #[test]
-    fn refuses_to_replace_regular_files_and_sets_private_socket_mode() {
+    #[tokio::test]
+    async fn refuses_to_replace_regular_files_and_sets_private_socket_mode() {
         let path = std::env::temp_dir().join(format!(
             "globalmenu-ipc-test-{}-{}",
             std::process::id(),
@@ -303,6 +319,17 @@ mod tests {
         std::fs::write(&path, "replacement").unwrap();
         drop(server);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "replacement");
-        std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+
+        let stale_listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let error = match UnixIpcServer::bind(&path) {
+            Ok(_) => panic!("active socket must not be unlinked"),
+            Err(error) => error,
+        };
+        assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
+        drop(stale_listener);
+        let recovered = UnixIpcServer::bind(&path).unwrap();
+        drop(recovered);
+        assert!(!path.exists());
     }
 }
