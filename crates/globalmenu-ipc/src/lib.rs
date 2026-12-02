@@ -394,7 +394,9 @@ mod tests {
     async fn streams_events_only_after_explicit_subscription() {
         let (client, server) = UnixStream::pair().expect("socket pair");
         let (sender, _) = broadcast::channel(8);
-        let handler = Arc::new(EventHandler { sender: sender.clone() });
+        let handler = Arc::new(EventHandler {
+            sender: sender.clone(),
+        });
         let server_task = tokio::spawn(async move { serve_connection(server, handler).await });
 
         let (read, mut write) = client.into_split();
