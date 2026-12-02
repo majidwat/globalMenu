@@ -117,6 +117,27 @@ impl ZbusGtkActionsTransport {
         Ok(())
     }
 
+    /// Set a boolean-state action. Used by GTK's documented submenu-action
+    /// convention to signal that a dynamic submenu is opening or closing.
+    pub fn set_boolean_state(&self, action_name: &str, state: bool) -> TransportResult<()> {
+        let description = self.describe(action_name)?;
+        let is_boolean_state = description.parameter_type.is_none()
+            && description.state.len() == 1
+            && bool::try_from(description.state[0].clone()).is_ok();
+        if !is_boolean_state {
+            return Err(Box::new(IoError::new(
+                ErrorKind::InvalidInput,
+                format!("submenu action '{action_name}' must expose exactly one boolean state"),
+            )));
+        }
+        let state = zbus::zvariant::Value::new(state).try_into_owned()?;
+        let _: () = self.proxy()?.call(
+            "SetState",
+            &(action_name, state, BTreeMap::<String, OwnedValue>::new()),
+        )?;
+        Ok(())
+    }
+
     /// Change the state of an exported stateful action.
     ///
     /// The action must advertise a state in its current description. The
