@@ -94,6 +94,7 @@ fn decode_one(
         let id = format!("gtk:{}:{}:{}", menu.group, menu.id, index);
         let label = string_attr(attrs, "label");
         let action = string_attr(attrs, "action");
+        let submenu_action = string_attr(attrs, "submenu-action");
         let target = match attrs.get("target") {
             Some(GtkAttribute::Json(v)) => Some(v.clone()),
             Some(GtkAttribute::String(v)) => Some(Value::String(v.clone())),
@@ -107,6 +108,7 @@ fn decode_one(
                 id,
                 label,
                 action,
+                submenu_action,
                 target,
                 accelerator,
                 visible,
