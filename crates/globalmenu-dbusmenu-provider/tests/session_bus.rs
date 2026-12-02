@@ -1,7 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
-use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuEvent, ZbusDbusMenuTransport};
+use globalmenu_dbusmenu_provider::zbus_transport::{
+    decode_item_activation_requested, decode_items_properties_updated, decode_layout_updated,
+    DbusMenuEvent, ZbusDbusMenuTransport,
+};
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::OwnedValue;
 
@@ -72,6 +75,61 @@ fn transport_calls_a_real_session_bus_service() {
 
     assert!(transport.about_to_show(23).unwrap());
     assert_eq!(*calls.about_to_show.lock().unwrap(), vec![23]);
+
+    let mut layout_signals = transport.receive_layout_updated().unwrap();
+    service
+        .emit_signal(
+            None::<&str>,
+            "/com/example/GlobalMenu",
+            "com.canonical.dbusmenu",
+            "LayoutUpdated",
+            &(18_u32, 0_i32),
+        )
+        .unwrap();
+    let layout_message = layout_signals.next().unwrap().unwrap();
+    assert_eq!(
+        decode_layout_updated(&layout_message).unwrap(),
+        globalmenu_dbusmenu_provider::zbus_transport::LayoutUpdated {
+            revision: 18,
+            parent_id: 0,
+        }
+    );
+
+    let mut property_signals = transport.receive_items_properties_updated().unwrap();
+    let empty_updates: Vec<(i32, BTreeMap<String, OwnedValue>)> = Vec::new();
+    let empty_removals: Vec<(i32, Vec<String>)> = Vec::new();
+    service
+        .emit_signal(
+            None::<&str>,
+            "/com/example/GlobalMenu",
+            "com.canonical.dbusmenu",
+            "ItemsPropertiesUpdated",
+            &(empty_updates, empty_removals),
+        )
+        .unwrap();
+    let properties_message = property_signals.next().unwrap().unwrap();
+    let properties = decode_items_properties_updated(&properties_message).unwrap();
+    assert!(properties.updated.is_empty());
+    assert!(properties.removed.is_empty());
+
+    let mut activation_signals = transport.receive_item_activation_requested().unwrap();
+    service
+        .emit_signal(
+            None::<&str>,
+            "/com/example/GlobalMenu",
+            "com.canonical.dbusmenu",
+            "ItemActivationRequested",
+            &(31_i32, 987_u32),
+        )
+        .unwrap();
+    let activation_message = activation_signals.next().unwrap().unwrap();
+    assert_eq!(
+        decode_item_activation_requested(&activation_message).unwrap(),
+        globalmenu_dbusmenu_provider::zbus_transport::ItemActivationRequested {
+            item_id: 31,
+            timestamp: 987,
+        }
+    );
 
     transport
         .event(23, DbusMenuEvent::Clicked, OwnedValue::from(0_i32), 1234)
