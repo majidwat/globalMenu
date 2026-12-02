@@ -5,8 +5,8 @@
 use crate::protocol::{GtkAttribute, GtkMenuTransport, GtkWireItem, GtkWireMenu};
 use std::collections::BTreeMap;
 use std::error::Error;
-use zbus::blocking::{Connection, Proxy};
 use zbus::blocking::proxy::SignalIterator;
+use zbus::blocking::{Connection, Proxy};
 use zbus::message::Message;
 use zbus::zvariant::OwnedValue;
 
