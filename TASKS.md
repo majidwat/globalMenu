@@ -26,8 +26,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - `[!]` Blocked (explain below)
 
 ## Current project status
-- Overall status: **Core and early GTK/DBusMenu adapters are CI-verified; daemon, runtime wiring, compositor and frontend phases remain unimplemented**
-- Current milestone: **DBusMenu transport and incremental property-delta cache applier implemented; live D-Bus fixtures/runtime still pending**
+- Overall status: **Core, standalone Unix IPC transport, and early GTK/DBusMenu adapters are CI-verified; daemon/provider integration, desktop runtime, compositor, and frontend phases remain in progress**
+- Current milestone: **Revision-aware DBusMenu cache and bounded private Unix socket IPC transport implemented; daemon/provider integration and desktop runtime testing remain pending**
 - Active agent: **ChatGPT-assisted implementation/documentation**
 - Last updated: **2026-12-02**
 
@@ -67,6 +67,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Implement application/window identity abstractions. **Evidence:** `crates/globalmenu-core/src/identity.rs` defines provider-scoped keys, association/resolution status, and a backend-independent `WindowTracker` contract; unit test covers explicit resolved/ambiguous/unresolved states.
 - [/] Implement logging, provider error taxonomy, and resource lifecycle foundations. **Progress:** shared serializable error taxonomy and validated provider lifecycle state machine implemented; transition tracing and generation-based stale-event rejection added. Structured subscriber/log output configuration and resource cleanup orchestration remain pending.
 - [x] Define and document versioned IPC message schema. **Evidence:** typed request/response/event envelopes in `crates/globalmenu-core/src/ipc.rs`; v1 contract at `docs/architecture/ipc-contract.md`; serialization/version rejection tests.
+- [x] Implement standalone Unix-domain socket IPC transport. **Evidence:** `crates/globalmenu-ipc` provides newline-delimited JSON request/response handling, bounded 1 MiB frames, schema-version rejection, per-connection tasks, and structured protocol errors; CI run 46823899841 passed format, Clippy, workspace tests, and docs.
+- [x] Harden socket path and permissions. **Evidence:** owner-only `0600` mode, refusal to replace regular files/symlinks or active sockets, stale-socket recovery, and inode-checked cleanup; tests cover permissions, stale/active socket behavior, and replacement-file safety.
+- [/] Integrate IPC transport into a daemon executable and provider dispatcher. **Progress:** transport library is independent and testable; no daemon binary, provider routing, event broadcast, graceful shutdown, or live client yet.
 - [x] Add unit tests for model validation and serialization edge cases. **Evidence:** four test cases in `globalmenu-core`; `cargo test --workspace` passed in GitHub Actions.
 - [x] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`. **Evidence:** GitHub Actions run 4 succeeded after correcting rustfmt findings; `cargo doc --workspace --no-deps` also passed. Run: https://github.com/majidwat/globalMenu/actions/runs/46718300068.
 
@@ -156,9 +159,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | ChatGPT-assisted implementation | Created GTK provider normalizer, typed menu transport contract, and GTK menu graph decoder for nested group/menu links; added fixture tests for nested menus, missing targets, malformed links, duplicate records, and cycles | CI run 46725047277 passed for the normalizer milestone; protocol decoder CI is pending; no concrete D-Bus transport or real GTK app test |
 
 ## Active work / blockers
-- **Active tasks:** D-Bus fixture tests and live GTK/DBusMenu validation; connect DBusMenu property deltas and layout invalidations to a cache coordinator; implement registrar/service discovery and safe activation routing; wire GTK menu/actions discovery; native AT-SPI role/action/state extraction and events; structured logging/resource cleanup; daemon IPC, compositor window tracking, provider arbitration, and Noctalia frontend.
+- **Active tasks:** daemon executable and IPC provider dispatcher/event broadcast; D-Bus fixture tests and live GTK/DBusMenu validation; connect DBusMenu property deltas and layout invalidations to a cache coordinator; implement registrar/service discovery and safe activation routing; wire GTK menu/actions discovery; native AT-SPI role/action/state extraction and events; structured logging/resource cleanup; daemon IPC, compositor window tracking, provider arbitration, and Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
-- **Next recommended task:** Connect the tested DBusMenu property-delta applier to a cache coordinator, add full-layout refresh handling for `LayoutUpdated`, and introduce mock D-Bus service fixtures. GTK and DBusMenu transports are CI-verified only; do not claim runtime support until tested against real applications on Linux.
+- **Next recommended task:** Add a daemon executable that owns the Unix socket, provider registry, request dispatcher, and event fan-out; then connect DBusMenu/GTK cache lifecycles and compositor focus. GTK and DBusMenu transports remain CI-verified only; do not claim runtime support until tested against real applications on Linux.
 
 ## Handoff note (update before pausing)
 - **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
@@ -193,3 +196,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 | 2026-12-02 | ChatGPT-assisted implementation | Corrected rustfmt output in the incremental DBusMenu update tests and reran the full workspace pipeline | CI run 46822868897 PASS: format, Clippy, tests, docs | `c6767e2` | CI verified; runtime pending |
 
 | 2026-12-02 | ChatGPT-assisted implementation | Added `DbusMenuCache` with revision tracking, property-signal application, stale/partial snapshot state, and full-layout replacement; added lifecycle test for delta, invalidation, and refresh | CI run 46823110267 PASS: format, Clippy, tests, docs; no live D-Bus event-loop wiring or mock service yet | `b5c20f3`, `04d1c62` | CI verified; integration pending |
+
+| 2026-12-02 | ChatGPT-assisted implementation | Added `globalmenu-ipc`, a bounded newline-delimited JSON Unix socket server with 0600 permissions, schema validation, structured errors, active/stale socket handling, inode-safe cleanup, and concurrent client tasks | CI run 46823899841 PASS: format, Clippy, workspace tests, docs; no daemon binary/provider integration or live client test yet | `8bc21ad`, `1e85727`, `c7d2318`, `d067dfc`, `518f0ae`, `5851436`, `17945f2`, `7353711` | Transport library CI verified; daemon integration pending |
