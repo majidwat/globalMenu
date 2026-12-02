@@ -147,7 +147,10 @@ mod tests {
     fn event_subscription_request_round_trips() {
         let envelope = IpcEnvelope::request(IpcRequest::SubscribeEvents);
         let json = serde_json::to_string(&envelope).unwrap();
-        assert_eq!(serde_json::from_str::<IpcEnvelope>(&json).unwrap(), envelope);
+        assert_eq!(
+            serde_json::from_str::<IpcEnvelope>(&json).unwrap(),
+            envelope
+        );
     }
 
     #[test]
