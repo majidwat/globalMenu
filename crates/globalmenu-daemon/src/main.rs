@@ -2,15 +2,16 @@ use globalmenu_core::{identity::WindowTracker, ipc::IpcEvent};
 use globalmenu_daemon::{
     BootstrapHandler, MenuProvider,
     config::DaemonConfig,
-    dbusmenu::DbusMenuProvider,
+    dbusmenu::{DbusMenuEndpoint, DbusMenuProvider, SignalMonitor},
     endpoint,
     gtk::GtkProvider,
     hyprland::{HyprlandEvent, HyprlandWindowTracker},
 };
+use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuSignal, ZbusDbusMenuTransport};
 use globalmenu_ipc::UnixIpcServer;
 use std::error::Error;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 async fn shutdown_signal() -> std::io::Result<()> {
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
@@ -91,44 +92,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             None
         };
 
-    let _hyprland_event_monitor =
-        if let (Some(hyprland), Some(tracker)) = (hyprland_tracker.as_ref(), tracker.as_ref()) {
+    let dbusmenu_signal_handler: Arc<dyn Fn(String, DbusMenuSignal) + Send + Sync> =
+        if let Some(tracker) = tracker.as_ref() {
             let tracker = Arc::clone(tracker);
-            let handler = Arc::clone(&handler);
-            Some(
-                hyprland.start_event_monitor(Arc::new(move |event| match event {
-                    HyprlandEvent::ActiveWindowChanged => {
-                        let window = match tracker.focused_window() {
-                            Ok(Some(focused)) => tracker
-                                .windows()
-                                .ok()
-                                .and_then(|windows| {
-                                    windows.into_iter().find(|window| window.window == focused)
-                                })
-                                .and_then(|window| serde_json::to_value(window).ok()),
-                            Ok(None) => None,
-                            Err(error) => {
-                                eprintln!("Hyprland focus event lookup failed: {error}");
-                                None
-                            }
-                        };
-                        handler.publish_event(IpcEvent::FocusChanged { window });
-                    }
-                    HyprlandEvent::WindowClosed(window_id) => {
-                        handler.publish_event(IpcEvent::WindowClosed { window_id });
-                    }
-                }))?,
-            )
-        } else {
-            None
-        };
-
-    let _signal_monitors = if let Some(tracker) = tracker.as_ref() {
-        let tracker = Arc::clone(tracker);
-        let weak_handler = Arc::downgrade(&handler);
-        let provider = Arc::clone(&dbusmenu);
-        dbusmenu
-            .start_signal_monitors(Arc::new(move |endpoint_key, signal| {
+            let weak_handler = Arc::downgrade(&handler);
+            let provider = Arc::clone(&dbusmenu);
+            Arc::new(move |endpoint_key, signal| {
                 let Some(handler) = weak_handler.upgrade() else {
                     return;
                 };
@@ -147,10 +116,106 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         _ => {}
                     }
                 }
-            }))
+            })
+        } else {
+            Arc::new(|_, _| {})
+        };
+
+    let _signal_monitors = if tracker.is_some() {
+        dbusmenu
+            .start_signal_monitors(Arc::clone(&dbusmenu_signal_handler))
             .map_err(std::io::Error::other)?
     } else {
         Vec::new()
+    };
+    let dynamic_signal_monitors = Arc::new(Mutex::new(Vec::<SignalMonitor>::new()));
+
+    let _hyprland_event_monitor = if let (Some(hyprland), Some(tracker)) =
+        (hyprland_tracker.as_ref(), tracker.as_ref())
+    {
+        let hyprland = hyprland.clone();
+        let tracker = Arc::clone(tracker);
+        let dbusmenu = Arc::clone(&dbusmenu);
+        let signal_handler = Arc::clone(&dbusmenu_signal_handler);
+        let dynamic_monitors = Arc::clone(&dynamic_signal_monitors);
+        let handler = Arc::clone(&handler);
+        Some(hyprland.start_event_monitor(Arc::new(move |event| match event {
+            HyprlandEvent::ActiveWindowChanged(address) => {
+                let mut window = tracker
+                    .windows()
+                    .ok()
+                    .and_then(|windows| {
+                        windows
+                            .into_iter()
+                            .find(|window| window.window.value == address)
+                    });
+                if let Some(window) = window.as_mut() {
+                    window.focused = true;
+                    if dbusmenu.endpoint_key(window).ok().flatten().is_none() {
+                        match hyprland.x11_window_id(window) {
+                            Ok(Some(x11_window_id)) => {
+                                match ZbusDbusMenuTransport::discover_x11_window(x11_window_id) {
+                                    Ok(Some((destination, object_path))) => {
+                                        let endpoint = DbusMenuEndpoint {
+                                            destination,
+                                            object_path,
+                                            application_id: window
+                                                .application
+                                                .as_ref()
+                                                .map(|application| application.value.clone()),
+                                            application_name: None,
+                                        };
+                                        match dbusmenu.register_endpoint(
+                                            window.window.value.clone(),
+                                            endpoint,
+                                        ) {
+                                            Ok(()) => {
+                                                match dbusmenu.start_signal_monitor_for_window(
+                                                    &window.window.value,
+                                                    Arc::clone(&signal_handler),
+                                                ) {
+                                                    Ok(Some(monitor)) => {
+                                                        if let Ok(mut monitors) =
+                                                            dynamic_monitors.lock()
+                                                        {
+                                                            monitors.push(monitor);
+                                                        }
+                                                    }
+                                                    Ok(None) => {}
+                                                    Err(error) => {
+                                                        eprintln!("Could not monitor discovered DBusMenu endpoint: {error}");
+                                                    }
+                                                }
+                                            }
+                                            Err(error) => {
+                                                eprintln!("Could not register discovered DBusMenu endpoint: {error}");
+                                            }
+                                        }
+                                    }
+                                    Ok(None) => {}
+                                    Err(error) => {
+                                        eprintln!("X11 AppMenu registrar lookup failed: {error}");
+                                    }
+                                }
+                            }
+                            Ok(None) => {}
+                            Err(error) => {
+                                eprintln!("Could not resolve focused XWayland window ID: {error}");
+                            }
+                        }
+                    }
+                }
+                let event_window = window.and_then(|window| serde_json::to_value(window).ok());
+                handler.publish_event(IpcEvent::FocusChanged {
+                    window: event_window,
+                });
+            }
+            HyprlandEvent::WindowClosed(window_id) => {
+                handler.publish_event(IpcEvent::WindowClosed { window_id });
+            }
+        }))?)
+    } else {
+        None
     };
 
     let _gtk_signal_monitors = if let Some(tracker) = tracker.as_ref() {
