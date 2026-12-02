@@ -138,13 +138,13 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [ ] Update compatibility matrix from actual test evidence.
 
 ### Phase 9 — Release
-- [ ] Finalize README, installation, configuration, development, protocol, architecture, and troubleshooting documentation.
-- [ ] Verify CI green on the release commit.
-- [ ] Confirm license and changelog.
-- [ ] Prepare release notes and version.
-- [ ] Build and verify release artifacts.
+- [x] Finalize README, installation, configuration, protocol, architecture, troubleshooting, and Noctalia plugin documentation. **Evidence:** README.md, docs/architecture, and noctalia-plugin/README.md describe build, config, installation, supported behavior, and limitations.
+- [/] Verify CI green on the release commit. **Evidence:** CI run 46831179574 passed all Rust, docs, release-build, manifest/config, and Luau steps; latest main code/docs run 46831394790 and subsequent documentation-only runs are still pending.
+- [x] Confirm license and changelog. **Evidence:** full GPL-3.0-or-later text in LICENSE and development-preview history in CHANGELOG.md.
+- [x] Prepare release notes and version. **Evidence:** CHANGELOG.md documents version 0.1.0 as a development preview with explicit limitations.
+- [/] Build and verify release artifacts. **Evidence:** CI run 46831179574 uploaded globalmenu-linux-x86_64 (daemon + CLI; expires 2026-12-16); final latest-main artifact run pending.
 - [ ] Publish GitHub release only after acceptance criteria are met.
-- [ ] Update this file with release status, tag, and verification evidence.
+- [ ] Update this file with final release status, tag, and verification evidence.
 
 ## Work log
 | 2026-12-01 | ChatGPT-assisted implementation | Added a zbus blocking session-bus adapter for `org.gtk.Menus` Start/End and exposed it from the GTK provider crate | CI run 46734082216 PASS: format, Clippy, tests, docs; no live GTK session-bus integration test yet | `cf815ba` | CI verified |
@@ -172,6 +172,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-02 | ChatGPT-assisted implementation | Added bounded globalmenuctl IPC client (status/focused/snapshot/menu/activate/submenu, 1 MiB newline frames, schema validation, timeout and socket round-trip test); application-ID endpoint config and GTK/DBusMenu fallback; Noctalia API 54 widget/panel/service preview with focus refresh, nested submenu rendering, activation, error/provenance display; systemd user service and installation/config docs | CI run 46829837897 PASS: format, Clippy, workspace tests, docs for daemon/CLI/config; run 46829932332 PASS for plugin script updates; manifest/config validation and Luau compilation passed in CI run 46830236279; no live Noctalia/Hyprland/app runtime test |  f3697cf, 0667c31, 33d058b, aa3a714, dde0825, 5da8a0c, f75c4f8, baf7812, e99b912, 3fd5490 | CI verified core; desktop integration pending |
 
 | 2026-12-02 | ChatGPT-assisted implementation | Added live enabled/visible rechecks before GTK/DBusMenu activation and submenu expansion; hardened focused-window snapshot identity validation; added async submenu loading state and stale-response guards in Noctalia panel | CI run 46830236279 PASS: format, Clippy, workspace tests, docs, Noctalia manifest/config validation, Luau compile; subsequent validation run for latest provider state checks pending; no live desktop runtime test | 024da3c, c092b32, d74331a, a0b1cf4, dd618a4 | CI verified; live runtime pending |
+
+| 2026-12-02 | ChatGPT-assisted implementation | Added full GPL-3.0-or-later LICENSE, 0.1.0 development-preview CHANGELOG, and CI release artifact upload for Linux x86_64 daemon/CLI; added SIGTERM handling and provider arbitration preferring complete snapshots | CI run 46831179574 PASS: fmt, Clippy, tests, docs, release binaries, artifact upload, manifest/config validation, Luau compile; latest-main run 46831394790 pending | ba7b520, 01c08ae, 32abf8d, 3927300, 7e0ddcd, 0631bc6 | Development preview; no GitHub release until live desktop acceptance |
 
 ## Handoff note (update before pausing)
 - **Completed:** Core menu/identity/IPC schemas; GTK and DBusMenu normalization/transports; DBusMenu cache and revision refresh model; GTK/DBusMenu daemon adapters with per-app endpoint configuration; Unix socket IPC transport and globalmenuctl; daemon dispatcher; Hyprland tracker; Noctalia API 54 widget/panel/service preview; systemd user unit; bounded AT-SPI diagnostic traversal.
