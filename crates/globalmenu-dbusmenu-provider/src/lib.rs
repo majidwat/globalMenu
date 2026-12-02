@@ -20,6 +20,64 @@ pub struct DbusMenuNode {
     pub children: Vec<DbusMenuNode>,
 }
 
+/// Result of applying a DBusMenu ItemsPropertiesUpdated notification.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PropertyUpdateResult {
+    pub updated_nodes: usize,
+    pub removed_properties: usize,
+    pub unknown_nodes: usize,
+}
+
+/// Merge decoded property updates into a cached DBusMenu tree. Unknown IDs
+/// are counted, never synthesized; normalize the tree after applying a batch.
+pub fn apply_property_updates(
+    root_children: &mut [DbusMenuNode],
+    updates: &[(i32, Value)],
+    removals: &[(i32, Vec<String>)],
+) -> PropertyUpdateResult {
+    let mut result = PropertyUpdateResult::default();
+    for (id, properties) in updates {
+        if let Some(node) = find_node_mut(root_children, *id) {
+            if let (Some(existing), Some(incoming)) =
+                (node.properties.as_object_mut(), properties.as_object())
+            {
+                for (key, value) in incoming {
+                    existing.insert(key.clone(), value.clone());
+                }
+                result.updated_nodes += 1;
+            }
+        } else {
+            result.unknown_nodes += 1;
+        }
+    }
+    for (id, keys) in removals {
+        if let Some(node) = find_node_mut(root_children, *id) {
+            if let Some(properties) = node.properties.as_object_mut() {
+                for key in keys {
+                    if properties.remove(key).is_some() {
+                        result.removed_properties += 1;
+                    }
+                }
+            }
+        } else {
+            result.unknown_nodes += 1;
+        }
+    }
+    result
+}
+
+fn find_node_mut(nodes: &mut [DbusMenuNode], id: i32) -> Option<&mut DbusMenuNode> {
+    for node in nodes {
+        if node.id == id {
+            return Some(node);
+        }
+        if let Some(found) = find_node_mut(&mut node.children, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 /// Normalize a DBusMenu root's children into the shared menu model.
 pub fn normalize_layout(
     application_id: Option<String>,
@@ -146,6 +204,48 @@ mod tests {
     use super::*;
     use globalmenu_core::validate_snapshot;
     use serde_json::json;
+
+    #[test]
+    fn applies_nested_property_updates_and_removals_without_rebuilding_tree() {
+        let mut nodes = vec![DbusMenuNode {
+            id: 1,
+            properties: json!({"label": "_File"}),
+            children: vec![DbusMenuNode {
+                id: 2,
+                properties: json!({"label": "_Open", "enabled": true, "visible": true}),
+                children: vec![],
+            }],
+        }];
+        let result = apply_property_updates(
+            &mut nodes,
+            &[(2, json!({"label": "_Open Recent", "enabled": false}))],
+            &[(2, vec!["visible".into(), "missing".into()])],
+        );
+        assert_eq!(result, PropertyUpdateResult {
+            updated_nodes: 1, removed_properties: 1, unknown_nodes: 0,
+        });
+        let snapshot = normalize_layout(None, None, &nodes, 5, true);
+        let item = &snapshot.items[0].children[0];
+        assert_eq!(item.label, "Open Recent");
+        assert!(!item.enabled);
+        assert!(item.visible);
+    }
+
+    #[test]
+    fn counts_unknown_nodes_and_ignores_non_object_payloads() {
+        let mut nodes = vec![DbusMenuNode {
+            id: 1, properties: json!({"label": "Known"}), children: vec![],
+        }];
+        let result = apply_property_updates(
+            &mut nodes,
+            &[(1, json!("invalid")), (99, json!({"label": "invented"}))],
+            &[(100, vec!["label".into()])],
+        );
+        assert_eq!(result.updated_nodes, 0);
+        assert_eq!(result.removed_properties, 0);
+        assert_eq!(result.unknown_nodes, 2);
+        assert_eq!(nodes[0].properties["label"], "Known");
+    }
 
     #[test]
     fn normalizes_nested_submenus_actions_and_separators() {
