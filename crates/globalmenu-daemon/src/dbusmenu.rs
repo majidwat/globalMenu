@@ -140,7 +140,7 @@ impl DbusMenuProvider {
                         endpoint.object_path.clone(),
                     ) {
                         Ok(transport) => match transport.receive_all_signals() {
-                            Ok(mut signals) => {
+                            Ok(signals) => {
                                 while let Some(message) = signals.next() {
                                     match decode_signal(&message) {
                                         Ok(Some(signal)) => on_signal(key.clone(), signal),
