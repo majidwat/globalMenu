@@ -35,6 +35,7 @@ jobs:
           path: |
             target/release/globalmenu-daemon
             target/release/globalmenuctl
+            Cargo.lock
           if-no-files-found: error
           retention-days: 14
 
