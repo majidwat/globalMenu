@@ -149,7 +149,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Confirm license and changelog. **Evidence:** full GPL-3.0-or-later text in LICENSE and development-preview history in CHANGELOG.md.
 - [x] Prepare release notes and version. **Evidence:** CHANGELOG.md documents version 0.1.0 as a development preview with explicit limitations.
 - [x] Build and verify release artifacts. **Evidence:** Rust CI run 46968576752 uploaded artifact 15653617536 (`globalmenu-daemon`, `globalmenuctl`, and `Cargo.lock`; SHA-256 `16bbbe1ddf9dd0a3256a734c2d6f9fc0f06be9a6e8fe54ee76c3e32faee7aefb`; expires 2026-12-16). The same workflow starts the release daemon on a temporary Unix socket and successfully calls `globalmenuctl status` and `focused` against it.
-- [ ] Publish GitHub release only after acceptance criteria are met.
+- [!] Publish GitHub release only after acceptance criteria are met. **Blocker:** real Hyprland/Noctalia desktop acceptance has not been run from this GitHub-only environment; see `docs/release-acceptance.md` for the required steps. The CI artifact is a development preview, not a certified stable release.
 - [ ] Update this file with final release status, tag, and verification evidence.
 
 ## Work log
