@@ -593,9 +593,17 @@ impl GtkProvider {
                 )
             })?;
             let group = Self::action_group(endpoint, namespace)?;
-            group
-                .set_boolean_state(name, open)
-                .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+            group.set_boolean_state(name, open).map_err(|error| {
+                let kind = if error
+                    .downcast_ref::<IoError>()
+                    .is_some_and(|error| error.kind() == ErrorKind::InvalidInput)
+                {
+                    ProviderErrorKind::InvalidData
+                } else {
+                    ProviderErrorKind::Disconnected
+                };
+                Self::error(kind, error.to_string())
+            })?;
             self.menu_cache
                 .write()
                 .map_err(|_| {
