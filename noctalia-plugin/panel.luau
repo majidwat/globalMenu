@@ -192,6 +192,20 @@ local function toggleMark(item)
   return ""
 end
 
+local function withNativeIcon(item, content)
+  local iconName = item.icon and item.icon.name
+  if type(iconName) == "string" and iconName ~= "" then
+    local iconPath = noctalia.appIconPath(iconName, 18)
+    if iconPath ~= nil and iconPath ~= "" then
+      return ui.row({ align = "center", gap = 8 }, {
+        ui.image({ path = iconPath, width = 18, height = 18, fit = "contain" }),
+        content,
+      })
+    end
+  end
+  return content
+end
+
 local function renderItem(item, depth)
   if item.visible == false then
     return nil
@@ -205,7 +219,7 @@ local function renderItem(item, depth)
   local label = prefix .. toggleMark(item) .. (item.label or "") .. accelerator
   if item.kind == "submenu" then
     local rows = {
-      ui.button({
+      withNativeIcon(item, ui.button({
         text = label .. (pendingSubmenus[item.id] and "  …" or "  ›"),
         variant = "ghost",
         enabled = item.enabled ~= false and item.visible ~= false and not pendingSubmenus[item.id],
@@ -216,7 +230,7 @@ local function renderItem(item, depth)
             openSubmenu(item)
           end
         end,
-      }),
+      })),
     }
     if expanded[item.id] then
       for _, child in ipairs(item.children or {}) do
@@ -229,14 +243,14 @@ local function renderItem(item, depth)
   end
 
   if item.kind == "action" and item.action ~= nil then
-    return ui.button({
+    return withNativeIcon(item, ui.button({
       text = label,
       variant = "ghost",
       enabled = item.enabled ~= false and item.visible ~= false,
       onClick = function()
         activate(item)
       end,
-    })
+    }))
   end
 
   if item.kind == "section" then
