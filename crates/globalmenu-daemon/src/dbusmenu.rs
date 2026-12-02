@@ -11,9 +11,14 @@ use globalmenu_core::{
 };
 use globalmenu_dbusmenu_provider::{
     normalize_layout,
-    zbus_transport::{DbusMenuEvent, ZbusDbusMenuTransport},
+    zbus_transport::{DbusMenuEvent, DbusMenuSignal, ZbusDbusMenuTransport, decode_signal},
 };
-use std::{collections::HashMap, sync::RwLock};
+use std::{
+    collections::HashMap,
+    sync::{Arc, RwLock},
+    thread,
+    time::Duration,
+};
 use zbus::zvariant::OwnedValue;
 
 /// A verified DBusMenu endpoint associated with one tracked window.
@@ -89,6 +94,77 @@ impl DbusMenuProvider {
             .write()
             .map(|mut endpoints| endpoints.remove(window_id).is_some())
             .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())
+    }
+
+    /// Resolve the exact endpoint registry key selected for a tracked window.
+    pub fn endpoint_key(&self, window: &WindowAssociation) -> Result<Option<String>, String> {
+        let endpoints = self
+            .endpoints
+            .read()
+            .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())?;
+        if endpoints.contains_key(&window.window.value) {
+            return Ok(Some(window.window.value.clone()));
+        }
+        let application_key = window
+            .application
+            .as_ref()
+            .map(|application| format!("app:{}", application.value));
+        Ok(application_key.filter(|key| endpoints.contains_key(key)))
+    }
+
+    /// Start one reconnecting signal monitor per configured endpoint.
+    ///
+    /// The callback is invoked for decoded DBusMenu signals. A service that is
+    /// not yet running is retried rather than preventing daemon startup.
+    pub fn start_signal_monitors(
+        &self,
+        on_signal: Arc<dyn Fn(String, DbusMenuSignal) + Send + Sync>,
+    ) -> Result<Vec<thread::JoinHandle<()>>, String> {
+        let endpoints = self
+            .endpoints
+            .read()
+            .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())?
+            .iter()
+            .map(|(key, endpoint)| (key.clone(), endpoint.clone()))
+            .collect::<Vec<_>>();
+        let mut monitors = Vec::with_capacity(endpoints.len());
+
+        for (key, endpoint) in endpoints {
+            let on_signal = Arc::clone(&on_signal);
+            let thread_name = format!("dbusmenu-{}", key.replace(':', "-"));
+            let monitor = thread::Builder::new()
+                .name(thread_name)
+                .spawn(move || loop {
+                    match ZbusDbusMenuTransport::session(
+                        endpoint.destination.clone(),
+                        endpoint.object_path.clone(),
+                    ) {
+                        Ok(transport) => match transport.receive_all_signals() {
+                            Ok(mut signals) => {
+                                while let Some(message) = signals.next() {
+                                    match decode_signal(&message) {
+                                        Ok(Some(signal)) => on_signal(key.clone(), signal),
+                                        Ok(None) => {}
+                                        Err(error) => {
+                                            eprintln!("DBusMenu signal decode failed for {key}: {error}");
+                                        }
+                                    }
+                                }
+                            }
+                            Err(error) => {
+                                eprintln!("DBusMenu signal subscription failed for {key}: {error}");
+                            }
+                        },
+                        Err(error) => {
+                            eprintln!("DBusMenu signal connection failed for {key}: {error}");
+                        }
+                    }
+                    thread::sleep(Duration::from_secs(2));
+                })
+                .map_err(|error| error.to_string())?;
+            monitors.push(monitor);
+        }
+        Ok(monitors)
     }
 
     pub fn endpoint_count(&self) -> Result<usize, String> {
