@@ -259,3 +259,6 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - [x] Add a bus-independent regression test proving registrar lookup rejects X11 window ID zero before attempting a session-bus connection. **Evidence:** commit `b51b24e803ab060d7e152f8d58d3b90a5293a1d1`; CI run 46837168720 PASS.
 
 - [x] Apply the exact rustfmt correction reported by registrar test CI (extra blank line only); no logic changed. **Evidence:** commit `eff0528a36cc914750c3f9ddd998d67dce04f6e3`; CI run 46837168720 PASS.
+
+
+| 2026-12-02 | ChatGPT-assisted implementation | Extended DBusMenu property decoding to preserve `aas` shortcut arrays, `ay` icon-data bytes, and 64-bit integer properties; added typed regression fixture coverage | CI pending; no live application fixture yet | `0785f2a63936f9fe739e56816cf7cf5678ab9bc4` | Protocol property coverage expanded; live D-Bus service fixture remains open |
