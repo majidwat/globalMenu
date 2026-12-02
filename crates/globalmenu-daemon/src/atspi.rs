@@ -19,11 +19,7 @@ use globalmenu_core::{
     MenuSnapshot, MenuSource, ProviderError, ProviderErrorKind, ToggleState, WindowIdentity,
     identity::WindowAssociation,
 };
-use std::{
-    collections::HashSet,
-    future::Future,
-    pin::Pin,
-};
+use std::{collections::HashSet, future::Future, pin::Pin};
 use tokio::runtime::{Builder, Handle, Runtime, RuntimeFlavor};
 use zbus::Proxy;
 
@@ -102,9 +98,15 @@ impl AtspiProvider {
         Ok(Some(MenuSnapshot {
             schema_version: globalmenu_core::MODEL_SCHEMA_VERSION,
             application: ApplicationIdentity {
-                app_id: window.application.as_ref().map(|application| application.value.clone()),
+                app_id: window
+                    .application
+                    .as_ref()
+                    .map(|application| application.value.clone()),
                 name: if application_name.is_empty() {
-                    window.application.as_ref().map(|application| application.value.clone())
+                    window
+                        .application
+                        .as_ref()
+                        .map(|application| application.value.clone())
                 } else {
                     Some(application_name)
                 },
@@ -137,8 +139,8 @@ impl AtspiProvider {
         let Some(expected_pid) = window.pid else {
             return Err(stale("window process identity is unavailable"));
         };
-        let (bus, path, index) =
-            parse_action_id(&action.action_id).ok_or_else(|| stale("malformed AT-SPI action id"))?;
+        let (bus, path, index) = parse_action_id(&action.action_id)
+            .ok_or_else(|| stale("malformed AT-SPI action id"))?;
         let connection = AccessibilityConnection::new()
             .await
             .map_err(|error| unavailable(format!("AT-SPI bus connection failed: {error}")))?;
@@ -232,10 +234,9 @@ async fn find_application_root(
         .root_accessible_on_registry()
         .await
         .map_err(|error| unavailable(format!("AT-SPI registry is unavailable: {error}")))?;
-    let applications = registry
-        .get_children()
-        .await
-        .map_err(|error| disconnected(format!("could not enumerate AT-SPI applications: {error}")))?;
+    let applications = registry.get_children().await.map_err(|error| {
+        disconnected(format!("could not enumerate AT-SPI applications: {error}"))
+    })?;
     let dbus = Proxy::new(
         connection.connection(),
         "org.freedesktop.DBus",
@@ -249,9 +250,7 @@ async fn find_application_root(
         let Some(bus_name) = application.name_as_str() else {
             continue;
         };
-        let owner_pid: Result<u32, _> = dbus
-            .call("GetConnectionUnixProcessID", &(bus_name,))
-            .await;
+        let owner_pid: Result<u32, _> = dbus.call("GetConnectionUnixProcessID", &(bus_name,)).await;
         if matches!(owner_pid, Ok(owner_pid) if owner_pid == pid) {
             return Ok(Some(application));
         }
@@ -277,7 +276,9 @@ async fn verify_process(
         .await
         .map_err(|error| stale(format!("AT-SPI application bus owner disappeared: {error}")))?;
     if actual_pid != expected_pid {
-        return Err(stale("AT-SPI object no longer belongs to the tracked window process"));
+        return Err(stale(
+            "AT-SPI object no longer belongs to the tracked window process",
+        ));
     }
     Ok(())
 }
@@ -356,14 +357,8 @@ fn build_menu_items<'a>(
                 Err(_) => continue,
             };
             let role = child_proxy.get_role_name().await.unwrap_or_default();
-            if let Some(item) = build_menu_item(
-                connection,
-                child,
-                classify_role(&role),
-                depth + 1,
-                budget,
-            )
-            .await?
+            if let Some(item) =
+                build_menu_item(connection, child, classify_role(&role), depth + 1, budget).await?
             {
                 items.push(item);
             }
@@ -433,9 +428,7 @@ fn build_menu_item<'a>(
                 let child_role = child_proxy.get_role_name().await.unwrap_or_default();
                 if classify_role(&child_role) == MenuRoleKind::Menu {
                     has_menu_child = true;
-                    children.extend(
-                        build_menu_items(connection, child, depth + 1, budget).await?,
-                    );
+                    children.extend(build_menu_items(connection, child, depth + 1, budget).await?);
                 } else if let Some(item) = build_menu_item(
                     connection,
                     child,
