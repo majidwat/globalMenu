@@ -1020,7 +1020,11 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
                     .collect::<Option<BTreeMap<_, _>>>()
             })
             .map(|values| {
-                convert!(values.into_iter().collect::<std::collections::HashMap<_, _>>())
+                convert!(
+                    values
+                        .into_iter()
+                        .collect::<std::collections::HashMap<_, _>>()
+                )
             })
             .unwrap_or_else(|| {
                 Err(GtkProvider::error(
