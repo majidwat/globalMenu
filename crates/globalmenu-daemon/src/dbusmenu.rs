@@ -11,7 +11,7 @@ use globalmenu_core::{
     provider_error::{ProviderError, ProviderErrorKind},
 };
 use globalmenu_dbusmenu_provider::{
-    DbusMenuCache, DbusMenuNode,
+    DbusMenuCache,
     zbus_transport::{
         DbusMenuEvent, DbusMenuSignal, ZbusConnection, ZbusDbusMenuTransport, decode_signal,
     },
@@ -305,10 +305,6 @@ impl DbusMenuProvider {
         Ok((key.clone(), endpoint.clone()))
     }
 
-    fn endpoint(&self, window: &WindowAssociation) -> Result<DbusMenuEndpoint, ProviderError> {
-        self.endpoint_entry(window).map(|(_, endpoint)| endpoint)
-    }
-
     fn snapshot_for_window(mut snapshot: MenuSnapshot, window: &WindowAssociation) -> MenuSnapshot {
         snapshot.window = Some(WindowIdentity {
             tracker: window.window.tracker.clone(),
@@ -591,6 +587,7 @@ impl MenuProvider for DbusMenuProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use globalmenu_dbusmenu_provider::DbusMenuNode;
 
     fn endpoint() -> DbusMenuEndpoint {
         DbusMenuEndpoint {
@@ -781,7 +778,7 @@ mod tests {
             .register_application_endpoint("org.example.App", endpoint())
             .unwrap();
         assert_eq!(
-            provider.endpoint(&application_window()).unwrap(),
+            provider.endpoint_entry(&application_window()).unwrap().1,
             endpoint()
         );
         assert!(
@@ -804,8 +801,9 @@ mod tests {
             .unwrap();
         assert_eq!(
             provider
-                .endpoint(&application_window())
+                .endpoint_entry(&application_window())
                 .unwrap()
+                .1
                 .destination,
             "org.example.Window"
         );
