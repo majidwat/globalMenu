@@ -142,7 +142,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [/] Verify CI green on the release commit. **Evidence:** CI run 46831179574 passed all Rust, docs, release-build, manifest/config, and Luau steps; latest main code/docs run 46831394790 and subsequent documentation-only runs are still pending.
 - [x] Confirm license and changelog. **Evidence:** full GPL-3.0-or-later text in LICENSE and development-preview history in CHANGELOG.md.
 - [x] Prepare release notes and version. **Evidence:** CHANGELOG.md documents version 0.1.0 as a development preview with explicit limitations.
-- [/] Build and verify release artifacts. **Evidence:** CI run 46831179574 uploaded globalmenu-linux-x86_64 (daemon + CLI; expires 2026-12-16); final latest-main artifact run pending.
+- [/] Build and verify release artifacts. **Evidence:** CI run 46831607514 uploaded artifact 15580267932 (globalmenu-daemon + globalmenuctl; expires 2026-12-16); binaries were smoke-tested in a Linux container. A newer artifact run with Cargo.lock included is pending.
 - [ ] Publish GitHub release only after acceptance criteria are met.
 - [ ] Update this file with final release status, tag, and verification evidence.
 
@@ -174,6 +174,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-02 | ChatGPT-assisted implementation | Added live enabled/visible rechecks before GTK/DBusMenu activation and submenu expansion; hardened focused-window snapshot identity validation; added async submenu loading state and stale-response guards in Noctalia panel | CI run 46830236279 PASS: format, Clippy, workspace tests, docs, Noctalia manifest/config validation, Luau compile; subsequent validation run for latest provider state checks pending; no live desktop runtime test | 024da3c, c092b32, d74331a, a0b1cf4, dd618a4 | CI verified; live runtime pending |
 
 | 2026-12-02 | ChatGPT-assisted implementation | Added full GPL-3.0-or-later LICENSE, 0.1.0 development-preview CHANGELOG, and CI release artifact upload for Linux x86_64 daemon/CLI; added SIGTERM handling and provider arbitration preferring complete snapshots | CI run 46831179574 PASS: fmt, Clippy, tests, docs, release binaries, artifact upload, manifest/config validation, Luau compile; latest-main run 46831394790 pending | ba7b520, 01c08ae, 32abf8d, 3927300, 7e0ddcd, 0631bc6 | Development preview; no GitHub release until live desktop acceptance |
+
+| 2026-12-02 | ChatGPT-assisted runtime smoke test | Downloaded CI release binaries, verified both are Linux x86_64 ELF executables, ran globalmenuctl help, started daemon on a temporary XDG_RUNTIME_DIR, queried status over the Unix socket, sent SIGTERM, and verified socket cleanup | PASS in Linux container: status returned running=true with dbusmenu/gtk_menus providers; daemon logged graceful stop and socket cleanup. No Hyprland/Noctalia/app session was available | CI artifact 15580267932 / run 46831607514 | IPC lifecycle smoke test passed; desktop integration still pending |
 
 ## Handoff note (update before pausing)
 - **Completed:** Core menu/identity/IPC schemas; GTK and DBusMenu normalization/transports; DBusMenu cache and revision refresh model; GTK/DBusMenu daemon adapters with per-app endpoint configuration; Unix socket IPC transport and globalmenuctl; daemon dispatcher; Hyprland tracker; Noctalia API 54 widget/panel/service preview; systemd user unit; bounded AT-SPI diagnostic traversal.
