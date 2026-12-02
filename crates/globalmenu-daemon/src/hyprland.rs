@@ -1,0 +1,205 @@
+//! Hyprland compositor window tracker using the documented IPC command socket.
+//!
+//! This adapter only reports compositor-owned identity/focus metadata. It does
+//! not infer application menu endpoints from class names or process IDs.
+
+use globalmenu_core::identity::{
+    ApplicationKey, WindowAssociation, WindowKey, WindowTracker, WindowTrackerError,
+};
+use serde::Deserialize;
+use std::{
+    io::{Read, Write},
+    os::unix::net::UnixStream,
+    path::PathBuf,
+    time::Duration,
+};
+
+const TRACKER_ID: &str = "hyprland";
+
+#[derive(Clone, Debug)]
+pub struct HyprlandWindowTracker {
+    socket_path: PathBuf,
+    timeout: Duration,
+}
+
+#[derive(Deserialize)]
+struct HyprlandClient {
+    address: String,
+    #[serde(default)]
+    class: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    pid: u32,
+    #[serde(default = "default_true")]
+    mapped: bool,
+}
+
+#[derive(Deserialize)]
+struct HyprlandActiveWindow {
+    #[serde(default)]
+    address: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl HyprlandWindowTracker {
+    pub fn from_env() -> Result<Self, WindowTrackerError> {
+        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").ok_or_else(|| {
+            Self::error("XDG_RUNTIME_DIR is not set")
+        })?;
+        let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE")
+            .map_err(|_| Self::error("HYPRLAND_INSTANCE_SIGNATURE is not set"))?;
+        let socket_path = PathBuf::from(runtime_dir)
+            .join("hypr")
+            .join(signature)
+            .join(".socket.sock");
+        if !socket_path.exists() {
+            return Err(Self::error(format!(
+                "Hyprland IPC socket does not exist: {}",
+                socket_path.display()
+            )));
+        }
+        Ok(Self {
+            socket_path,
+            timeout: Duration::from_secs(2),
+        })
+    }
+
+    pub fn new(socket_path: PathBuf) -> Self {
+        Self {
+            socket_path,
+            timeout: Duration::from_secs(2),
+        }
+    }
+
+    fn error(message: impl Into<String>) -> WindowTrackerError {
+        WindowTrackerError {
+            tracker: TRACKER_ID.into(),
+            message: message.into(),
+            recoverable: true,
+        }
+    }
+
+    fn query(&self, command: &str) -> Result<Vec<u8>, WindowTrackerError> {
+        let mut stream = UnixStream::connect(&self.socket_path)
+            .map_err(|error| Self::error(format!("connect failed: {error}")))?;
+        stream
+            .set_read_timeout(Some(self.timeout))
+            .map_err(|error| Self::error(format!("set read timeout failed: {error}")))?;
+        stream
+            .set_write_timeout(Some(self.timeout))
+            .map_err(|error| Self::error(format!("set write timeout failed: {error}")))?;
+        stream
+            .write_all(command.as_bytes())
+            .map_err(|error| Self::error(format!("send command failed: {error}")))?;
+        stream
+            .shutdown(std::net::Shutdown::Write)
+            .map_err(|error| Self::error(format!("close command stream failed: {error}")))?;
+        let mut response = Vec::new();
+        stream
+            .read_to_end(&mut response)
+            .map_err(|error| Self::error(format!("read response failed: {error}")))?;
+        Ok(response)
+    }
+
+    fn active_address(&self) -> Result<Option<String>, WindowTrackerError> {
+        let bytes = self.query("j/activewindow")?;
+        let active: HyprlandActiveWindow = serde_json::from_slice(&bytes)
+            .map_err(|error| Self::error(format!("invalid active-window JSON: {error}")))?;
+        Ok((!active.address.is_empty()).then_some(active.address))
+    }
+
+    fn parse_clients(
+        bytes: &[u8],
+        active_address: Option<&str>,
+    ) -> Result<Vec<WindowAssociation>, WindowTrackerError> {
+        let clients: Vec<HyprlandClient> = serde_json::from_slice(bytes)
+            .map_err(|error| Self::error(format!("invalid client-list JSON: {error}")))?;
+        Ok(clients
+            .into_iter()
+            .filter(|client| client.mapped && !client.address.is_empty())
+            .map(|client| {
+                let application = (!client.class.is_empty()).then(|| ApplicationKey {
+                    namespace: "app_id".into(),
+                    value: client.class,
+                });
+                WindowAssociation {
+                    window: WindowKey {
+                        tracker: TRACKER_ID.into(),
+                        value: client.address.clone(),
+                    },
+                    application,
+                    pid: (client.pid != 0).then_some(client.pid),
+                    title: (!client.title.is_empty()).then_some(client.title),
+                    focused: active_address == Some(client.address.as_str()),
+                }
+            })
+            .collect())
+    }
+}
+
+impl WindowTracker for HyprlandWindowTracker {
+    fn windows(&self) -> Result<Vec<WindowAssociation>, WindowTrackerError> {
+        let active = self.active_address()?;
+        let clients = self.query("j/clients")?;
+        Self::parse_clients(&clients, active.as_deref())
+    }
+
+    fn focused_window(&self) -> Result<Option<WindowKey>, WindowTrackerError> {
+        Ok(self.active_address()?.map(|value| WindowKey {
+            tracker: TRACKER_ID.into(),
+            value,
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parses_hyprland_clients_and_marks_only_the_active_window() {
+        let clients = json!([
+            {
+                "address": "0xabc",
+                "class": "org.example.Editor",
+                "title": "Document",
+                "pid": 42,
+                "mapped": true
+            },
+            {
+                "address": "0xdef",
+                "class": "org.example.Terminal",
+                "title": "Shell",
+                "pid": 43,
+                "mapped": true
+            },
+            {
+                "address": "0xdead",
+                "class": "hidden",
+                "title": "Hidden",
+                "pid": 44,
+                "mapped": false
+            }
+        ]);
+        let windows = HyprlandWindowTracker::parse_clients(
+            clients.to_string().as_bytes(),
+            Some("0xdef"),
+        )
+        .unwrap();
+        assert_eq!(windows.len(), 2);
+        assert!(!windows[0].focused);
+        assert!(windows[1].focused);
+        assert_eq!(windows[0].application.as_ref().unwrap().value, "org.example.Editor");
+        assert_eq!(windows[1].window.tracker, "hyprland");
+    }
+
+    #[test]
+    fn rejects_invalid_client_json() {
+        assert!(HyprlandWindowTracker::parse_clients(b"not-json", None).is_err());
+    }
+}
