@@ -4,7 +4,7 @@ A Linux/Wayland-first application menu service with a Noctalia Shell frontend. T
 
 ## Project status
 
-**Early development; not yet a usable end-user global menu.** The repository contains the provider-independent menu model, hardened Unix socket IPC, daemon dispatcher, GTK and DBusMenu provider adapters, and a Hyprland window tracker. The shipped daemon registers GTK and DBusMenu providers at startup and attempts to register the Hyprland tracker when `XDG_RUNTIME_DIR` and `HYPRLAND_INSTANCE_SIGNATURE` identify a live session. The providers still require verified per-window bus-name/object-path endpoints to be registered; automatic GTK/DBusMenu discovery and registrar integration are not implemented. Consequently, provider registration does not yet mean an application's menu will be discovered. The GTK adapter currently activates only no-parameter actions; parameterized GVariant targets remain unsupported. AT-SPI is still a diagnostic probe, not a menu provider. Live D-Bus fixtures, desktop/compositor runtime validation, event broadcasting, and the Noctalia frontend remain outstanding. Blocking provider calls are dispatched on Tokio's blocking pool, and unsupported capabilities return explicit errors rather than fabricated menus.
+**Early development; not yet a usable end-user global menu.** The repository contains the provider-independent menu model, hardened Unix socket IPC, daemon dispatcher, GTK and DBusMenu provider adapters, and a Hyprland window tracker. The shipped daemon registers GTK and DBusMenu providers at startup and attempts to register the Hyprland tracker when `XDG_RUNTIME_DIR` and `HYPRLAND_INSTANCE_SIGNATURE` identify a live session. The providers still require verified per-window bus-name/object-path endpoints to be registered; automatic GTK/DBusMenu discovery and registrar integration are not implemented. Consequently, provider registration does not yet mean an application's menu will be discovered. The GTK adapter currently activates only no-parameter actions; parameterized GVariant targets remain unsupported. AT-SPI is still a diagnostic probe, not a menu provider. Live D-Bus fixtures, desktop/compositor runtime validation, event broadcasting, and end-to-end Noctalia runtime validation remain outstanding. Blocking provider calls are dispatched on Tokio's blocking pool, and unsupported capabilities return explicit errors rather than fabricated menus.
 
 - Project checklist and agent handoff: [TASKS.md](TASKS.md)
 - Initial architecture: [docs/architecture/architecture.md](docs/architecture/architecture.md)
@@ -41,6 +41,9 @@ The workspace includes `globalmenu-core` (menu model, identity, lifecycle, and v
 - Daemon GTK adapter: [crates/globalmenu-daemon/src/gtk.rs](crates/globalmenu-daemon/src/gtk.rs)
 - Daemon DBusMenu adapter: [crates/globalmenu-daemon/src/dbusmenu.rs](crates/globalmenu-daemon/src/dbusmenu.rs)
 - Hyprland window tracker: [crates/globalmenu-daemon/src/hyprland.rs](crates/globalmenu-daemon/src/hyprland.rs)
+- Example configuration: [config/globalmenu.example.json](config/globalmenu.example.json)
+- User systemd unit: [packaging/systemd/user/globalmenu-daemon.service](packaging/systemd/user/globalmenu-daemon.service)
+- Noctalia plugin: [noctalia-plugin/](noctalia-plugin/)
 
 ### Bootstrap daemon
 
@@ -71,6 +74,15 @@ systemctl --user daemon-reload
 systemctl --user enable --now globalmenu-daemon.service
 ```
 
+Run the daemon from the same graphical session environment. If the user systemd
+manager does not inherit `HYPRLAND_INSTANCE_SIGNATURE`, import it from the compositor
+session before starting the service:
+
+```bash
+systemctl --user import-environment HYPRLAND_INSTANCE_SIGNATURE
+systemctl --user restart globalmenu-daemon.service
+```
+
 Check the daemon and focused-window bridge:
 
 ```bash
@@ -86,14 +98,14 @@ The daemon reads `$XDG_CONFIG_HOME/globalmenu/config.json`, or
 `GLOBALMENU_CONFIG` to use an explicit file. The file is limited to 1 MiB and
 rejects unknown keys. Start from [config/globalmenu.example.json](config/globalmenu.example.json).
 
-The top-level `gtk` and `dbusmenu` maps are keyed by the exact application ID
-reported by the window tracker (Hyprland's window class). Values contain verified
+The top-level `gtk` and `dbusmenu` maps are keyed by the exact application key
+value reported by the window tracker (for Hyprland this is the window class/app_id). Values contain verified
 D-Bus destination names and object paths. The example uses reserved
 `org.example.*` names and is **illustrative only**: replace every value with the
 actual application's exported bus name, object path, and GTK root group/menu.
 Application-level mappings apply to every matching window; a window-specific
 mapping takes precedence inside the provider registry. The daemon does not guess
-endpoints from titles or process names.
+endpoints from titles or process names. See [config/globalmenu.example.json](config/globalmenu.example.json).
 
 ### Noctalia Shell frontend
 
@@ -103,8 +115,8 @@ The plugin lives in [noctalia-plugin/](noctalia-plugin/) and declares
 a local Noctalia plugin source, and enable `majidwat/globalmenu` from the plugin
 manager. The bar widget opens the menu panel; the panel displays only provider
 snapshots returned by the daemon and sends item activation/submenu requests back
-through the CLI. The plugin API version is cumulative; use a Noctalia build that
-supports API 54 or newer.
+through the CLI. The plugin API version is cumulative; API 54 is supported by Noctalia v5.6.0
+and newer. See the [official plugin API history](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/plugin-api/) and [entry lifecycle docs](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/entries/).
 
 The end-to-end UI is an integration preview, not a claim of broad app support:
 without correct endpoint mappings the panel reports that no native menu is
