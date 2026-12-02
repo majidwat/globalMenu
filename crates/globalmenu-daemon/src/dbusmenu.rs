@@ -435,6 +435,28 @@ mod tests {
     }
 
     #[test]
+    fn endpoint_key_prefers_window_binding_then_application_binding() {
+        let provider = DbusMenuProvider::new();
+        provider
+            .register_application_endpoint("org.example.App", endpoint())
+            .unwrap();
+        assert_eq!(
+            provider.endpoint_key(&application_window()).unwrap(),
+            Some("app:org.example.App".into())
+        );
+
+        let mut window_endpoint = endpoint();
+        window_endpoint.destination = "org.example.Window".into();
+        provider
+            .register_endpoint("0xabc", window_endpoint)
+            .unwrap();
+        assert_eq!(
+            provider.endpoint_key(&application_window()).unwrap(),
+            Some("0xabc".into())
+        );
+    }
+
+    #[test]
     fn endpoint_registry_rejects_empty_and_duplicate_bindings() {
         let provider = DbusMenuProvider::new();
         assert!(provider.register_endpoint("window-1", endpoint()).is_ok());
