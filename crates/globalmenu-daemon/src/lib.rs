@@ -354,7 +354,6 @@ impl DaemonHandler {
             }
         };
         let Some(focused) = focused else {
-            self.publish_event(IpcEvent::FocusChanged { window: None });
             return IpcResponse::FocusedWindow { window: None };
         };
         let windows = match tracker.windows() {
@@ -365,14 +364,9 @@ impl DaemonHandler {
         };
         match windows.into_iter().find(|window| window.window == focused) {
             Some(window) => match serde_json::to_value(window) {
-                Ok(window) => {
-                    self.publish_event(IpcEvent::FocusChanged {
-                        window: Some(window.clone()),
-                    });
-                    IpcResponse::FocusedWindow {
-                        window: Some(window),
-                    }
-                }
+                Ok(window) => IpcResponse::FocusedWindow {
+                    window: Some(window),
+                },
                 Err(error) => Self::error("internal", error.to_string(), false),
             },
             None => Self::error(
@@ -687,17 +681,14 @@ mod tests {
     }
 
     #[test]
-    fn focused_window_query_publishes_focus_changed_event() {
+    fn focused_window_query_does_not_publish_a_focus_event() {
         let (handler, _) = handler_with_provider();
         let mut events = handler.subscribe_events().unwrap();
         assert!(matches!(
             handler.handle(IpcRequest::GetFocusedWindow),
             IpcResponse::FocusedWindow { window: Some(_) }
         ));
-        assert!(matches!(
-            events.try_recv().unwrap(),
-            IpcEvent::FocusChanged { window: Some(_) }
-        ));
+        assert!(events.try_recv().is_err());
     }
 
     #[test]
