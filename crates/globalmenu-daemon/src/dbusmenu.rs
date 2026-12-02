@@ -1,0 +1,226 @@
+//! DBusMenu provider adapter for the daemon.
+//!
+//! Endpoints are registered by a future registrar/window-discovery adapter.
+//! This module does not guess service names or object paths.
+
+use crate::MenuProvider;
+use globalmenu_core::{
+    MenuSnapshot, WindowAssociation, WindowIdentity,
+    provider_error::{ProviderError, ProviderErrorKind},
+};
+use globalmenu_dbusmenu_provider::{normalize_layout, zbus_transport::ZbusDbusMenuTransport};
+use std::{
+    collections::HashMap,
+    sync::RwLock,
+    time::{SystemTime, UNIX_EPOCH},
+};
+use zbus::zvariant::OwnedValue;
+
+/// A verified DBusMenu endpoint associated with one tracked window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DbusMenuEndpoint {
+    pub destination: String,
+    pub object_path: String,
+    pub application_id: Option<String>,
+    pub application_name: Option<String>,
+}
+
+/// Concrete DBusMenu implementation of the daemon provider interface.
+///
+/// The endpoint table is intentionally injected; registrar discovery is a
+/// separate capability and is not inferred from window titles or process names.
+#[derive(Default)]
+pub struct DbusMenuProvider {
+    endpoints: RwLock<HashMap<String, DbusMenuEndpoint>>,
+}
+
+impl DbusMenuProvider {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register_endpoint(
+        &self,
+        window_id: impl Into<String>,
+        endpoint: DbusMenuEndpoint,
+    ) -> Result<(), String> {
+        let window_id = window_id.into();
+        if window_id.trim().is_empty()
+            || endpoint.destination.trim().is_empty()
+            || endpoint.object_path.trim().is_empty()
+        {
+            return Err("window ID, bus destination, and object path must be non-empty".into());
+        }
+        let mut endpoints = self
+            .endpoints
+            .write()
+            .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())?;
+        if endpoints.contains_key(&window_id) {
+            return Err(format!("DBusMenu endpoint for window {window_id} is already registered"));
+        }
+        endpoints.insert(window_id, endpoint);
+        Ok(())
+    }
+
+    pub fn unregister_endpoint(&self, window_id: &str) -> Result<bool, String> {
+        self.endpoints
+            .write()
+            .map(|mut endpoints| endpoints.remove(window_id).is_some())
+            .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())
+    }
+
+    pub fn endpoint_count(&self) -> Result<usize, String> {
+        self.endpoints
+            .read()
+            .map(|endpoints| endpoints.len())
+            .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())
+    }
+
+    fn endpoint(&self, window: &WindowAssociation) -> Result<DbusMenuEndpoint, ProviderError> {
+        self.endpoints
+            .read()
+            .map_err(|_| Self::error(ProviderErrorKind::Internal, "endpoint registry lock is poisoned"))?
+            .get(&window.window.value)
+            .cloned()
+            .ok_or_else(|| Self::error(
+                ProviderErrorKind::StaleTarget,
+                "No verified DBusMenu endpoint is registered for this window",
+            ))
+    }
+
+    fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
+        ProviderError::new("dbusmenu", kind, message)
+    }
+
+    fn transport(endpoint: &DbusMenuEndpoint) -> Result<ZbusDbusMenuTransport, ProviderError> {
+        ZbusDbusMenuTransport::session(
+            endpoint.destination.clone(),
+            endpoint.object_path.clone(),
+        )
+        .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))
+    }
+
+    fn fetch_snapshot(
+        endpoint: &DbusMenuEndpoint,
+        window: &WindowAssociation,
+    ) -> Result<MenuSnapshot, ProviderError> {
+        let transport = Self::transport(endpoint)?;
+        let (revision, root) = transport
+            .get_layout(0, -1, &[], 0)
+            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+        let mut snapshot = normalize_layout(
+            endpoint.application_id.clone(),
+            endpoint.application_name.clone(),
+            &root.children,
+            revision,
+            true,
+        );
+        snapshot.window = Some(WindowIdentity {
+            tracker: window.window.tracker.clone(),
+            id: window.window.value.clone(),
+            title: window.title.clone(),
+            activated: window.focused,
+        });
+        Ok(snapshot)
+    }
+
+    fn parse_item_id(item_id: &str) -> Result<i32, ProviderError> {
+        item_id
+            .strip_prefix("dbusmenu:")
+            .ok_or_else(|| Self::error(ProviderErrorKind::InvalidData, "Invalid DBusMenu item ID"))?
+            .parse::<i32>()
+            .map_err(|error| Self::error(ProviderErrorKind::InvalidData, error.to_string()))
+    }
+}
+
+impl MenuProvider for DbusMenuProvider {
+    fn id(&self) -> &str {
+        "dbusmenu"
+    }
+
+    fn menu_for_window(
+        &self,
+        window: &WindowAssociation,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        let endpoint = match self.endpoint(window) {
+            Ok(endpoint) => endpoint,
+            Err(error) if error.kind == ProviderErrorKind::StaleTarget => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Self::fetch_snapshot(&endpoint, window).map(Some)
+    }
+
+    fn activate(
+        &self,
+        window: &WindowAssociation,
+        action: &globalmenu_core::ActionRef,
+    ) -> Result<(), ProviderError> {
+        if action.provider != self.id() {
+            return Err(Self::error(
+                ProviderErrorKind::Unsupported,
+                "Action reference belongs to a different provider",
+            ));
+        }
+        let item_id = action.action_id.parse::<i32>().map_err(|error| {
+            Self::error(ProviderErrorKind::InvalidData, error.to_string())
+        })?;
+        let endpoint = self.endpoint(window)?;
+        let transport = Self::transport(&endpoint)?;
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u32;
+        transport
+            .event(item_id, "clicked", OwnedValue::from(0u32), timestamp)
+            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))
+    }
+
+    fn open_submenu(
+        &self,
+        window: &WindowAssociation,
+        item_id: &str,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        let item_id = Self::parse_item_id(item_id)?;
+        let endpoint = self.endpoint(window)?;
+        let transport = Self::transport(&endpoint)?;
+        transport
+            .about_to_show(item_id)
+            .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+        Self::fetch_snapshot(&endpoint, window).map(Some)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn endpoint() -> DbusMenuEndpoint {
+        DbusMenuEndpoint {
+            destination: "org.example.App".into(),
+            object_path: "/org/example/Menu".into(),
+            application_id: Some("org.example.App".into()),
+            application_name: Some("Example".into()),
+        }
+    }
+
+    #[test]
+    fn endpoint_registry_rejects_empty_and_duplicate_bindings() {
+        let provider = DbusMenuProvider::new();
+        assert!(provider.register_endpoint("window-1", endpoint()).is_ok());
+        assert_eq!(provider.endpoint_count().unwrap(), 1);
+        assert!(provider.register_endpoint("window-1", endpoint()).is_err());
+        assert!(provider
+            .register_endpoint(
+                "",
+                DbusMenuEndpoint {
+                    destination: String::new(),
+                    object_path: String::new(),
+                    application_id: None,
+                    application_name: None,
+                }
+            )
+            .is_err());
+        assert!(provider.unregister_endpoint("window-1").unwrap());
+        assert_eq!(provider.endpoint_count().unwrap(), 0);
+    }
+}
