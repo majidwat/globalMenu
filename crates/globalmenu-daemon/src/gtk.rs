@@ -908,6 +908,36 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
                     "GTK action target must be a string",
                 ))
             }),
+        "y" => target
+            .as_u64()
+            .and_then(|value| u8::try_from(value).ok())
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be an unsigned 8-bit integer",
+                ))
+            }),
+        "n" => target
+            .as_i64()
+            .and_then(|value| i16::try_from(value).ok())
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be a signed 16-bit integer",
+                ))
+            }),
+        "q" => target
+            .as_u64()
+            .and_then(|value| u16::try_from(value).ok())
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be an unsigned 16-bit integer",
+                ))
+            }),
         "b" => target
             .as_bool()
             .map(|value| convert!(value))
@@ -992,6 +1022,36 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
                 Err(GtkProvider::error(
                     ProviderErrorKind::InvalidData,
                     "GTK target must be an array of booleans",
+                ))
+            }),
+        "an" => target
+            .as_array()
+            .and_then(|values| {
+                values
+                    .iter()
+                    .map(|value| value.as_i64().and_then(|n| i16::try_from(n).ok()))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK target must be an array of signed 16-bit integers",
+                ))
+            }),
+        "aq" => target
+            .as_array()
+            .and_then(|values| {
+                values
+                    .iter()
+                    .map(|value| value.as_u64().and_then(|n| u16::try_from(n).ok()))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK target must be an array of unsigned 16-bit integers",
                 ))
             }),
         "ai" => target
@@ -1130,6 +1190,43 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
                 Err(GtkProvider::error(
                     ProviderErrorKind::InvalidData,
                     "GTK target must be a two-string tuple",
+                ))
+            }),
+        "a{sb}" => target
+            .as_object()
+            .and_then(|values| {
+                values
+                    .iter()
+                    .map(|(key, value)| value.as_bool().map(|value| (key.clone(), value)))
+                    .collect::<Option<BTreeMap<_, _>>>()
+            })
+            .map(|values| {
+                convert!(
+                    values
+                        .into_iter()
+                        .collect::<std::collections::HashMap<_, _>>()
+                )
+            })
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK target must be a string-to-boolean dictionary",
+                ))
+            }),
+        "(su)" => target
+            .as_array()
+            .filter(|values| values.len() == 2)
+            .and_then(|values| {
+                Some((
+                    values[0].as_str()?.to_owned(),
+                    u32::try_from(values[1].as_u64()?).ok()?,
+                ))
+            })
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK target must be a string/uint32 tuple",
                 ))
             }),
         "(ii)" => target
@@ -1617,6 +1714,13 @@ mod tests {
         assert!(gtk_action_target("ai", &serde_json::json!([-1, 2])).is_ok());
         assert!(gtk_action_target("a{ss}", &serde_json::json!({"key": "value"})).is_ok());
         assert!(gtk_action_target("(ii)", &serde_json::json!([1, 2])).is_ok());
+        assert!(gtk_action_target("y", &serde_json::json!(255)).is_ok());
+        assert!(gtk_action_target("n", &serde_json::json!(-32768)).is_ok());
+        assert!(gtk_action_target("q", &serde_json::json!(65535)).is_ok());
+        assert!(gtk_action_target("an", &serde_json::json!([-1, 2])).is_ok());
+        assert!(gtk_action_target("aq", &serde_json::json!([1, 65535])).is_ok());
+        assert!(gtk_action_target("a{sb}", &serde_json::json!({"visible": true})).is_ok());
+        assert!(gtk_action_target("(su)", &serde_json::json!(["document", 3])).is_ok());
     }
 
     #[test]
