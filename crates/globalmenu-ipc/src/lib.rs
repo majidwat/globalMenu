@@ -17,7 +17,8 @@ pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 /// Synchronous request dispatch boundary; implementations should not block on
 /// slow provider operations and should return structured acceptance/errors.
 pub trait IpcRequestHandler: Send + Sync + 'static {
-    /// Dispatch synchronously; the socket server runs this method on Tokio's blocking pool.\n    fn handle(&self, request: IpcRequest) -> IpcResponse;
+    /// Dispatch synchronously; the socket server runs this method on Tokio's blocking pool.
+    fn handle(&self, request: IpcRequest) -> IpcResponse;
 }
 
 /// Bound socket. Dropping the server removes only the socket path it created.
@@ -152,7 +153,12 @@ where
         let response = match serde_json::from_slice::<IpcEnvelope>(&frame) {
             Ok(envelope) => match envelope.validate_version() {
                 Ok(()) => match envelope.message {
-                    IpcMessage::Request(request) => {\n                        let handler = Arc::clone(&handler);\n                        tokio::task::spawn_blocking(move || handler.handle(request))\n                            .await\n                            .map_err(io::Error::other)?\n                    },
+                    IpcMessage::Request(request) => {
+                        let handler = Arc::clone(&handler);
+                        tokio::task::spawn_blocking(move || handler.handle(request))
+                            .await
+                            .map_err(io::Error::other)?
+                    },
                     _ => IpcResponse::Error {
                         code: "invalid_message".into(),
                         message: "client messages must contain a request".into(),
@@ -315,8 +321,8 @@ mod tests {
     #[tokio::test]
     async fn rejects_oversized_frames_before_json_parsing() {
         let (client, server) = UnixStream::pair().expect("socket pair");
-        let handler = TestHandler(AtomicUsize::new(0));
-        let server_task = tokio::spawn(async move { serve_connection(server, &handler).await });
+        let handler = Arc::new(TestHandler(AtomicUsize::new(0)));
+        let server_task = tokio::spawn(async move { serve_connection(server, handler).await });
         let (read, mut write) = client.into_split();
         let mut reader = BufReader::new(read);
         write
