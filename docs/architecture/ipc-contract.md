@@ -1,6 +1,6 @@
 # Global Menu IPC Contract
 
-Status: **schema v1, Unix socket transport, opt-in event subscriptions, daemon focus/menu event publication, GTK/DBusMenu adapter registration, and optional Hyprland tracker implemented; provider-signal fan-out and automatic endpoint discovery pending**
+Status: **schema v1, Unix socket transport, opt-in event subscriptions, DBusMenu signal-driven refresh/event fan-out, GTK/DBusMenu adapter registration, and optional Hyprland tracker implemented; GTK live signals, automatic endpoint discovery, and live desktop acceptance pending**
 
 This document describes the typed request/event contract in `globalmenu-core::ipc`.
 The backend must not expose provider-specific action IDs as UI-generated strings; the
@@ -56,14 +56,14 @@ Events are notifications; clients should tolerate missed events and re-query sta
 after reconnect. After a successful `subscribe_events` response, the server writes
 event envelopes to the same connection. The daemon currently publishes
 `focus_changed` when focus is queried and `menu_updated` when a snapshot is cached.
-Configured DBusMenu endpoints now run reconnecting signal monitors; a decoded
-`LayoutUpdated` and `ItemsPropertiesUpdated` signals refresh matching tracked
-windows through a full provider snapshot read, then publish `menu_updated` and
-`provider_status`. `ItemActivationRequested` is forwarded as
+Configured DBusMenu endpoints now run reconnecting signal monitors with explicit
+shutdown; decoded `LayoutUpdated` and `ItemsPropertiesUpdated` signals refresh
+matching tracked windows through a full provider snapshot read, then publish
+`menu_updated` and `provider_status`. `ItemActivationRequested` is forwarded as
 `menu_activation_requested` with the matching window ID, item ID, and original
 timestamp. GTK live signal integration, real desktop application acceptance, and
-frontend handling of `menu_activation_requested` remain pending. `window_closed` remains a
-reserved event variant. Event delivery uses Tokio broadcast
+frontend handling of `menu_activation_requested` remain pending. `window_closed`
+remains a reserved event variant. Event delivery uses Tokio broadcast
 ordering; if a subscriber falls behind the bounded queue, the server closes that
 connection so the client can reconnect and refresh state. Sequence numbers are not
 yet part of schema v1.
