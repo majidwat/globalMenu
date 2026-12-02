@@ -13,7 +13,7 @@ Official IPC documentation describes two UNIX sockets:
 - command/request socket: `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock`
 - event socket: `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock`
 
-The event stream emits newline-delimited `EVENT>>DATA`. Events include `activewindow` / `activewindowv2`, open/close window, title changes, workspace/monitor events, and more. The active-window event can provide class/title or address. A dedicated adapter can be event-driven rather than polling.
+The event stream emits newline-delimited `EVENT>>DATA`. Events include `activewindow` / `activewindowv2`, open/close window, title changes, workspace/monitor events, and more. The daemon now has a reconnecting `.socket2.sock` monitor for `activewindowv2` and `closewindow`; focus queries are side-effect free, and events are published through IPC. CI includes a mock Unix-socket delivery test (run 46864619668). For XWayland clients only, the daemon optionally reads `_NET_ACTIVE_WINDOW` with `xprop`, verifies `_NET_WM_PID` against the focused Hyprland client, then asks the canonical AppMenu Registrar for the DBusMenu service/path. Discovered endpoints are monitored and removed on window close. This optional XWayland path requires `xprop`; native Wayland endpoint discovery is still open.
 
 ## Sway
 
@@ -29,7 +29,7 @@ Official niri IPC provides JSON requests/replies over the UNIX socket in `$NIRI_
 - Generic Wayland protocol adapter: capability-based, no compositor-name assumptions.
 - Optional Hyprland, Sway, and niri adapters: only implement when required metadata (especially PID/window identity) cannot be reliably obtained from the generic protocol.
 - Normalize window IDs into opaque adapter-scoped IDs; don't treat IDs as portable across compositor restart.
-- Prefer events; periodically reconcile snapshots at a modest rate only for recovery.
+- Prefer compositor event streams; Hyprland now follows this model, while Sway/niri adapters and a generic foreign-toplevel event adapter remain pending. Periodically reconcile snapshots at a modest rate only for recovery.
 - On adapter disconnect/restart, clear stale focus and reinitialize without crashing the menu backend.
 - Preserve unknown/partial metadata. Focus selection should be explicit and confidence-aware; never silently choose the wrong menu when multiple windows share app identity.
 
