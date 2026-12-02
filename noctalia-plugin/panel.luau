@@ -304,6 +304,7 @@ noctalia.state.watch("globalmenu.error", function(value)
 end)
 
 function onOpen(_context)
+  noctalia.state.set("globalmenu.panelOpen", true)
   snapshot = noctalia.state.get("globalmenu.snapshot")
   errorMessage = noctalia.state.get("globalmenu.error")
   render()
@@ -311,6 +312,7 @@ function onOpen(_context)
 end
 
 function onClose()
+  noctalia.state.set("globalmenu.panelOpen", false)
   expanded = {}
   pendingSubmenus = {}
 end
