@@ -297,6 +297,18 @@ async fn snapshot_for_pid(window: &WindowAssociation) -> Result<Option<MenuSnaps
     }))
 }
 
+fn accelerator_from_keybinding(value: &str) -> Option<String> {
+    let parts: Vec<_> = value.split(';').map(str::trim).collect();
+    let selected = if parts.len() >= 3 && !parts[2].is_empty() {
+        parts[2]
+    } else if parts.len() >= 2 && !parts[1].is_empty() {
+        parts[1]
+    } else {
+        parts.first().copied().unwrap_or_default()
+    };
+    (!selected.is_empty()).then(|| selected.to_owned())
+}
+
 fn action_ref(record: &AccessibleRecord, preferred: &[&str]) -> Option<ActionRef> {
     let (index, _) = record.actions.iter().enumerate()
         .find(|(_, action)| preferred.iter().any(|name| action.name.eq_ignore_ascii_case(name)))
@@ -335,7 +347,7 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
                 let action = if submenu { action_ref(record, &["open", "show"]) } else { action_ref(record, &["click", "activate", "press"]) };
                 let accelerator = action.as_ref().and_then(|_| {
                     record.actions.iter().find(|a| ["click", "activate", "press", "open", "show"].iter().any(|n| a.name.eq_ignore_ascii_case(n)))
-                        .map(|a| a.keybinding.clone()).filter(|s| !s.is_empty())
+                        .and_then(|a| accelerator_from_keybinding(&a.keybinding))
                 });
                 MenuItem {
                     id: format!("atspi:{}:{}", record.bus_name, record.object_path),
@@ -520,6 +532,14 @@ mod tests {
         let items = build_menu_items(&[check, radio], None);
         assert_eq!(items[0].toggle, ToggleState::Check { checked: true });
         assert_eq!(items[1].toggle, ToggleState::Radio { checked: false, group_id: None });
+    }
+
+    #[test]
+    fn atspi_keybinding_prefers_standalone_shortcut() {
+        assert_eq!(accelerator_from_keybinding("N;Alt+F:N;Ctrl+O").as_deref(), Some("Ctrl+O"));
+        assert_eq!(accelerator_from_keybinding("N;Alt+F:N;").as_deref(), Some("Alt+F:N"));
+        assert_eq!(accelerator_from_keybinding("Ctrl+O").as_deref(), Some("Ctrl+O"));
+        assert_eq!(accelerator_from_keybinding(";;").as_deref(), None);
     }
 
     #[test]
