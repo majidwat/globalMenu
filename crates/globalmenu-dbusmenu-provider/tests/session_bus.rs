@@ -77,6 +77,10 @@ fn transport_calls_a_real_session_bus_service() {
     assert!(transport.about_to_show(23).unwrap());
     assert_eq!(*calls.about_to_show.lock().unwrap(), vec![23]);
 
+    let rejected = transport.event(-1, DbusMenuEvent::Clicked, OwnedValue::from(0_i32), 1234);
+    assert_eq!(rejected.unwrap_err().to_string(), "DBusMenu item ID must not be negative");
+    assert!(calls.events.lock().unwrap().is_empty());
+
     let mut layout_signals = transport.receive_layout_updated().unwrap();
     std::thread::sleep(Duration::from_millis(50));
     service
