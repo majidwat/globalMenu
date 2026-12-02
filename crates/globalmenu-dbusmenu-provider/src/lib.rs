@@ -122,7 +122,18 @@ impl DbusMenuCache {
         &mut self,
         signal: &zbus_transport::ItemsPropertiesUpdated,
     ) -> PropertyUpdateResult {
-        apply_property_updates(&mut self.root_children, &signal.updated, &signal.removed)
+        let result = apply_property_updates(
+            &mut self.root_children,
+            &signal.updated,
+            &signal.removed,
+        );
+        // A delta for an unknown item means our cached tree and the server's
+        // tree have diverged. Do not present the cache as complete; the caller
+        // must fetch a fresh layout before relying on it.
+        if result.unknown_nodes > 0 {
+            self.refresh_required = true;
+        }
+        result
     }
 
     /// Mark the cache stale when the server announces a new layout revision.
@@ -335,6 +346,32 @@ mod tests {
         assert_eq!(
             cache.snapshot().source.completeness,
             MenuCompleteness::Complete
+        );
+    }
+
+    #[test]
+    fn unknown_property_signal_item_marks_cache_stale() {
+        let mut cache = DbusMenuCache::new(
+            None,
+            None,
+            vec![DbusMenuNode {
+                id: 1,
+                properties: json!({"label": "Known"}),
+                children: vec![],
+            }],
+            3,
+            true,
+        );
+        let signal = zbus_transport::ItemsPropertiesUpdated {
+            updated: vec![(99, json!({"label": "Unknown"}))],
+            removed: vec![],
+        };
+        let result = cache.apply_property_signal(&signal);
+        assert_eq!(result.unknown_nodes, 1);
+        assert!(cache.refresh_required());
+        assert_eq!(
+            cache.snapshot().source.completeness,
+            MenuCompleteness::Partial
         );
     }
 
