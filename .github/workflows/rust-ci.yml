@@ -28,6 +28,12 @@ jobs:
         run: cargo doc --workspace --no-deps
       - name: Build release binaries
         run: cargo build --release -p globalmenu-daemon
+      - name: Emit resolved Cargo.lock for source pinning
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          echo CARGO_LOCKFILE_BEGIN
+          cat Cargo.lock
+          echo CARGO_LOCKFILE_END
       - name: Upload Linux release binaries
         uses: actions/upload-artifact@v4
         with:
