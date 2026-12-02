@@ -29,8 +29,13 @@ fn gtk_endpoint_from_x11_properties(
 ) -> Option<GtkEndpoint> {
     let application_id = properties.get("_GTK_APPLICATION_ID")?.clone();
     if window.application.as_ref().is_some_and(|application| {
-        application.value.strip_suffix(".desktop").unwrap_or(&application.value)
-            != application_id.strip_suffix(".desktop").unwrap_or(&application_id)
+        application
+            .value
+            .strip_suffix(".desktop")
+            .unwrap_or(&application.value)
+            != application_id
+                .strip_suffix(".desktop")
+                .unwrap_or(&application_id)
     }) {
         return None;
     }
@@ -248,17 +253,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .ok()
             .flatten()
             .map(|window| window.window.value);
-        let event_handler: Arc<dyn Fn(HyprlandEvent) + Send + Sync> =
-            Arc::new(move |event| match event {
+        let event_handler: Arc<dyn Fn(HyprlandEvent) + Send + Sync> = Arc::new(move |event| {
+            match event {
                 HyprlandEvent::ActiveWindowChanged(address) => {
-                    let mut window = tracker
-                        .windows()
-                        .ok()
-                        .and_then(|windows| {
-                            windows
-                                .into_iter()
-                                .find(|window| window.window.value == address)
-                        });
+                    let mut window = tracker.windows().ok().and_then(|windows| {
+                        windows
+                            .into_iter()
+                            .find(|window| window.window.value == address)
+                    });
                     if let Some(window) = window.as_mut() {
                         window.focused = true;
                         let existing_gtk_key =
@@ -322,15 +324,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                         ),
                                     }
                                 }
-                                Err(error) => eprintln!(
-                                    "Could not register discovered GTK endpoint: {error}"
-                                ),
+                                Err(error) => {
+                                    eprintln!("Could not register discovered GTK endpoint: {error}")
+                                }
                             }
                         }
                         if dbusmenu.endpoint_key(window).ok().flatten().is_none() {
                             match discovery_hyprland.x11_window_id(window) {
                                 Ok(Some(x11_window_id)) => {
-                                    match ZbusDbusMenuTransport::discover_x11_window(x11_window_id) {
+                                    match ZbusDbusMenuTransport::discover_x11_window(x11_window_id)
+                                    {
                                         Ok((destination, object_path)) => {
                                             let endpoint = DbusMenuEndpoint {
                                                 destination,
@@ -353,11 +356,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                                         ) {
                                                         Ok(monitor) => monitor,
                                                         Err(error) => {
-                                                            eprintln!("Could not monitor discovered DBusMenu endpoint: {error}");
+                                                            eprintln!(
+                                                                "Could not monitor discovered DBusMenu endpoint: {error}"
+                                                            );
                                                             None
                                                         }
                                                     };
-                                                    if let Ok(mut monitors) = dynamic_monitors.lock() {
+                                                    if let Ok(mut monitors) =
+                                                        dynamic_monitors.lock()
+                                                    {
                                                         monitors.insert(
                                                             window.window.value.clone(),
                                                             monitor,
@@ -365,18 +372,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                                     }
                                                 }
                                                 Err(error) => {
-                                                    eprintln!("Could not register discovered DBusMenu endpoint: {error}");
+                                                    eprintln!(
+                                                        "Could not register discovered DBusMenu endpoint: {error}"
+                                                    );
                                                 }
                                             }
                                         }
                                         Err(error) => {
-                                            eprintln!("X11 AppMenu registrar lookup failed: {error}");
+                                            eprintln!(
+                                                "X11 AppMenu registrar lookup failed: {error}"
+                                            );
                                         }
                                     }
                                 }
                                 Ok(None) => {}
                                 Err(error) => {
-                                    eprintln!("Could not resolve focused XWayland window ID: {error}");
+                                    eprintln!(
+                                        "Could not resolve focused XWayland window ID: {error}"
+                                    );
                                 }
                             }
                         }
@@ -397,6 +410,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     let _ = dbusmenu.unregister_endpoint(&window_id);
                     handler.publish_event(IpcEvent::WindowClosed { window_id });
                 }
+            }
         });
         if let Some(address) = initial_focus {
             event_handler(HyprlandEvent::ActiveWindowChanged(address));
@@ -486,7 +500,12 @@ mod tests {
             ),
         ]);
         let mut window = test_window();
-        window.application.as_mut().unwrap().value.push_str(".desktop");
+        window
+            .application
+            .as_mut()
+            .unwrap()
+            .value
+            .push_str(".desktop");
         assert!(gtk_endpoint_from_x11_properties(&window, &properties).is_some());
     }
 
