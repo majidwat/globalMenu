@@ -482,9 +482,13 @@ mod tests {
 
     #[test]
     fn parses_gtk_window_object_path_properties_without_untrusted_lines() {
-        let properties = parse_xprop_string_properties(
-            "_GTK_APPLICATION_ID(STRING) = \"org.example.App\"\n_GTK_UNIQUE_BUS_NAME(STRING) = \":1.42\"\n_GTK_WINDOW_OBJECT_PATH(STRING) = \"/org/example/App/window/2\"\n_NET_WM_PID(CARDINAL) = 123",
+        let output = concat!(
+            "_GTK_APPLICATION_ID(STRING) = \"org.example.App\"\n",
+            "_GTK_UNIQUE_BUS_NAME(STRING) = \":1.42\"\n",
+            "_GTK_WINDOW_OBJECT_PATH(STRING) = \"/org/example/App/window/2\"\n",
+            "_NET_WM_PID(CARDINAL) = 123",
         );
+        let properties = parse_xprop_string_properties(output);
         assert_eq!(
             properties.get("_GTK_APPLICATION_ID").map(String::as_str),
             Some("org.example.App")
