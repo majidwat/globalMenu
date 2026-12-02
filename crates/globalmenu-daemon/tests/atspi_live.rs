@@ -123,6 +123,8 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         .expect_err("an action owned by an exited application must not be invoked");
     assert_eq!(disconnected.kind, ProviderErrorKind::Unavailable);
 
+    // Linux comm names are limited to 15 bytes; use a bracketed full-command-line
+    // match so pkill does not silently miss `at-spi2-registryd`.
     // Restart the accessibility registry while the GTK application remains alive.
     // The event monitor must reconnect, re-subscribe, and notify the daemon so the
     // focused application's menu snapshot can be rebuilt.
