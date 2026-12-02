@@ -185,19 +185,21 @@ fn decode_properties(properties: WireProperties) -> serde_json::Value {
     decoded.into()
 }
 
-fn decode_node(node: WireNode) -> TransportResult<DbusMenuNode> {
-    let decoded = decode_properties(node.properties);
+fn decode_node((id, properties, children): WireNode) -> TransportResult<DbusMenuNode> {
+    let decoded = decode_properties(properties);
 
     let children = children
         .into_iter()
         .map(|child| {
-            let child = WireNode::try_from(child)?;
+            let value: Value<'static> = child.into();
+            let structure = Structure::try_from(value)?;
+            let child: WireNode = structure.try_into()?;
             decode_node(child)
         })
         .collect::<TransportResult<Vec<_>>>()?;
 
     Ok(DbusMenuNode {
-        id: node.id,
+        id,
         properties: decoded,
         children,
     })
