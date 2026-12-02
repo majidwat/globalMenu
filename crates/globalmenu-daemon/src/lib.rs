@@ -317,7 +317,7 @@ impl DaemonHandler {
                     IpcResponse::FocusedWindow {
                         window: Some(window),
                     }
-                },
+                }
                 Err(error) => Self::error("internal", error.to_string(), false),
             },
             None => Self::error(
