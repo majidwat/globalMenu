@@ -10,6 +10,7 @@ pub mod endpoint;
 pub mod gtk;
 pub mod hyprland;
 
+use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuSignal, ItemActivationRequested};
 use globalmenu_core::{
     ActionRef, MenuCompleteness, MenuItem, MenuItemKind, MenuSnapshot,
     identity::{WindowAssociation, WindowTracker},
@@ -191,6 +192,30 @@ impl DaemonHandler {
                     false,
                 )
             })
+    }
+
+    /// Handle a decoded DBusMenu signal for one tracked window.
+    pub fn handle_dbusmenu_signal(
+        &self,
+        window: &WindowAssociation,
+        signal: DbusMenuSignal,
+    ) -> Result<(), IpcResponse> {
+        match signal {
+            DbusMenuSignal::LayoutUpdated(_) | DbusMenuSignal::ItemsPropertiesUpdated(_) => {
+                self.refresh_provider_window(window, "dbusmenu")
+            }
+            DbusMenuSignal::ItemActivationRequested(ItemActivationRequested {
+                item_id,
+                timestamp,
+            }) => {
+                self.publish_event(IpcEvent::MenuActivationRequested {
+                    window_id: window.window.value.clone(),
+                    item_id,
+                    timestamp,
+                });
+                Ok(())
+            }
+        }
     }
 
     /// Refresh one tracked window through a selected provider and publish its snapshot.
@@ -636,6 +661,29 @@ mod tests {
                 detail: None
             } if provider == "fake"
         ));
+    }
+
+    #[test]
+    fn item_activation_signal_publishes_native_hotkey_event() {
+        let (handler, _) = handler_with_provider();
+        let mut events = handler.subscribe_events().unwrap();
+        handler
+            .handle_dbusmenu_signal(
+                &window(),
+                DbusMenuSignal::ItemActivationRequested(ItemActivationRequested {
+                    item_id: 23,
+                    timestamp: 1234,
+                }),
+            )
+            .unwrap();
+        assert_eq!(
+            events.try_recv().unwrap(),
+            IpcEvent::MenuActivationRequested {
+                window_id: "window-1".into(),
+                item_id: 23,
+                timestamp: 1234,
+            }
+        );
     }
 
     #[test]
