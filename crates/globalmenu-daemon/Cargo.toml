@@ -9,4 +9,5 @@ description = "Bootstrap Global Menu daemon using the Unix IPC transport"
 [dependencies]
 globalmenu-core = { path = "../globalmenu-core" }
 globalmenu-ipc = { path = "../globalmenu-ipc" }
+serde_json.workspace = true
 tokio.workspace = true
