@@ -1,8 +1,16 @@
 use globalmenu_core::identity::{ApplicationKey, WindowAssociation, WindowKey};
 use globalmenu_daemon::{MenuProvider, atspi::AtspiProvider};
-use std::{env, fs, path::PathBuf, thread, time::{Duration, Instant}};
+use std::{
+    env, fs,
+    path::PathBuf,
+    thread,
+    time::{Duration, Instant},
+};
 
-fn find_action<'a>(items: &'a [globalmenu_core::MenuItem], label: &str) -> Option<&'a globalmenu_core::MenuItem> {
+fn find_action<'a>(
+    items: &'a [globalmenu_core::MenuItem],
+    label: &str,
+) -> Option<&'a globalmenu_core::MenuItem> {
     for item in items {
         if item.label == label && item.action.is_some() {
             return Some(item);
@@ -50,7 +58,10 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
             }
             Ok(None) | Err(_) => {}
         }
-        assert!(Instant::now() < deadline, "GTK fixture did not publish its AT-SPI menu");
+        assert!(
+            Instant::now() < deadline,
+            "GTK fixture did not publish its AT-SPI menu"
+        );
         thread::sleep(Duration::from_millis(150));
     };
 
