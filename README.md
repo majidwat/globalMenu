@@ -60,6 +60,57 @@ yet implemented. Thus the daemon can report registered provider capabilities and
 focus metadata when Hyprland is available, but it cannot yet discover menus by itself.
 It remains an integration-stage backend, not a complete global-menu experience.
 
+### Build and install the daemon
+
+```bash
+cargo build --release -p globalmenu-daemon
+install -Dm755 target/release/globalmenu-daemon ~/.local/bin/globalmenu-daemon
+install -Dm755 target/release/globalmenuctl ~/.local/bin/globalmenuctl
+install -Dm644 packaging/systemd/user/globalmenu-daemon.service ~/.config/systemd/user/globalmenu-daemon.service
+systemctl --user daemon-reload
+systemctl --user enable --now globalmenu-daemon.service
+```
+
+Check the daemon and focused-window bridge:
+
+```bash
+globalmenuctl status
+globalmenuctl focused
+globalmenuctl snapshot
+```
+
+### Application endpoint configuration
+
+The daemon reads `$XDG_CONFIG_HOME/globalmenu/config.json`, or
+`~/.config/globalmenu/config.json` when `XDG_CONFIG_HOME` is unset. Set
+`GLOBALMENU_CONFIG` to use an explicit file. The file is limited to 1 MiB and
+rejects unknown keys. Start from [config/globalmenu.example.json](config/globalmenu.example.json).
+
+The top-level `gtk` and `dbusmenu` maps are keyed by the exact application ID
+reported by the window tracker (Hyprland's window class). Values contain verified
+D-Bus destination names and object paths. The example uses reserved
+`org.example.*` names and is **illustrative only**: replace every value with the
+actual application's exported bus name, object path, and GTK root group/menu.
+Application-level mappings apply to every matching window; a window-specific
+mapping takes precedence inside the provider registry. The daemon does not guess
+endpoints from titles or process names.
+
+### Noctalia Shell frontend
+
+The plugin lives in [noctalia-plugin/](noctalia-plugin/) and declares
+`plugin_api = 54` because it subscribes to compositor focus events. Install
+`globalmenuctl` in the shell's `PATH`, add the `noctalia-plugin` directory as
+a local Noctalia plugin source, and enable `majidwat/globalmenu` from the plugin
+manager. The bar widget opens the menu panel; the panel displays only provider
+snapshots returned by the daemon and sends item activation/submenu requests back
+through the CLI. The plugin API version is cumulative; use a Noctalia build that
+supports API 54 or newer.
+
+The end-to-end UI is an integration preview, not a claim of broad app support:
+without correct endpoint mappings the panel reports that no native menu is
+available. GTK parameterized actions remain unsupported, and live testing against
+a running Noctalia/Hyprland desktop has not yet been performed.
+
 ### Window tracking
 
 The daemon auto-detects Hyprland from `XDG_RUNTIME_DIR` and `HYPRLAND_INSTANCE_SIGNATURE`, queries `j/clients` and `j/activewindow`, and uses bounded JSON responses/timeouts. Other compositors are not yet wired into the daemon.
