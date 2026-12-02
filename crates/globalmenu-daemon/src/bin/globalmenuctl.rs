@@ -224,6 +224,45 @@ mod tests {
     use tokio::{io::AsyncWriteExt, net::UnixListener};
 
     #[tokio::test]
+    async fn event_client_receives_streamed_events_after_subscription_acknowledgement() {
+        let path = env::temp_dir().join(format!("globalmenuctl-events-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read_half, mut write_half) = stream.into_split();
+            let mut reader = BufReader::new(read_half);
+            let mut request_line = String::new();
+            reader.read_line(&mut request_line).await.unwrap();
+            let request: IpcEnvelope = serde_json::from_str(request_line.trim()).unwrap();
+            assert_eq!(
+                request.message,
+                IpcMessage::Request(IpcRequest::SubscribeEvents)
+            );
+
+            let acknowledgement = IpcEnvelope::response(IpcResponse::EventsSubscribed);
+            write_half
+                .write_all(serde_json::to_string(&acknowledgement).unwrap().as_bytes())
+                .await
+                .unwrap();
+            write_half.write_all(b"\\n").await.unwrap();
+
+            let event = IpcEnvelope::event(globalmenu_core::ipc::IpcEvent::WindowClosed {
+                window_id: "window-9".into(),
+            });
+            write_half
+                .write_all(serde_json::to_string(&event).unwrap().as_bytes())
+                .await
+                .unwrap();
+            write_half.write_all(b"\\n").await.unwrap();
+        });
+
+        stream_events(&path).await.unwrap();
+        server.await.unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
     async fn client_round_trips_a_versioned_request_and_response() {
         let path = env::temp_dir().join(format!("globalmenuctl-test-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&path);
