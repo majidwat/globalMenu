@@ -33,16 +33,16 @@ This matrix combines research with the automated integration evidence listed bel
 
 ## Automated integration evidence (2026-12-02)
 
-- **GTK3 / AT-SPI:** `scripts/atspi-gtk-smoke.sh` launches a real GTK3 menubar under Xvfb and a session D-Bus. The Rust live test resolves the application by its verified PID, discovers an Action-capable menu item, invokes `DoAction`, checks an activation marker, observes a subsequent Object/Cache event, terminates the application, and verifies that a stale action is rejected. GTK Provider Validation run 46952433706 passed the initial live fixture. Follow-up assertions for post-activation event delivery and process-exit rejection are being revalidated by the current CI run; do not treat those follow-up assertions as green until that run completes.
+- **GTK3 / AT-SPI:** `scripts/atspi-gtk-smoke.sh` launches a real GTK3 menubar under Xvfb and a session D-Bus. The Rust live test resolves the application by its verified PID, discovers an Action-capable menu item, invokes `DoAction`, checks an activation marker, observes a subsequent Object/Cache event, terminates the application, and verifies that a stale action is rejected. GTK Provider Validation run 46952433706 passed the initial live fixture. The follow-up assertions for post-activation event delivery and process-exit rejection passed in GTK Provider Validation run 46957175571.
 - **Qt DBusMenu:** a real Qt5 `dbusmenu-qt` exporter fixture is compiled and queried by the Rust DBusMenu transport in CI. This validates the exporter/transport protocol path, not a complete desktop Qt application's menu UX.
 - **LibreOffice GTK VCL:** CI launches LibreOffice Writer with GTK3 VCL and verifies that its GTK menu and per-window action interfaces are exported. This is export-presence evidence only; menu completeness, submenu behavior, state changes, and actual Rust-provider activation are not yet certified.
-- **CI:** GTK Provider Validation run 46952433706 passed all four jobs: formatting/Clippy/workspace tests/docs, Qt exporter integration, LibreOffice GTK smoke, and live GTK AT-SPI fixture. Rust CI run 46952433780 also passed. Later follow-up commits add stricter action-reference validation and stronger AT-SPI lifecycle assertions and must be checked in their own final CI run.
+- **CI:** GTK Provider Validation run 46957175571 passed all four jobs: formatting/Clippy/workspace tests/docs, Qt exporter integration, LibreOffice GTK smoke, and the strengthened live GTK AT-SPI fixture. Rust CI run 46957175736 also passed formatting, Clippy, tests, docs, release build, artifact upload, Noctalia manifest/config validation, and Luau compilation.
 
 ## Application test plan (not yet fully run)
 
 | Application | Toolkit/source hypothesis | Result |
 |---|---|---|
-| LibreOffice | GTK/Qt/AT-SPI/DBusMenu varies by build | Not tested |
+| LibreOffice | GTK VCL menu/action export presence verified in CI; full menu completeness, submenus, state changes, and Rust-provider activation not tested | Export presence only; build-specific Qt path not tested |
 | VSCodium | Electron/Chromium accessibility; menubar availability varies | Not tested |
 | Firefox | Accessibility menus may be lazy/reveal-dependent; fallback may be required | Not tested |
 | Anki | Qt6 AT-SPI likely path (verify) | Not tested |
