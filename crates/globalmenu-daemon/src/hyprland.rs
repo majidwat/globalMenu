@@ -216,6 +216,35 @@ mod tests {
     }
 
     #[test]
+    fn query_returns_when_complete_json_arrives_without_waiting_for_eof() {
+        use std::os::unix::net::UnixListener;
+        use std::sync::mpsc;
+        use std::thread;
+
+        let path = std::env::temp_dir().join(format!(
+            "globalmenu-hyprland-ipc-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        let (release_tx, release_rx) = mpsc::channel();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut command = String::new();
+            stream.read_to_string(&mut command).unwrap();
+            assert_eq!(command, "j/clients");
+            stream.write_all(b"[]").unwrap();
+            release_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        });
+
+        let tracker = HyprlandWindowTracker::new(path.clone());
+        assert_eq!(tracker.query("j/clients").unwrap(), b"[]");
+        release_tx.send(()).unwrap();
+        server.join().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn rejects_invalid_client_json() {
         assert!(HyprlandWindowTracker::parse_clients(b"not-json", None).is_err());
     }
