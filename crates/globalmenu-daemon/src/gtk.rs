@@ -10,9 +10,8 @@ use globalmenu_core::{
     provider_error::{ProviderError, ProviderErrorKind},
 };
 use globalmenu_gtk_provider::{
-    GtkActionMetadata, apply_action_metadata, normalize_menu,
+    GtkActionMetadata, GtkMenuEntry, apply_action_metadata, normalize_menu,
     protocol::{GtkAttribute, GtkMenuTransport, GtkWireMenu},
-    GtkMenuEntry,
     zbus_actions::{ZbusConnection, ZbusGtkActionsTransport, decode_changed},
     zbus_transport::{ZbusGtkMenuTransport, decode_menu_changed},
 };
@@ -416,7 +415,10 @@ impl GtkProvider {
         )
         .map_err(|error| Self::error(ProviderErrorKind::InvalidData, error.to_string()))?;
         let entry = Self::find_entry(&entries, item_id).ok_or_else(|| {
-            Self::error(ProviderErrorKind::StaleTarget, "GTK submenu no longer exists")
+            Self::error(
+                ProviderErrorKind::StaleTarget,
+                "GTK submenu no longer exists",
+            )
         })?;
         if entry.link != Some(globalmenu_gtk_provider::GtkLinkKind::Submenu) {
             return Err(Self::error(
@@ -891,7 +893,11 @@ mod tests {
         fn describe(&self, name: String) -> (bool, String, Vec<OwnedValue>) {
             if name == "populate" {
                 let state = *self.state.open.lock().unwrap();
-                (true, String::new(), vec![ZValue::new(state).try_into_owned().unwrap()])
+                (
+                    true,
+                    String::new(),
+                    vec![ZValue::new(state).try_into_owned().unwrap()],
+                )
             } else {
                 (false, String::new(), Vec::new())
             }
@@ -925,7 +931,9 @@ mod tests {
             let group = groups[0];
             let label = ZValue::new("Devices".to_owned()).try_into_owned().unwrap();
             let link = ZValue::new((group, 1_u32)).try_into_owned().unwrap();
-            let action = ZValue::new("app.populate".to_owned()).try_into_owned().unwrap();
+            let action = ZValue::new("app.populate".to_owned())
+                .try_into_owned()
+                .unwrap();
             let mut root = BTreeMap::new();
             root.insert("label".into(), label);
             root.insert(":submenu".into(), link);
@@ -933,8 +941,12 @@ mod tests {
 
             let mut menus = vec![(group, 0, vec![root])];
             if *self.state.open.lock().unwrap() {
-                let child_label = ZValue::new("USB device".to_owned()).try_into_owned().unwrap();
-                let child_action = ZValue::new("app.connect".to_owned()).try_into_owned().unwrap();
+                let child_label = ZValue::new("USB device".to_owned())
+                    .try_into_owned()
+                    .unwrap();
+                let child_action = ZValue::new("app.connect".to_owned())
+                    .try_into_owned()
+                    .unwrap();
                 let mut child = BTreeMap::new();
                 child.insert("label".into(), child_label);
                 child.insert("action".into(), child_action);
@@ -959,12 +971,16 @@ mod tests {
             .unwrap()
             .serve_at(
                 "/org/example/Menus",
-                DynamicSubmenuMenus { state: state.clone() },
+                DynamicSubmenuMenus {
+                    state: state.clone(),
+                },
             )
             .unwrap()
             .serve_at(
                 "/org/example/Actions",
-                DynamicSubmenuActions { state: state.clone() },
+                DynamicSubmenuActions {
+                    state: state.clone(),
+                },
             )
             .unwrap()
             .build()
