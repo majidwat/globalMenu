@@ -269,10 +269,11 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
         std::fs::write(&path, "keep").unwrap();
-        assert_eq!(
-            UnixIpcServer::bind(&path).unwrap_err().kind(),
-            io::ErrorKind::AlreadyExists
-        );
+        let error = match UnixIpcServer::bind(&path) {
+            Ok(_) => panic!("regular file must not be replaced"),
+            Err(error) => error,
+        };
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "keep");
         std::fs::remove_file(&path).unwrap();
 
