@@ -22,6 +22,20 @@ pub struct LayoutUpdated {
     pub parent_id: i32,
 }
 
+/// Fine-grained DBusMenu item property changes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ItemsPropertiesUpdated {
+    pub updated: Vec<(i32, serde_json::Value)>,
+    pub removed: Vec<(i32, Vec<String>)>,
+}
+
+/// Server-requested activation of a menu item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemActivationRequested {
+    pub item_id: i32,
+    pub timestamp: u32,
+}
+
 /// A DBusMenu client bound to a discovered service and object path.
 ///
 /// Service discovery/registrar integration is intentionally outside this
@@ -74,6 +88,30 @@ impl ZbusDbusMenuTransport {
         Ok(self.proxy()?.call("AboutToShow", &(item_id,))?)
     }
 
+    /// Batch submenu preparation requests.
+    pub fn about_to_show_group(
+        &self,
+        item_ids: &[i32],
+    ) -> TransportResult<(Vec<i32>, Vec<i32>)> {
+        Ok(self
+            .proxy()?
+            .call("AboutToShowGroup", &(item_ids,))?)
+    }
+
+    /// Fetch properties for selected item IDs; an empty ID list requests all items.
+    pub fn get_group_properties(
+        &self,
+        item_ids: &[i32],
+        property_names: &[String],
+    ) -> TransportResult<Vec<(i32, serde_json::Value)>> {
+        let wire: Vec<(i32, BTreeMap<String, OwnedValue>)> = self
+            .proxy()?
+            .call("GetGroupProperties", &(item_ids, property_names))?;
+        wire.into_iter()
+            .map(|(id, properties)| Ok((id, decode_properties(properties))))
+            .collect()
+    }
+
     /// Dispatch a DBusMenu event. For a normal menu activation use "clicked".
     pub fn event(
         &self,
@@ -96,6 +134,11 @@ impl ZbusDbusMenuTransport {
     pub fn receive_items_properties_updated(&self) -> TransportResult<SignalIterator<'static>> {
         Ok(self.proxy()?.receive_signal("ItemsPropertiesUpdated")?)
     }
+
+    /// Subscribe to server-requested menu item activation.
+    pub fn receive_item_activation_requested(&self) -> TransportResult<SignalIterator<'static>> {
+        Ok(self.proxy()?.receive_signal("ItemActivationRequested")?)
+    }
 }
 
 /// Decode a DBusMenu LayoutUpdated signal message.
@@ -107,7 +150,34 @@ pub fn decode_layout_updated(message: &Message) -> TransportResult<LayoutUpdated
     })
 }
 
-fn decode_node((id, properties, children): WireNode) -> TransportResult<DbusMenuNode> {
+/// Decode a DBusMenu ItemsPropertiesUpdated signal message.
+pub fn decode_items_properties_updated(
+    message: &Message,
+) -> TransportResult<ItemsPropertiesUpdated> {
+    type UpdatedWire = Vec<(i32, BTreeMap<String, OwnedValue>)>;
+    type RemovedWire = Vec<(i32, Vec<String>)>;
+    let (updated, removed): (UpdatedWire, RemovedWire) = message.body().deserialize()?;
+    Ok(ItemsPropertiesUpdated {
+        updated: updated
+            .into_iter()
+            .map(|(id, properties)| (id, decode_properties(properties)))
+            .collect(),
+        removed,
+    })
+}
+
+/// Decode a DBusMenu ItemActivationRequested signal message.
+pub fn decode_item_activation_requested(
+    message: &Message,
+) -> TransportResult<ItemActivationRequested> {
+    let (item_id, timestamp): (i32, u32) = message.body().deserialize()?;
+    Ok(ItemActivationRequested {
+        item_id,
+        timestamp,
+    })
+}
+
+fn decode_properties(properties: BTreeMap<String, OwnedValue>) -> serde_json::Value {
     let mut decoded = serde_json::Map::new();
     for (name, value) in properties {
         if let Ok(value) = String::try_from(value.clone()) {
@@ -118,6 +188,11 @@ fn decode_node((id, properties, children): WireNode) -> TransportResult<DbusMenu
             decoded.insert(name, value.into());
         }
     }
+    decoded.into()
+}
+
+fn decode_node((id, properties, children): WireNode) -> TransportResult<DbusMenuNode> {
+    let decoded = decode_properties(properties);
 
     let children = children
         .into_iter()
@@ -129,7 +204,7 @@ fn decode_node((id, properties, children): WireNode) -> TransportResult<DbusMenu
 
     Ok(DbusMenuNode {
         id,
-        properties: decoded.into(),
+        properties: decoded,
         children,
     })
 }
