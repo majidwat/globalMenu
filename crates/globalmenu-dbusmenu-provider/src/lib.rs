@@ -221,9 +221,14 @@ mod tests {
             &[(2, json!({"label": "_Open Recent", "enabled": false}))],
             &[(2, vec!["visible".into(), "missing".into()])],
         );
-        assert_eq!(result, PropertyUpdateResult {
-            updated_nodes: 1, removed_properties: 1, unknown_nodes: 0,
-        });
+        assert_eq!(
+            result,
+            PropertyUpdateResult {
+                updated_nodes: 1,
+                removed_properties: 1,
+                unknown_nodes: 0,
+            }
+        );
         let snapshot = normalize_layout(None, None, &nodes, 5, true);
         let item = &snapshot.items[0].children[0];
         assert_eq!(item.label, "Open Recent");
@@ -234,7 +239,9 @@ mod tests {
     #[test]
     fn counts_unknown_nodes_and_ignores_non_object_payloads() {
         let mut nodes = vec![DbusMenuNode {
-            id: 1, properties: json!({"label": "Known"}), children: vec![],
+            id: 1,
+            properties: json!({"label": "Known"}),
+            children: vec![],
         }];
         let result = apply_property_updates(
             &mut nodes,
