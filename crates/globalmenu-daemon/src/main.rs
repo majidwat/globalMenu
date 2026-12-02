@@ -1,8 +1,5 @@
 use globalmenu_daemon::{
-    BootstrapHandler,
-    dbusmenu::DbusMenuProvider,
-    gtk::GtkProvider,
-    hyprland::HyprlandWindowTracker,
+    BootstrapHandler, dbusmenu::DbusMenuProvider, gtk::GtkProvider, hyprland::HyprlandWindowTracker,
 };
 use globalmenu_ipc::UnixIpcServer;
 use std::error::Error;
