@@ -18,8 +18,8 @@ gcc "$root/tests/fixtures/atspi-gtk-menu.c" -o "$tmp/atspi-gtk-menu" \
   $(pkg-config --cflags --libs gtk+-3.0)
 
 export GLOBALMENU_ATSPI_MARKER="$tmp/activated"
-export GTK_MODULES="gail:atk-bridge"
-export NO_AT_BRIDGE=0
+export GTK_MODULES="atk-bridge"
+unset NO_AT_BRIDGE
 "$tmp/atspi-gtk-menu" >"$tmp/fixture.log" 2>&1 &
 fixture_pid=$!
 export GLOBALMENU_ATSPI_FIXTURE_PID="$fixture_pid"
