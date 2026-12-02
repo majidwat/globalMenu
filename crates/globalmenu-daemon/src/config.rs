@@ -4,6 +4,7 @@ use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     env, fs,
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -47,7 +48,8 @@ impl DaemonConfig {
     }
 
     fn read_path(path: &Path) -> std::io::Result<Self> {
-        let metadata = fs::metadata(path)?;
+        let file = fs::File::open(path)?;
+        let metadata = file.metadata()?;
         if !metadata.is_file() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -60,7 +62,14 @@ impl DaemonConfig {
                 "configuration exceeds the 1 MiB size limit",
             ));
         }
-        let bytes = fs::read(path)?;
+        let mut bytes = Vec::new();
+        file.take(MAX_CONFIG_BYTES + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_CONFIG_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "configuration grew beyond the 1 MiB size limit while being read",
+            ));
+        }
         serde_json::from_slice(&bytes)
             .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
     }
