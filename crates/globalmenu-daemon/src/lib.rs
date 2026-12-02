@@ -189,6 +189,17 @@ impl DaemonHandler {
                 false,
             ));
         }
+        if snapshot
+            .window
+            .as_ref()
+            .is_some_and(|window| window.id != window_id)
+        {
+            return Err(Self::error(
+                "invalid_data",
+                "Provider returned a menu snapshot for a different window",
+                false,
+            ));
+        }
         let value = serde_json::to_value(&snapshot)
             .map_err(|error| Self::error("internal", error.to_string(), false))?;
         self.snapshots
@@ -294,6 +305,9 @@ impl DaemonHandler {
                 );
             }
         };
+        if item.kind != MenuItemKind::Action {
+            return Self::error("unsupported", "Menu item is not an action", false);
+        }
         if !item.enabled || !item.visible {
             return Self::error("unsupported", "Menu item is disabled or not visible", false);
         }
@@ -335,6 +349,9 @@ impl DaemonHandler {
         };
         if item.kind != MenuItemKind::Submenu {
             return Self::error("unsupported", "Requested item is not a submenu", false);
+        }
+        if !item.enabled || !item.visible {
+            return Self::error("unsupported", "Submenu is disabled or not visible", false);
         }
         let provider = match self.provider(&snapshot.source.provider) {
             Ok(provider) => provider,
@@ -526,6 +543,23 @@ mod tests {
             IpcResponse::ActionAccepted
         );
         assert_eq!(provider.activations.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn rejects_provider_snapshots_for_a_different_window() {
+        let (handler, _) = handler_with_provider();
+        let mut wrong_window = snapshot();
+        wrong_window.window = Some(globalmenu_core::WindowIdentity {
+            tracker: "fake-tracker".into(),
+            id: "window-2".into(),
+            title: Some("Other window".into()),
+            activated: false,
+        });
+        let response = handler.cache_snapshot("window-1", wrong_window).unwrap_err();
+        assert!(matches!(
+            response,
+            IpcResponse::Error { code, .. } if code == "invalid_data"
+        ));
     }
 
     #[test]
