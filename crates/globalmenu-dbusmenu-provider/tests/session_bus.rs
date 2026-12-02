@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use globalmenu_dbusmenu_provider::zbus_transport::{
-    decode_item_activation_requested, decode_items_properties_updated, decode_layout_updated,
-    DbusMenuEvent, ZbusDbusMenuTransport,
+    DbusMenuEvent, ZbusDbusMenuTransport, decode_item_activation_requested,
+    decode_items_properties_updated, decode_layout_updated,
 };
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::OwnedValue;
