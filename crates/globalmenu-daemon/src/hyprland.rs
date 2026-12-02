@@ -329,9 +329,8 @@ mod tests {
 
     #[test]
     fn event_socket_path_is_sibling_of_command_socket() {
-        let tracker = HyprlandWindowTracker::new(PathBuf::from(
-            "/run/user/1000/hypr/instance/.socket.sock",
-        ));
+        let tracker =
+            HyprlandWindowTracker::new(PathBuf::from("/run/user/1000/hypr/instance/.socket.sock"));
         assert_eq!(
             tracker.event_socket_path(),
             PathBuf::from("/run/user/1000/hypr/instance/.socket2.sock")
