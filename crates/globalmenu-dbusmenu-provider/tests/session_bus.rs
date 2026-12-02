@@ -11,6 +11,7 @@ use zbus::zvariant::OwnedValue;
 
 type MockNode = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
 type MockLayout = (u32, MockNode);
+type MockProperties = Vec<(i32, HashMap<String, OwnedValue>)>;
 
 #[derive(Clone, Default)]
 struct Calls {
@@ -37,6 +38,21 @@ impl MockDbusMenu {
     fn about_to_show(&self, item_id: i32) -> bool {
         self.calls.about_to_show.lock().unwrap().push(item_id);
         true
+    }
+
+    fn about_to_show_group(&self, _item_ids: Vec<i32>) -> (Vec<i32>, Vec<i32>) {
+        (Vec::new(), Vec::new())
+    }
+
+    fn get_group_properties(
+        &self,
+        item_ids: Vec<i32>,
+        _property_names: Vec<String>,
+    ) -> MockProperties {
+        item_ids
+            .into_iter()
+            .map(|item_id| (item_id, HashMap::new()))
+            .collect()
     }
 
     fn event(&self, item_id: i32, event: String, _data: OwnedValue, timestamp: u32) {
@@ -76,6 +92,15 @@ fn transport_calls_a_real_session_bus_service() {
 
     assert!(transport.about_to_show(23).unwrap());
     assert_eq!(*calls.about_to_show.lock().unwrap(), vec![23]);
+
+    assert_eq!(
+        transport.about_to_show_group(&[23]).unwrap(),
+        (Vec::<i32>::new(), Vec::<i32>::new())
+    );
+    assert_eq!(
+        transport.get_group_properties(&[23], &[]).unwrap(),
+        vec![(23, serde_json::json!({}))]
+    );
 
     let rejected = transport.event(-1, DbusMenuEvent::Clicked, OwnedValue::from(0_i32), 1234);
     assert_eq!(
