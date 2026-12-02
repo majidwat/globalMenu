@@ -233,6 +233,32 @@ mod tests {
         }
     }
 
+    fn application_window() -> WindowAssociation {
+        WindowAssociation {
+            window: globalmenu_core::identity::WindowKey {
+                tracker: "hyprland".into(),
+                value: "0xabc".into(),
+            },
+            application: Some(globalmenu_core::identity::ApplicationKey {
+                namespace: "app_id".into(),
+                value: "org.example.App".into(),
+            }),
+            pid: Some(42),
+            title: Some("Example".into()),
+            focused: true,
+        }
+    }
+
+    #[test]
+    fn application_endpoint_is_used_when_no_window_specific_binding_exists() {
+        let provider = DbusMenuProvider::new();
+        provider
+            .register_application_endpoint("org.example.App", endpoint())
+            .unwrap();
+        assert_eq!(provider.endpoint(&application_window()).unwrap(), endpoint());
+        assert!(provider.unregister_application_endpoint("org.example.App").unwrap());
+    }
+
     #[test]
     fn endpoint_registry_rejects_empty_and_duplicate_bindings() {
         let provider = DbusMenuProvider::new();
