@@ -507,9 +507,7 @@ mod tests {
         provider
             .register_application_endpoint("org.example.App", endpoint())
             .unwrap();
-        let monitors = provider
-            .start_signal_monitors(Arc::new(|_, _| {}))
-            .unwrap();
+        let monitors = provider.start_signal_monitors(Arc::new(|_, _| {})).unwrap();
         thread::sleep(Duration::from_millis(50));
         drop(monitors);
     }
