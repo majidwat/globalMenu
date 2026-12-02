@@ -3,6 +3,7 @@ use globalmenu_daemon::{
     hyprland::HyprlandWindowTracker,
 };
 use globalmenu_ipc::UnixIpcServer;
+use globalmenu_core::identity::WindowTracker;
 use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -61,18 +62,51 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .map_err(std::io::Error::other)?;
     }
     handler
-        .register_provider(dbusmenu)
+        .register_provider(Arc::clone(&dbusmenu))
         .map_err(std::io::Error::other)?;
     handler
         .register_provider(gtk)
         .map_err(std::io::Error::other)?;
 
-    match HyprlandWindowTracker::from_env() {
-        Ok(tracker) => handler
-            .register_window_tracker(Arc::new(tracker))
-            .map_err(std::io::Error::other)?,
-        Err(error) => eprintln!("Hyprland tracker unavailable: {error}"),
-    }
+    let tracker = match HyprlandWindowTracker::from_env() {
+        Ok(tracker) => {
+            let tracker = Arc::new(tracker);
+            handler
+                .register_window_tracker(Arc::clone(&tracker))
+                .map_err(std::io::Error::other)?;
+            Some(tracker)
+        }
+        Err(error) => {
+            eprintln!("Hyprland tracker unavailable: {error}");
+            None
+        }
+    };
+
+    let _signal_monitors = if let Some(tracker) = tracker {
+        let weak_handler = Arc::downgrade(&handler);
+        let provider = Arc::clone(&dbusmenu);
+        dbusmenu
+            .start_signal_monitors(Arc::new(move |endpoint_key, _signal| {
+                let Some(handler) = weak_handler.upgrade() else {
+                    return;
+                };
+                let Ok(windows) = tracker.windows() else {
+                    return;
+                };
+                for window in windows {
+                    if provider.endpoint_key(&window).ok().flatten().as_deref()
+                        == Some(endpoint_key.as_str())
+                    {
+                        if let Err(error) = handler.refresh_provider_window(&window, "dbusmenu") {
+                            eprintln!("DBusMenu event refresh failed: {error:?}");
+                        }
+                    }
+                }
+            }))
+            .map_err(std::io::Error::other)?
+    } else {
+        Vec::new()
+    };
 
     eprintln!("Loaded application endpoint mappings: GTK={gtk_count}, DBusMenu={dbusmenu_count}");
     let server = UnixIpcServer::bind(&path)?;
