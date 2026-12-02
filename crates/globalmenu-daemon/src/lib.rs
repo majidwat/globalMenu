@@ -379,8 +379,8 @@ impl IpcRequestHandler for DaemonHandler {
 mod tests {
     use super::*;
     use globalmenu_core::{
-        ApplicationIdentity, MenuCompleteness, MenuProvenance, MenuSource, ToggleState, WindowKey,
-        identity::WindowTrackerError,
+        ApplicationIdentity, MenuCompleteness, MenuProvenance, MenuSource, ToggleState,
+        identity::{WindowKey, WindowTrackerError},
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -393,7 +393,7 @@ mod tests {
             Ok(vec![self.window.clone()])
         }
 
-        fn focused_window(&self) -> Result<Option<globalmenu_core::WindowKey>, WindowTrackerError> {
+        fn focused_window(&self) -> Result<Option<WindowKey>, WindowTrackerError> {
             Ok(Some(self.window.window.clone()))
         }
     }
