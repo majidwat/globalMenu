@@ -5,8 +5,7 @@
 local subscription = nil
 local refreshPending = false
 local refreshAgain = false
-local eventPollPending = false
-local eventPollingEnabled = true
+local eventStreamStarted = false
 local refresh
 
 local function publishError(message)
@@ -95,36 +94,31 @@ local function handleDaemonEvent(event)
   end
 end
 
-local function pollDaemonEvent()
-  if not eventPollingEnabled or eventPollPending then
+local function startEventStream()
+  if eventStreamStarted then
     return
   end
-  eventPollPending = true
-  local accepted = noctalia.runAsync({ "globalmenuctl", "events", "--once" }, function(result)
-    eventPollPending = false
-    if not eventPollingEnabled then
-      return
-    end
-    if result.exitCode == 0 and not result.stdoutTruncated and result.stdout ~= "" then
-      local event, decodeError = noctalia.json.decode(result.stdout)
+  local accepted = noctalia.runStream(
+    "while true; do globalmenuctl events; sleep 1; done",
+    function(line)
+      local event, decodeError = noctalia.json.decode(line)
       if event == nil then
         publishError(decodeError or "Could not decode Global Menu event.")
       else
         handleDaemonEvent(event)
       end
     end
-  end, 2500)
-  if not accepted then
-    eventPollPending = false
+  )
+  if accepted then
+    eventStreamStarted = true
   end
 end
 
 local function start()
-  eventPollingEnabled = true
   noctalia.setUpdateInterval(1500)
   subscribe()
   refresh()
-  pollDaemonEvent()
+  startEventStream()
 end
 
 -- Top-level initialization runs for already-enabled plugins at normal startup;
@@ -136,21 +130,21 @@ function onEnable()
 end
 
 function update()
-  pollDaemonEvent()
+  if not eventStreamStarted then
+    startEventStream()
+  end
 end
 
 function onSuspend()
-  eventPollingEnabled = false
   stopSubscription()
 end
 
 function onResume()
-  eventPollingEnabled = true
   noctalia.setUpdateInterval(1500)
   stopSubscription()
   subscribe()
   refresh()
-  pollDaemonEvent()
+  startEventStream()
 end
 
 function onIpc(event, _payload)
@@ -160,6 +154,6 @@ function onIpc(event, _payload)
 end
 
 function onExit(_signal, _reason)
-  eventPollingEnabled = false
+  eventStreamStarted = false
   stopSubscription()
 end
