@@ -1426,7 +1426,7 @@ mod tests {
             .open_submenu(&window, "gtk:0:0:0")
             .unwrap()
             .unwrap();
-        assert_eq!(*state.open.lock().unwrap(), true);
+        assert!(*state.open.lock().unwrap());
         assert_eq!(opened.items[0].children.len(), 1);
         assert_eq!(opened.items[0].children[0].label, "USB device");
 
@@ -1434,7 +1434,7 @@ mod tests {
             .close_submenu(&window, "gtk:0:0:0")
             .unwrap()
             .unwrap();
-        assert_eq!(*state.open.lock().unwrap(), false);
+        assert!(!*state.open.lock().unwrap());
         assert!(closed.items[0].children.is_empty());
         assert_eq!(*state.transitions.lock().unwrap(), vec![true, false]);
 
