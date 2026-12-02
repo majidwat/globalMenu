@@ -326,6 +326,23 @@ mod tests {
     }
 
     #[test]
+    fn window_specific_endpoint_overrides_application_mapping() {
+        let provider = DbusMenuProvider::new();
+        provider
+            .register_application_endpoint("org.example.App", endpoint())
+            .unwrap();
+        let mut window_endpoint = endpoint();
+        window_endpoint.destination = "org.example.Window".into();
+        provider
+            .register_endpoint("0xabc", window_endpoint)
+            .unwrap();
+        assert_eq!(
+            provider.endpoint(&application_window()).unwrap().destination,
+            "org.example.Window"
+        );
+    }
+
+    #[test]
     fn application_id_is_filled_from_the_configuration_key_when_missing() {
         let provider = DbusMenuProvider::new();
         let mut configured = endpoint();
