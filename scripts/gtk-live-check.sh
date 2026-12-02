@@ -74,12 +74,17 @@ echo "Checking org.gtk.Menus.Start..."
 timeout 5s gdbus call --session --dest "$destination" --object-path "$menu_path" \
   --method org.gtk.Menus.Start '[uint32 0]'
 
-echo
-echo "Checking application org.gtk.Actions.List and DescribeAll..."
-timeout 5s gdbus call --session --dest "$destination" --object-path "$application_path" \
-  --method org.gtk.Actions.List
-timeout 5s gdbus call --session --dest "$destination" --object-path "$application_path" \
-  --method org.gtk.Actions.DescribeAll
+if [[ "$application_id" == "org.libreoffice" ]]; then
+  echo
+  echo "LibreOffice exports its action group per window; checking that object path instead of /org/libreoffice."
+elif [[ -n "$application_path" ]]; then
+  echo
+  echo "Checking application org.gtk.Actions.List and DescribeAll..."
+  timeout 5s gdbus call --session --dest "$destination" --object-path "$application_path" \
+    --method org.gtk.Actions.List
+  timeout 5s gdbus call --session --dest "$destination" --object-path "$application_path" \
+    --method org.gtk.Actions.DescribeAll
+fi
 
 if [[ -n "$window_path" ]]; then
   echo
