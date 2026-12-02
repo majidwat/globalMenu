@@ -108,13 +108,12 @@ impl UnixIpcServer {
 
 impl Drop for UnixIpcServer {
     fn drop(&mut self) {
-        if let Ok(metadata) = std::fs::symlink_metadata(&self.socket_path) {
-            if metadata.file_type().is_socket()
-                && metadata.dev() == self.socket_dev
-                && metadata.ino() == self.socket_ino
-            {
-                let _ = std::fs::remove_file(&self.socket_path);
-            }
+        if let Ok(metadata) = std::fs::symlink_metadata(&self.socket_path)
+            && metadata.file_type().is_socket()
+            && metadata.dev() == self.socket_dev
+            && metadata.ino() == self.socket_ino
+        {
+            let _ = std::fs::remove_file(&self.socket_path);
         }
     }
 }
