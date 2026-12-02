@@ -255,8 +255,15 @@ mod tests {
         provider
             .register_application_endpoint("org.example.App", endpoint())
             .unwrap();
-        assert_eq!(provider.endpoint(&application_window()).unwrap(), endpoint());
-        assert!(provider.unregister_application_endpoint("org.example.App").unwrap());
+        assert_eq!(
+            provider.endpoint(&application_window()).unwrap(),
+            endpoint()
+        );
+        assert!(
+            provider
+                .unregister_application_endpoint("org.example.App")
+                .unwrap()
+        );
     }
 
     #[test]
