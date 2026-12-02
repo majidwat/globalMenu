@@ -23,10 +23,13 @@ async fn shutdown_signal() -> std::io::Result<()> {
     }
 }
 
+fn normalize_gtk_application_id(value: &str) -> &str {
+    value.strip_suffix(".desktop").unwrap_or(value)
+}
+
 fn gtk_application_ids_match(window_app_id: &str, gtk_application_id: &str) -> bool {
-    let normalize = |value: &str| value.strip_suffix(".desktop").unwrap_or(value);
-    let window_app_id = normalize(window_app_id);
-    let gtk_application_id = normalize(gtk_application_id);
+    let window_app_id = normalize_gtk_application_id(window_app_id);
+    let gtk_application_id = normalize_gtk_application_id(gtk_application_id);
     if window_app_id == gtk_application_id {
         return true;
     }
