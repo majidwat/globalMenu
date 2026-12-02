@@ -85,10 +85,12 @@ let server = UnixIpcServer::bind("/run/user/1000/globalmenu.sock")?;
 server.run(Arc::new(handler)).await?;
 ```
 
-The transport and bootstrap daemon are CI-verified (format, Clippy, workspace tests,
-and docs; run 46824671689). The daemon binds this socket, handles Ctrl-C shutdown,
-reports an empty provider registry, and returns explicit errors for requests that
-require unavailable providers or a window tracker. It is not yet a functional global
-menu service: provider discovery, compositor focus, event broadcasting, and native
-activation routing are not wired in. Socket access is protected by filesystem permissions;
+The transport, bootstrap executable, and provider-dispatcher abstraction are CI-verified
+(format, Clippy, workspace tests, and docs; run 46825653936). The executable binds this
+socket and handles Ctrl-C shutdown. DaemonHandler supports registering providers and a
+window tracker, validates/caches native snapshots, resolves opaque item actions through
+their provider IDs, and delegates submenu expansion. The shipped executable registers
+no concrete provider or tracker, so it reports an empty provider list and returns
+explicit capability errors. Event broadcasting and real provider/compositor discovery
+are not wired in. Socket access is protected by filesystem permissions;
 peer-credential policy and event-stream sequencing remain future work.
