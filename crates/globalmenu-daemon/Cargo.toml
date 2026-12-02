@@ -11,6 +11,8 @@ globalmenu-core = { path = "../globalmenu-core" }
 globalmenu-dbusmenu-provider = { path = "../globalmenu-dbusmenu-provider" }
 globalmenu-ipc = { path = "../globalmenu-ipc" }
 globalmenu-gtk-provider = { path = "../globalmenu-gtk-provider" }
+globalmenu-atspi-probe = { path = "../globalmenu-atspi-probe" }
+atspi = "0.30"
 serde.workspace = true
 serde_json.workspace = true
 zbus = { version = "5", features = ["blocking"] }
