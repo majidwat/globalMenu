@@ -1,7 +1,8 @@
 //! DBusMenu provider adapter for the daemon.
 //!
-//! Endpoints are registered by a future registrar/window-discovery adapter.
-//! This module does not guess service names or object paths.
+//! Endpoints can be loaded from explicit configuration or discovered at runtime
+//! through the canonical X11 AppMenu Registrar. Service names and object paths
+//! are never guessed from application IDs, titles, or process names.
 
 use crate::{MenuProvider, endpoint::validate_dbus_endpoint};
 use globalmenu_core::{
