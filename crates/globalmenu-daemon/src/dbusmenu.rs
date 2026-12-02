@@ -680,6 +680,75 @@ mod tests {
     }
 
     #[test]
+    fn layout_signal_fetches_and_splices_only_the_invalidated_subtree() {
+        use std::collections::HashMap;
+        use zbus::blocking::connection::Builder;
+        use zbus::zvariant::OwnedValue;
+
+        type MockNode = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
+
+        struct LayoutOnlyService;
+
+        #[zbus::interface(name = "com.canonical.dbusmenu")]
+        impl LayoutOnlyService {
+            fn get_layout(
+                &self,
+                _parent_id: i32,
+                _recursion_depth: i32,
+                _property_names: Vec<String>,
+                _known_revision: u32,
+            ) -> (u32, MockNode) {
+                (4, (0, HashMap::new(), Vec::new()))
+            }
+        }
+
+        let _service = Builder::session()
+            .unwrap()
+            .name("com.example.GlobalMenuSubtreeTest")
+            .unwrap()
+            .serve_at("/org/example/Menu", LayoutOnlyService)
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let mut configured = endpoint();
+        configured.destination = "com.example.GlobalMenuSubtreeTest".into();
+        let provider = DbusMenuProvider::new();
+        provider.register_endpoint("0xabc", configured).unwrap();
+        let window = application_window();
+        provider.caches.lock().unwrap().insert(
+            "0xabc".into(),
+            DbusMenuCache::new(
+                Some("org.example.App".into()),
+                Some("Example".into()),
+                vec![DbusMenuNode {
+                    id: 7,
+                    properties: serde_json::json!({"label": "Old"}),
+                    children: vec![],
+                }],
+                3,
+                true,
+            ),
+        );
+
+        let snapshot = provider
+            .apply_signal(
+                &window,
+                &DbusMenuSignal::LayoutUpdated(
+                    globalmenu_dbusmenu_provider::zbus_transport::LayoutUpdated {
+                        revision: 4,
+                        parent_id: 0,
+                    },
+                ),
+            )
+            .unwrap()
+            .unwrap();
+        assert!(snapshot.items.is_empty());
+        assert_eq!(provider.caches.lock().unwrap()["0xabc"].revision(), 4);
+        assert!(!provider.caches.lock().unwrap()["0xabc"].refresh_required());
+    }
+
+    #[test]
     fn cached_snapshot_is_reused_until_a_signal_invalidates_it() {
         let (provider, window) = provider_with_seeded_cache();
         let snapshot = provider.menu_for_window(&window).unwrap().unwrap();
