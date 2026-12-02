@@ -1575,7 +1575,13 @@ mod tests {
         assert!(gtk_action_target("b", &Value::String("true".into())).is_err());
         assert!(gtk_action_target("i", &serde_json::json!(i64::MAX)).is_err());
         assert_eq!(
-            gtk_action_target("as", &serde_json::json!(["one", "two"]))
+            gtk_action_target("as", &serde_json::json!([1, 2]))
+                .unwrap_err()
+                .kind,
+            ProviderErrorKind::InvalidData
+        );
+        assert_eq!(
+            gtk_action_target("unsupported", &Value::Null)
                 .unwrap_err()
                 .kind,
             ProviderErrorKind::Unsupported
