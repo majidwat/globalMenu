@@ -197,6 +197,31 @@ mod tests {
     }
 
     #[test]
+    fn decodes_and_normalizes_theme_icon_name_attribute() {
+        let menus = vec![GtkWireMenu {
+            group: 1,
+            id: 0,
+            items: vec![item(&[
+                ("label", GtkAttribute::String("Save".into())),
+                ("action", GtkAttribute::String("app.save".into())),
+                ("icon-name", GtkAttribute::String("document-save".into())),
+            ])],
+        }];
+        let snapshot = snapshot_from_graph(
+            &menus,
+            1,
+            0,
+            Some("org.example.App".into()),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            snapshot.items[0].icon.as_ref().and_then(|icon| icon.name.as_deref()),
+            Some("document-save")
+        );
+    }
+
+    #[test]
     fn resolves_nested_links_across_menu_groups() {
         let menus = vec![
             GtkWireMenu {
