@@ -1,5 +1,9 @@
 use globalmenu_daemon::{
-    BootstrapHandler, dbusmenu::DbusMenuProvider, gtk::GtkProvider, hyprland::HyprlandWindowTracker,
+    BootstrapHandler,
+    config::DaemonConfig,
+    dbusmenu::DbusMenuProvider,
+    gtk::GtkProvider,
+    hyprland::HyprlandWindowTracker,
 };
 use globalmenu_ipc::UnixIpcServer;
 use std::error::Error;
@@ -22,13 +26,29 @@ fn socket_path() -> Result<PathBuf, Box<dyn Error>> {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let path = socket_path()?;
+    let config = DaemonConfig::load_default().map_err(std::io::Error::other)?;
+    let gtk_count = config.gtk.len();
+    let dbusmenu_count = config.dbusmenu.len();
+
     let handler = Arc::new(BootstrapHandler::new());
+    let gtk = Arc::new(GtkProvider::new());
+    for (application_id, endpoint) in config.gtk {
+        gtk.register_application_endpoint(application_id, endpoint)
+            .map_err(std::io::Error::other)?;
+    }
+    let dbusmenu = Arc::new(DbusMenuProvider::new());
+    for (application_id, endpoint) in config.dbusmenu {
+        dbusmenu
+            .register_application_endpoint(application_id, endpoint)
+            .map_err(std::io::Error::other)?;
+    }
     handler
-        .register_provider(Arc::new(DbusMenuProvider::new()))
+        .register_provider(dbusmenu)
         .map_err(std::io::Error::other)?;
     handler
-        .register_provider(Arc::new(GtkProvider::new()))
+        .register_provider(gtk)
         .map_err(std::io::Error::other)?;
+
     match HyprlandWindowTracker::from_env() {
         Ok(tracker) => handler
             .register_window_tracker(Arc::new(tracker))
@@ -36,6 +56,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Err(error) => eprintln!("Hyprland tracker unavailable: {error}"),
     }
 
+    eprintln!(
+        "Loaded application endpoint mappings: GTK={gtk_count}, DBusMenu={dbusmenu_count}"
+    );
     let server = UnixIpcServer::bind(&path)?;
     eprintln!("globalmenu-daemon listening on {}", path.display());
     server
