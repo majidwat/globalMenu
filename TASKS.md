@@ -262,3 +262,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 
 
 | 2026-12-02 | ChatGPT-assisted implementation | Extended DBusMenu property decoding to preserve `aas` shortcut arrays, `ay` icon-data bytes, and 64-bit integer properties; added typed regression fixture coverage | CI pending; no live application fixture yet | `0785f2a63936f9fe739e56816cf7cf5678ab9bc4` | Protocol property coverage expanded; live D-Bus service fixture remains open |
+
+- [x] Apply both exact rustfmt suggestions for the new property decoder tests (blank-line normalization and wrapped wide-integer assertion). **Evidence:** commit `1b5ad2a54992aa3aef87008f2cb84f5a61a55f69`; CI pending.
