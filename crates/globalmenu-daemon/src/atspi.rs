@@ -124,19 +124,18 @@ fn run_atspi<T>(
     runtime.block_on(future)
 }
 
-const AT_SPI_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
-
 fn run_atspi_bounded<T>(
     future: impl Future<Output = Result<T, ProviderError>>,
+    timeout: Duration,
     operation: &str,
 ) -> Result<T, ProviderError> {
     run_atspi(async {
-        tokio::time::timeout(AT_SPI_REQUEST_TIMEOUT, future)
+        tokio::time::timeout(timeout, future)
             .await
             .map_err(|_| {
                 error(
                     ProviderErrorKind::Unavailable,
-                    format!("AT-SPI {operation} timed out after {AT_SPI_REQUEST_TIMEOUT:?}"),
+                    format!("AT-SPI {operation} timed out after {timeout:?}"),
                 )
             })?
     })
@@ -781,7 +780,7 @@ impl MenuProvider for AtspiProvider {
         &self,
         window: &WindowAssociation,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
-        run_atspi_bounded(snapshot_for_pid(window), "menu snapshot")
+        run_atspi_bounded(snapshot_for_pid(window), Duration::from_secs(10), "menu snapshot")
     }
 
     fn activate(
@@ -801,7 +800,7 @@ impl MenuProvider for AtspiProvider {
                 "action belongs to another provider",
             ));
         }
-        run_atspi_bounded(activate_action(action, pid), "action activation")
+        run_atspi_bounded(activate_action(action, pid), Duration::from_secs(5), "action activation")
     }
 
     fn open_submenu(
@@ -1073,6 +1072,22 @@ mod tests {
         assert_eq!(
             next_event_flush(start + Duration::from_millis(450), max_flush),
             max_flush
+        );
+    }
+
+    #[test]
+    fn provider_requests_return_a_typed_error_when_the_deadline_expires() {
+        let result = run_atspi_bounded(
+            async {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                Ok::<(), ProviderError>(())
+            },
+            Duration::from_millis(10),
+            "test request",
+        );
+        assert_eq!(
+            result.unwrap_err().kind,
+            ProviderErrorKind::Unavailable
         );
     }
 
