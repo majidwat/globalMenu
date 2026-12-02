@@ -4,6 +4,7 @@
 //! the action's declared parameter type and construct a matching GVariant.
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::io::{Error as IoError, ErrorKind};
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::OwnedValue;
 
@@ -61,6 +62,56 @@ impl ZbusGtkActionsTransport {
     pub fn describe(&self, action_name: &str) -> TransportResult<GtkActionDescription> {
         let wire: WireActionDescription = self.proxy()?.call("Describe", &(action_name,))?;
         Ok(decode_description(wire))
+    }
+
+    /// Activate an exported action after checking its declared parameter arity.
+    ///
+    /// GTK actions accept either no parameter or one parameter value. The
+    /// supplied value is sent as the sole member of the D-Bus `av` argument.
+    /// The application-side action group remains responsible for validating
+    /// the concrete GVariant type against its declared signature.
+    pub fn activate(
+        &self,
+        action_name: &str,
+        parameter: Option<OwnedValue>,
+        platform_data: BTreeMap<String, OwnedValue>,
+    ) -> TransportResult<()> {
+        let description = self.describe(action_name)?;
+        if description.parameter_type.is_some() != parameter.is_some() {
+            return Err(Box::new(IoError::new(
+                ErrorKind::InvalidInput,
+                format!(
+                    "action '{action_name}' parameter presence does not match its declared type"
+                ),
+            )));
+        }
+        let parameters = parameter.into_iter().collect::<Vec<_>>();
+        self.proxy()?.call(
+            "Activate",
+            &(action_name, parameters, platform_data),
+        )?;
+        Ok(())
+    }
+
+    /// Change the state of an exported stateful action.
+    ///
+    /// The action must advertise a state in its current description. The
+    /// application validates the new variant against its declared state type.
+    pub fn set_state(
+        &self,
+        action_name: &str,
+        state: OwnedValue,
+        platform_data: BTreeMap<String, OwnedValue>,
+    ) -> TransportResult<()> {
+        let description = self.describe(action_name)?;
+        if description.state.is_empty() {
+            return Err(Box::new(IoError::new(
+                ErrorKind::InvalidInput,
+                format!("action '{action_name}' does not expose state"),
+            )));
+        }
+        self.proxy()?.call("SetState", &(action_name, state, platform_data))?;
+        Ok(())
     }
 
     /// Fetch enabled state, parameter type, and optional state for all actions.
