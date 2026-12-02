@@ -279,7 +279,11 @@ mod tests {
             .register_application_endpoint("org.example.App", configured)
             .unwrap();
         assert_eq!(
-            provider.endpoint(&application_window()).unwrap().application_id.as_deref(),
+            provider
+                .endpoint(&application_window())
+                .unwrap()
+                .application_id
+                .as_deref(),
             Some("org.example.App")
         );
     }
