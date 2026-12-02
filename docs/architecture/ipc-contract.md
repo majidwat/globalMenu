@@ -60,7 +60,7 @@ Configured DBusMenu endpoints now run reconnecting signal monitors; a decoded
 `LayoutUpdated`, `ItemsPropertiesUpdated`, or `ItemActivationRequested` signal
 refreshes matching tracked windows through a full provider snapshot read, then
 publishes `menu_updated` and `provider_status`. GTK live signal integration and
-real desktop application acceptance remain pending. `window_closed` remains a
+real desktop application acceptance and frontend handling of `menu_activation_requested` remain pending. `window_closed` remains a
 reserved event variant. Event delivery uses Tokio broadcast
 ordering; if a subscriber falls behind the bounded queue, the server closes that
 connection so the client can reconnect and refresh state. Sequence numbers are not
