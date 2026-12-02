@@ -239,6 +239,27 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
     if let Ok(value) = bool::try_from(value.clone()) {
         return Some(GtkAttribute::Bool(value));
     }
+    if let Ok(value) = i32::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = i64::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = u32::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = u64::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = f64::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = Vec::<String>::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
+    if let Ok(value) = Vec::<bool>::try_from(value.clone()) {
+        return Some(GtkAttribute::Json(serde_json::json!(value)));
+    }
     serde_json::to_value(value).ok().map(GtkAttribute::Json)
 }
 
