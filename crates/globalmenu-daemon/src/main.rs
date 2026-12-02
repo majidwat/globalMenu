@@ -1,8 +1,5 @@
 use globalmenu_daemon::{
-    BootstrapHandler,
-    config::DaemonConfig,
-    dbusmenu::DbusMenuProvider,
-    gtk::GtkProvider,
+    BootstrapHandler, config::DaemonConfig, dbusmenu::DbusMenuProvider, gtk::GtkProvider,
     hyprland::HyprlandWindowTracker,
 };
 use globalmenu_ipc::UnixIpcServer;
@@ -56,9 +53,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Err(error) => eprintln!("Hyprland tracker unavailable: {error}"),
     }
 
-    eprintln!(
-        "Loaded application endpoint mappings: GTK={gtk_count}, DBusMenu={dbusmenu_count}"
-    );
+    eprintln!("Loaded application endpoint mappings: GTK={gtk_count}, DBusMenu={dbusmenu_count}");
     let server = UnixIpcServer::bind(&path)?;
     eprintln!("globalmenu-daemon listening on {}", path.display());
     server
