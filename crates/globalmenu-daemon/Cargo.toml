@@ -1,0 +1,12 @@
+[package]
+name = "globalmenu-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Bootstrap Global Menu daemon using the Unix IPC transport"
+
+[dependencies]
+globalmenu-core = { path = "../globalmenu-core" }
+globalmenu-ipc = { path = "../globalmenu-ipc" }
+tokio.workspace = true
