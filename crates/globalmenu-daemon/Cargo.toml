@@ -12,6 +12,7 @@ globalmenu-dbusmenu-provider = { path = "../globalmenu-dbusmenu-provider" }
 globalmenu-ipc = { path = "../globalmenu-ipc" }
 globalmenu-gtk-provider = { path = "../globalmenu-gtk-provider" }
 serde.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 zbus = { version = "5", features = ["blocking"] }
 tokio.workspace = true
