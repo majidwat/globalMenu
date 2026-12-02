@@ -55,15 +55,15 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:trixie
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Install LibreOffice GTK and virtual X11 runtime
+      - name: Install Git, LibreOffice GTK, and virtual X11 runtime
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update
-          apt-get install --no-install-recommends --yes dbus-x11 xvfb xauth x11-utils libreoffice-gtk3 libreoffice-writer libglib2.0-bin
+          apt-get install --no-install-recommends --yes git ca-certificates dbus-x11 xvfb xauth x11-utils libreoffice-gtk3 libreoffice-writer libglib2.0-bin
+
+      - name: Check out source
+        uses: actions/checkout@v4
 
       - name: Validate diagnostic scripts
         run: |
