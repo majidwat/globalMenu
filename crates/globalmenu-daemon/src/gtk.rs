@@ -343,6 +343,12 @@ impl MenuProvider for GtkProvider {
         let description = group
             .describe(name)
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+        if !description.enabled {
+            return Err(Self::error(
+                ProviderErrorKind::PermissionDenied,
+                "GTK action is no longer enabled",
+            ));
+        }
         if description.parameter_type.is_some() {
             return Err(Self::error(
                 ProviderErrorKind::Unsupported,
