@@ -319,6 +319,14 @@ fn action_ref(record: &AccessibleRecord, preferred: &[&str]) -> Option<ActionRef
     })
 }
 
+fn submenu_action_ref(record: &AccessibleRecord) -> Option<ActionRef> {
+    let mut action = action_ref(record, &["open", "show"])?;
+    if let Some(close) = action_ref(record, &["close", "hide", "collapse"]) {
+        action.target = Some(serde_json::json!({"close_action_id": close.action_id}));
+    }
+    Some(action)
+}
+
 fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<MenuItem> {
     let mut result = Vec::new();
     for (index, record) in records.iter().enumerate().filter(|(_, r)| r.parent == parent) {
@@ -338,12 +346,12 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
                 accelerator: None,
                 icon: None,
                 toggle: ToggleState::None,
-                action: action_ref(record, &["open", "show"]),
+                action: submenu_action_ref(record),
                 children,
             },
             AtspiRoleKind::MenuItem | AtspiRoleKind::CheckMenuItem | AtspiRoleKind::RadioMenuItem => {
                 let submenu = !children.is_empty();
-                let action = if submenu { action_ref(record, &["open", "show"]) } else { action_ref(record, &["click", "activate", "press"]) };
+                let action = if submenu { submenu_action_ref(record) } else { action_ref(record, &["click", "activate", "press"]) };
                 let accelerator = action.as_ref().and_then(|_| {
                     record.actions.iter().find(|a| ["click", "activate", "press", "open", "show"].iter().any(|n| a.name.eq_ignore_ascii_case(n)))
                         .and_then(|a| accelerator_from_keybinding(&a.keybinding))
@@ -468,6 +476,25 @@ impl MenuProvider for AtspiProvider {
         if let Some(action) = &item.action { self.activate(window, action)?; }
         self.menu_for_window(window)
     }
+
+    fn close_submenu(&self, window: &WindowAssociation, item_id: &str) -> Result<Option<MenuSnapshot>, ProviderError> {
+        let snapshot = self.menu_for_window(window)?;
+        let Some(snapshot) = snapshot else { return Ok(None); };
+        let item = find_item(&snapshot.items, item_id)
+            .ok_or_else(|| error(ProviderErrorKind::StaleTarget, "AT-SPI submenu no longer exists"))?;
+        if item.kind != MenuItemKind::Submenu {
+            return Err(error(ProviderErrorKind::InvalidData, "requested AT-SPI item is not a submenu"));
+        }
+        let close_action_id = item.action.as_ref()
+            .and_then(|action| action.target.as_ref())
+            .and_then(|target| target.get("close_action_id"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        if let Some(action_id) = close_action_id {
+            self.activate(window, &ActionRef { provider: "atspi".into(), action_id, target: None })?;
+        }
+        self.menu_for_window(window)
+    }
 }
 
 #[cfg(test)]
@@ -559,6 +586,18 @@ mod tests {
         assert_eq!(accelerator_from_keybinding("N;Alt+F:N;").as_deref(), Some("Alt+F:N"));
         assert_eq!(accelerator_from_keybinding("Ctrl+O").as_deref(), Some("Ctrl+O"));
         assert_eq!(accelerator_from_keybinding(";;").as_deref(), None);
+    }
+
+    #[test]
+    fn submenu_retains_only_a_verified_close_action_as_opaque_metadata() {
+        let mut submenu = record("Menu", "Tools", None);
+        submenu.actions = vec![
+            atspi::Action { name: "open".into(), description: String::new(), keybinding: String::new() },
+            atspi::Action { name: "close".into(), description: String::new(), keybinding: String::new() },
+        ];
+        let action = submenu_action_ref(&submenu).unwrap();
+        assert_eq!(action.action_id, ":1.42|/org/example/Tools|0");
+        assert_eq!(action.target.as_ref().unwrap()["close_action_id"], ":1.42|/org/example/Tools|1");
     }
 
     #[test]
