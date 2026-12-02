@@ -290,8 +290,8 @@ mod tests {
     #[tokio::test]
     async fn rejects_unsupported_schema_versions() {
         let (client, server) = UnixStream::pair().expect("socket pair");
-        let handler = TestHandler(AtomicUsize::new(0));
-        let server_task = tokio::spawn(async move { serve_connection(server, &handler).await });
+        let handler = Arc::new(TestHandler(AtomicUsize::new(0)));
+        let server_task = tokio::spawn(async move { serve_connection(server, handler).await });
         let (read, mut write) = client.into_split();
         let mut reader = BufReader::new(read);
         let mut request = IpcEnvelope::request(IpcRequest::GetStatus);
