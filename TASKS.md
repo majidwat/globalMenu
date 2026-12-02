@@ -300,3 +300,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - Do not mark either milestone CI-verified until the follow-up runs complete.
 
 - Follow-up formatting verification found the first formatting correction had not matched rustfmt's preferred multiline layout. Corrected the exact formatting in `e87d5277bbc77cd1a2d90b66f085c873dc43f24d`; the next CI run is authoritative.
+
+- The previous formatter correction still used a multiline argument list that rustfmt collapsed. Final source now matches the exact CI diff (`let result =` followed by a single-line function call) in commit `3d49b4ef26ce10ccc0578adf930ef3b31a357cb2`.
