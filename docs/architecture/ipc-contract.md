@@ -52,8 +52,9 @@ contract decoupled from model evolution.
 - `provider_status`: provider availability changed.
 
 Events are notifications; clients should tolerate missed events and re-query state
-after reconnect. A future transport implementation must define ordering, limits,
-timeouts, reconnect behavior, and whether event sequence numbers are required.
+after reconnect. The current Unix socket server does not yet broadcast these event
+envelopes; event subscriptions, ordering, reconnect behavior, and sequence numbers
+remain to be designed.
 
 ## Unix-domain socket transport
 
