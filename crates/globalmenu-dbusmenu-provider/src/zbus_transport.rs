@@ -6,7 +6,7 @@ use std::error::Error;
 use zbus::blocking::proxy::SignalIterator;
 use zbus::blocking::{Connection, Proxy};
 use zbus::message::Message;
-use zbus::zvariant::OwnedValue;
+use zbus::zvariant::{OwnedValue, Structure, Value};
 
 const DBUSMENU_INTERFACE: &str = "com.canonical.dbusmenu";
 
@@ -14,12 +14,7 @@ type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 type WireProperties = BTreeMap<String, OwnedValue>;
 type WirePropertyUpdates = Vec<(i32, WireProperties)>;
 type WirePropertyRemovals = Vec<(i32, Vec<String>)>;
-#[derive(serde::Deserialize, zbus::zvariant::Type, zbus::zvariant::OwnedValue)]
-struct WireNode {
-    id: i32,
-    properties: WireProperties,
-    children: Vec<OwnedValue>,
-}
+type WireNode = (i32, WireProperties, Vec<OwnedValue>);
 type WireLayout = (u32, WireNode);
 
 /// Layout invalidation emitted by DBusMenu.
