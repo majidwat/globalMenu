@@ -291,3 +291,10 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - [x] Add regression coverage proving unknown item deltas cannot leave the cache advertised as complete.
 - [ ] Await GitHub Actions for the implementation commit before marking CI verified.
 - Commit: `bf1ccc6a6bb50b2d31373e0258d9415d55665962`.
+
+
+### CI feedback and corrective commits
+- The AT-SPI role-normalization CI run exposed a missing `role_kind` initializer in the live probe binary (the tree-only fixture already compiled). Fixed the runtime path to call the same `classify_role` function.
+- The DBusMenu cache-hardening CI run exposed a rustfmt-only layout difference. Applied the exact rustfmt formatting.
+- Corrective commits: `3cdc23b16f61db7ba0224ca38b01922d7c39ef40` (AT-SPI runtime output), `a48524d3f6ff4495ac6f0b7b8dad3e6e3ef1b662` (format).
+- Do not mark either milestone CI-verified until the follow-up runs complete.
