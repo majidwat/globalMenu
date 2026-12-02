@@ -941,6 +941,10 @@ mod tests {
         fn list(&self) -> Vec<String> {
             Vec::new()
         }
+
+        fn describe_all(&self) -> BTreeMap<String, (bool, String, Vec<OwnedValue>)> {
+            BTreeMap::new()
+        }
     }
 
     type MockGtkMenuContent = Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)>;
@@ -957,8 +961,10 @@ mod tests {
     #[zbus::interface(name = "org.gtk.Menus")]
     impl MockGtkMenus {
         fn start(&self, groups: Vec<u32>) -> MockGtkMenuContent {
-            self.calls.started.lock().unwrap().push(groups);
-            Vec::new()
+            self.calls.started.lock().unwrap().push(groups.clone());
+            let label = ZValue::new("Open".to_owned()).try_into_owned().unwrap();
+            let item = BTreeMap::from([("label".into(), label)]);
+            vec![(groups[0], 0, vec![item])]
         }
 
         fn end(&self, _groups: Vec<u32>) {}
@@ -1172,12 +1178,17 @@ mod tests {
             "app:org.example.App"
         );
 
+        let replacement_label = ZValue::new("Close".to_owned())
+            .try_into_owned()
+            .unwrap();
+        let replacement_item =
+            BTreeMap::from([("label".into(), replacement_label)]);
         let changes = vec![(
             0_u32,
             0_u32,
             0_u32,
-            0_u32,
-            Vec::<BTreeMap<String, OwnedValue>>::new(),
+            1_u32,
+            vec![replacement_item],
         )];
         service
             .emit_signal(
@@ -1192,6 +1203,9 @@ mod tests {
             receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
             "app:org.example.App"
         );
+        let updated = provider.menu_for_window(&application_window()).unwrap().unwrap();
+        assert_eq!(updated.items[0].label, "Close");
+        // The menu read consumed the monitor's incrementally updated cache.
         assert_eq!(*menu_calls.started.lock().unwrap(), vec![vec![0]]);
         drop(monitors);
         drop(service);
