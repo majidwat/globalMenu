@@ -86,7 +86,7 @@ impl ZbusGtkActionsTransport {
             )));
         }
         let parameters = parameter.into_iter().collect::<Vec<_>>();
-        self.proxy()?.call(
+        let _: () = self.proxy()?.call(
             "Activate",
             &(action_name, parameters, platform_data),
         )?;
@@ -110,7 +110,9 @@ impl ZbusGtkActionsTransport {
                 format!("action '{action_name}' does not expose state"),
             )));
         }
-        self.proxy()?.call("SetState", &(action_name, state, platform_data))?;
+        let _: () = self
+            .proxy()?
+            .call("SetState", &(action_name, state, platform_data))?;
         Ok(())
     }
 
