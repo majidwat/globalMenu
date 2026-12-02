@@ -790,12 +790,20 @@ mod tests {
     }
 
     type MockGtkMenuContent = Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)>;
+    
+    #[derive(Clone, Default)]
+    struct MockGtkMenuCalls {
+        started: Arc<Mutex<Vec<Vec<u32>>>>,
+    }
 
-    struct MockGtkMenus;
+    struct MockGtkMenus {
+        calls: MockGtkMenuCalls,
+    }
 
     #[zbus::interface(name = "org.gtk.Menus")]
     impl MockGtkMenus {
-        fn start(&self, _groups: Vec<u32>) -> MockGtkMenuContent {
+        fn start(&self, groups: Vec<u32>) -> MockGtkMenuContent {
+            self.calls.started.lock().unwrap().push(groups);
             Vec::new()
         }
 
@@ -807,13 +815,19 @@ mod tests {
         use std::sync::mpsc;
         use zbus::blocking::connection::Builder;
 
+        let menu_calls = MockGtkMenuCalls::default();
         let service = Builder::session()
             .unwrap()
             .name("org.example.GlobalMenuGtkMonitorTest")
             .unwrap()
             .serve_at("/org/example/Actions", MockGtkActions)
             .unwrap()
-            .serve_at("/org/example/Menus", MockGtkMenus)
+            .serve_at(
+                "/org/example/Menus",
+                MockGtkMenus {
+                    calls: menu_calls.clone(),
+                },
+            )
             .unwrap()
             .build()
             .unwrap();
@@ -876,6 +890,7 @@ mod tests {
             receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
             "app:org.example.App"
         );
+        assert_eq!(*menu_calls.started.lock().unwrap(), vec![vec![0]]);
         drop(monitors);
         drop(service);
     }
