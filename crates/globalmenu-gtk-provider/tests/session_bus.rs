@@ -39,6 +39,45 @@ impl MockGtkMenus {
     }
 }
 
+struct MockDiscoverMenus;
+
+#[zbus::interface(name = "org.gtk.Menus")]
+impl MockDiscoverMenus {
+    fn start(&self, groups: Vec<u32>) -> Vec<WireMenu> {
+        vec![(groups[0], 0, Vec::new())]
+    }
+
+    fn end(&self, _groups: Vec<u32>) {}
+}
+
+#[test]
+fn discovers_application_menu_from_standard_gapplication_export_path() {
+    let application_id = "org.example.GlobalMenuGtkDiscoverTest";
+    let menu_path = "/org/example/GlobalMenuGtkDiscoverTest/menus/menubar";
+    let service = Builder::session()
+        .unwrap()
+        .name(application_id)
+        .unwrap()
+        .serve_at(menu_path, MockDiscoverMenus)
+        .unwrap()
+        .build()
+        .unwrap();
+
+    let discovered =
+        globalmenu_gtk_provider::zbus_transport::ZbusGtkMenuTransport::discover_application(
+            application_id,
+        )
+        .unwrap()
+        .unwrap();
+    assert!(discovered.destination.starts_with(':'));
+    assert_eq!(
+        discovered.application_object_path,
+        "/org/example/GlobalMenuGtkDiscoverTest"
+    );
+    assert_eq!(discovered.menu_object_path, menu_path);
+    drop(service);
+}
+
 #[test]
 fn gtk_menu_transport_calls_start_and_end_on_session_bus() {
     let calls = Calls::default();
