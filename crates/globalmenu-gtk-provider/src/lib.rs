@@ -81,12 +81,12 @@ pub fn apply_action_metadata(
     ) -> usize {
         let mut matched = 0;
         for entry in entries {
-            if let Some(action) = entry.action.as_ref() {
-                if let Some(description) = metadata.get(action) {
-                    entry.action_enabled = Some(description.enabled);
-                    entry.action_state = description.state.clone();
-                    matched += 1;
-                }
+            if let Some(action) = entry.action.as_ref()
+                && let Some(description) = metadata.get(action)
+            {
+                entry.action_enabled = Some(description.enabled);
+                entry.action_state = description.state.clone();
+                matched += 1;
             }
             matched += apply(&mut entry.children, metadata);
         }
