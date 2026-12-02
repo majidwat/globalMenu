@@ -364,6 +364,14 @@ impl GtkProvider {
                                                                     &mut started,
                                                                 )
                                                             })
+                                                            .and_then(|()| {
+                                                                Self::end_unlinked_groups(
+                                                                    &mut transport,
+                                                                    &mut updated,
+                                                                    root_group,
+                                                                    &mut started,
+                                                                )
+                                                            })
                                                             .is_ok();
                                                             if !applied {
                                                                 if let Ok(mut cache) =
@@ -538,6 +546,48 @@ impl GtkProvider {
                     menus.push(menu);
                 }
             }
+        }
+        Ok(())
+    }
+
+    fn end_unlinked_groups<T>(
+        transport: &mut T,
+        menus: &mut Vec<GtkWireMenu>,
+        root_group: u32,
+        started: &mut BTreeSet<u32>,
+    ) -> Result<(), String>
+    where
+        T: GtkMenuTransport,
+        T::Error: std::fmt::Display,
+    {
+        let mut required = BTreeSet::from([root_group]);
+        let mut queue = VecDeque::from([root_group]);
+        while let Some(group) = queue.pop_front() {
+            for menu in menus.iter().filter(|menu| menu.group == group) {
+                for item in &menu.items {
+                    for attribute in item.attributes.values() {
+                        if let GtkAttribute::Link { group: linked, .. } = attribute
+                            && required.insert(*linked)
+                        {
+                            queue.push_back(*linked);
+                        }
+                    }
+                }
+            }
+        }
+
+        let obsolete = started
+            .difference(&required)
+            .copied()
+            .collect::<Vec<_>>();
+        if !obsolete.is_empty() {
+            transport
+                .end(&obsolete)
+                .map_err(|error| format!("could not unsubscribe GTK menu groups: {error}"))?;
+            for group in &obsolete {
+                started.remove(group);
+            }
+            menus.retain(|menu| required.contains(&menu.group));
         }
         Ok(())
     }
@@ -1586,6 +1636,58 @@ mod tests {
                 .kind,
             ProviderErrorKind::Unsupported
         );
+    }
+
+    struct EndTrackingMenuTransport {
+        ended: Vec<Vec<u32>>,
+    }
+
+    impl GtkMenuTransport for EndTrackingMenuTransport {
+        type Error = String;
+
+        fn start(&mut self, _groups: &[u32]) -> Result<Vec<GtkWireMenu>, Self::Error> {
+            Ok(Vec::new())
+        }
+
+        fn end(&mut self, groups: &[u32]) -> Result<(), Self::Error> {
+            self.ended.push(groups.to_vec());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn removes_unlinked_gtk_menu_groups_and_ends_their_subscriptions() {
+        let mut transport = EndTrackingMenuTransport { ended: Vec::new() };
+        let mut started = BTreeSet::from([0, 2, 3]);
+        let mut menus = vec![
+            GtkWireMenu {
+                group: 0,
+                id: 0,
+                items: Vec::new(),
+            },
+            GtkWireMenu {
+                group: 2,
+                id: 1,
+                items: vec![GtkWireItem {
+                    attributes: BTreeMap::from([(
+                        ":submenu".into(),
+                        GtkAttribute::Link { group: 3, menu: 1 },
+                    )]),
+                }],
+            },
+            GtkWireMenu {
+                group: 3,
+                id: 1,
+                items: Vec::new(),
+            },
+        ];
+
+        GtkProvider::end_unlinked_groups(&mut transport, &mut menus, 0, &mut started).unwrap();
+
+        assert_eq!(transport.ended, vec![vec![2, 3]]);
+        assert_eq!(started, BTreeSet::from([0]));
+        assert_eq!(menus.len(), 1);
+        assert_eq!(menus[0].group, 0);
     }
 
     #[test]
