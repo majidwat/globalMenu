@@ -160,18 +160,17 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 
 ## Active work / blockers
 - **Active tasks:** daemon executable and IPC provider dispatcher/event broadcast; D-Bus fixture tests and live GTK/DBusMenu validation; connect DBusMenu property deltas and layout invalidations to a cache coordinator; implement registrar/service discovery and safe activation routing; wire GTK menu/actions discovery; native AT-SPI role/action/state extraction and events; structured logging/resource cleanup; daemon IPC, compositor window tracking, provider arbitration, and Noctalia frontend.
-- **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
+- **Blockers:** No Linux Wayland/AT-SPI desktop session is available in this implementation environment, so live application, compositor, registrar, and Noctalia integration tests cannot yet be claimed. Mock D-Bus fixtures are also not implemented.
 - **Next recommended task:** Add a daemon executable that owns the Unix socket, provider registry, request dispatcher, and event fan-out; then connect DBusMenu/GTK cache lifecycles and compositor focus. GTK and DBusMenu transports remain CI-verified only; do not claim runtime support until tested against real applications on Linux.
 
 ## Handoff note (update before pausing)
-- **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
-- **In progress:** AT-SPI probe CI tests/docs; provider and transport implementation; lifecycle/logging.
-- **Files changed (latest):** `crates/globalmenu-atspi-probe/`, workspace `Cargo.toml`, `crates/globalmenu-core/src/identity.rs`, `ipc.rs`, README, `TASKS.md`, IPC contract doc.
-- **Commands/tests and results:** `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` PASS; `cargo doc --workspace --no-deps` PASS in GitHub Actions run 4. Local Rust toolchain unavailable in this environment.
-- **Blockers:** No local Rust/Linux Wayland environment available for runtime AT-SPI or compositor tests.
-- **Next step:** Run CI on this tree-model milestone, then map AT-SPI Accessible objects into `AccessibleNode` and use bounded traversal. Desktop runtime verification requires a Linux Wayland/AT-SPI host.
-- **Latest milestone:** Added provider lifecycle state transitions, generation-scoped event acceptance, transition tracing, and tests. CI validation is pending; no runtime provider daemon exists yet.
-
+- **Completed:** Core menu/identity/IPC schemas; GTK and DBusMenu normalization/transports; DBusMenu property cache and revision refresh model; standalone Unix socket IPC transport; bounded AT-SPI diagnostic traversal.
+- **In progress:** Daemon executable/provider dispatcher/event fan-out; registrar discovery and live GTK/DBusMenu fixtures; live AT-SPI menu/action mapping; compositor focus tracking; Noctalia frontend.
+- **Files changed (latest):** workspace Cargo.toml; crates/globalmenu-ipc/; crates/globalmenu-dbusmenu-provider/; crates/globalmenu-core/; README, TASKS, and IPC contract documentation.
+- **Commands/tests and results:** GitHub Actions run 46823899841 PASS for the IPC transport commit: format, Clippy, workspace tests, and docs. DBusMenu cache code CI run 46823110267 PASS. No local cargo/rust toolchain or Linux desktop runtime was used.
+- **Blockers:** Live GTK/DBusMenu/AT-SPI, compositor, and Noctalia integration tests require a Linux desktop session; mock D-Bus fixtures and daemon event broadcasting remain unimplemented.
+- **Next step:** Implement the daemon executable around globalmenu-ipc, including request dispatch, provider lifecycle/registry, graceful shutdown, and event fan-out. Then wire DBusMenu/GTK cache events and compositor focus.
+- **Latest milestone:** globalmenu-ipc now provides a CI-verified, bounded Unix-domain socket server with 0600 permissions, schema checks, safe stale-socket recovery, inode-checked cleanup, and isolated client tasks. It is a transport library, not yet a running daemon.
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
 
@@ -192,7 +191,9 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 | 2026-12-02 | ChatGPT-assisted implementation | Fixed DBusMenu child-variant decoding by converting the D-Bus `Structure` fields individually and iterating the `a{sv}` `Dict`; unwrapped property variants before decoding scalar values | CI run 46821943036 PASS (format, Clippy, tests, docs) for the preceding decoder; CI run 46821981409 passed all stages (format, Clippy, tests, docs) for the final property-variant unwrapping | `17ebcb6`, `7015a50` | Awaiting full CI |
 
 | 2026-12-02 | ChatGPT-assisted implementation | Verified the DBusMenu transport's recursive variant decoding and scalar property unwrapping | CI run 46821981409 PASS: format, Clippy, tests, docs | `7015a50` | CI verified; live D-Bus fixture/runtime test pending |
-\n| 2026-12-02 | ChatGPT-assisted implementation | Added recursive DBusMenu `ItemsPropertiesUpdated` cache-delta application: merge changed properties, remove deleted keys, count unknown node IDs without synthesizing menu entries; added nested update/removal and invalid-payload/unknown-node tests | CI run 46822868897 PASS for commit `c6767e21`: format, Clippy, tests, docs; no live D-Bus fixture/runtime integration yet | `5a3efba`, `c6767e2` | CI verified; live integration pending |\n
+
+| 2026-12-02 | ChatGPT-assisted implementation | Added recursive DBusMenu `ItemsPropertiesUpdated` cache-delta application: merge changed properties, remove deleted keys, count unknown node IDs without synthesizing menu entries; added nested update/removal and invalid-payload/unknown-node tests | CI run 46822868897 PASS for commit `c6767e21`: format, Clippy, tests, docs; no live D-Bus fixture/runtime integration yet | `5a3efba`, `c6767e2` | CI verified; live integration pending |
+
 | 2026-12-02 | ChatGPT-assisted implementation | Corrected rustfmt output in the incremental DBusMenu update tests and reran the full workspace pipeline | CI run 46822868897 PASS: format, Clippy, tests, docs | `c6767e2` | CI verified; runtime pending |
 
 | 2026-12-02 | ChatGPT-assisted implementation | Added `DbusMenuCache` with revision tracking, property-signal application, stale/partial snapshot state, and full-layout replacement; added lifecycle test for delta, invalidation, and refresh | CI run 46823110267 PASS: format, Clippy, tests, docs; no live D-Bus event-loop wiring or mock service yet | `b5c20f3`, `04d1c62` | CI verified; integration pending |
