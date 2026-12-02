@@ -20,7 +20,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     sync::RwLock,
 };
-use zbus::zvariant::OwnedValue;
+use zbus::zvariant::{OwnedValue, Value as ZValue};
 
 /// Verified GTK menu/action object paths associated with one tracked window.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -310,6 +310,78 @@ impl GtkProvider {
     }
 }
 
+fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, ProviderError> {
+    macro_rules! convert {
+        ($value:expr) => {
+            ZValue::new($value)
+                .try_into_owned()
+                .map_err(|error| {
+                    GtkProvider::error(
+                        ProviderErrorKind::InvalidData,
+                        format!("Could not encode GTK action target: {error}"),
+                    )
+                })
+        };
+    }
+
+    match signature {
+        "s" => target.as_str().map(|value| convert!(value.to_owned())).unwrap_or_else(|| {
+            Err(GtkProvider::error(
+                ProviderErrorKind::InvalidData,
+                "GTK action target must be a string",
+            ))
+        }),
+        "b" => target.as_bool().map(convert).unwrap_or_else(|| {
+            Err(GtkProvider::error(
+                ProviderErrorKind::InvalidData,
+                "GTK action target must be a boolean",
+            ))
+        }),
+        "i" => target
+            .as_i64()
+            .and_then(|value| i32::try_from(value).ok())
+            .map(convert)
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be a signed 32-bit integer",
+                ))
+            }),
+        "u" => target
+            .as_u64()
+            .and_then(|value| u32::try_from(value).ok())
+            .map(convert)
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be an unsigned 32-bit integer",
+                ))
+            }),
+        "x" => target.as_i64().map(convert).unwrap_or_else(|| {
+            Err(GtkProvider::error(
+                ProviderErrorKind::InvalidData,
+                "GTK action target must be a signed 64-bit integer",
+            ))
+        }),
+        "t" => target.as_u64().map(convert).unwrap_or_else(|| {
+            Err(GtkProvider::error(
+                ProviderErrorKind::InvalidData,
+                "GTK action target must be an unsigned 64-bit integer",
+            ))
+        }),
+        "d" => target.as_f64().map(convert).unwrap_or_else(|| {
+            Err(GtkProvider::error(
+                ProviderErrorKind::InvalidData,
+                "GTK action target must be a floating-point number",
+            ))
+        }),
+        other => Err(GtkProvider::error(
+            ProviderErrorKind::Unsupported,
+            format!("GTK action parameter type '{other}' is not supported"),
+        )),
+    }
+}
+
 impl MenuProvider for GtkProvider {
     fn id(&self) -> &str {
         "gtk_menus"
@@ -338,12 +410,6 @@ impl MenuProvider for GtkProvider {
                 "Action reference belongs to a different provider",
             ));
         }
-        if action.target.is_some() {
-            return Err(Self::error(
-                ProviderErrorKind::Unsupported,
-                "Parameterized GTK actions are not activated until target type conversion is verified",
-            ));
-        }
         let (namespace, name) = action.action_id.split_once('.').ok_or_else(|| {
             Self::error(
                 ProviderErrorKind::InvalidData,
@@ -361,14 +427,24 @@ impl MenuProvider for GtkProvider {
                 "GTK action is no longer enabled",
             ));
         }
-        if description.parameter_type.is_some() {
-            return Err(Self::error(
-                ProviderErrorKind::Unsupported,
-                "Parameterized GTK actions are not activated until target type conversion is verified",
-            ));
-        }
+        let parameter = match (&description.parameter_type, &action.target) {
+            (None, None) => None,
+            (Some(signature), Some(target)) => Some(gtk_action_target(signature, target)?),
+            (Some(_), None) => {
+                return Err(Self::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action requires a target parameter",
+                ));
+            }
+            (None, Some(_)) => {
+                return Err(Self::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action does not accept a target parameter",
+                ));
+            }
+        };
         group
-            .activate(name, None, BTreeMap::<String, OwnedValue>::new())
+            .activate(name, parameter, BTreeMap::<String, OwnedValue>::new())
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))
     }
 
@@ -439,6 +515,50 @@ mod tests {
             title: Some("Example".into()),
             focused: true,
         }
+    }
+
+    #[test]
+    fn encodes_common_gtk_action_target_signatures() {
+        assert_eq!(
+            String::try_from(gtk_action_target("s", &Value::String("doc".into())).unwrap())
+                .unwrap(),
+            "doc"
+        );
+        assert!(bool::try_from(gtk_action_target("b", &Value::Bool(true)).unwrap()).unwrap());
+        assert_eq!(
+            i32::try_from(gtk_action_target("i", &serde_json::json!(-12)).unwrap()).unwrap(),
+            -12
+        );
+        assert_eq!(
+            u32::try_from(gtk_action_target("u", &serde_json::json!(12)).unwrap()).unwrap(),
+            12
+        );
+        assert_eq!(
+            i64::try_from(gtk_action_target("x", &serde_json::json!(-5000000000_i64)).unwrap())
+                .unwrap(),
+            -5000000000_i64
+        );
+        assert_eq!(
+            u64::try_from(gtk_action_target("t", &serde_json::json!(5000000000_u64)).unwrap())
+                .unwrap(),
+            5000000000_u64
+        );
+        assert_eq!(
+            f64::try_from(gtk_action_target("d", &serde_json::json!(1.25)).unwrap()).unwrap(),
+            1.25
+        );
+    }
+
+    #[test]
+    fn rejects_mismatched_and_unknown_gtk_action_target_signatures() {
+        assert!(gtk_action_target("b", &Value::String("true".into())).is_err());
+        assert!(gtk_action_target("i", &serde_json::json!(i64::MAX)).is_err());
+        assert_eq!(
+            gtk_action_target("as", &serde_json::json!(["one", "two"]))
+                .unwrap_err()
+                .kind,
+            ProviderErrorKind::Unsupported
+        );
     }
 
     #[test]
