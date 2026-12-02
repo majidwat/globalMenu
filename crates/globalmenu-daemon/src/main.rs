@@ -135,13 +135,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let _hyprland_event_monitor = if let (Some(hyprland), Some(tracker)) =
         (hyprland_tracker.as_ref(), tracker.as_ref())
     {
-        let hyprland = hyprland.clone();
+        let event_source = hyprland.clone();
+        let discovery_hyprland = hyprland.clone();
         let tracker = Arc::clone(tracker);
         let dbusmenu = Arc::clone(&dbusmenu);
         let signal_handler = Arc::clone(&dbusmenu_signal_handler);
         let dynamic_monitors = Arc::clone(&dynamic_signal_monitors);
         let handler = Arc::clone(&handler);
-        Some(hyprland.start_event_monitor(Arc::new(move |event| match event {
+        Some(event_source.start_event_monitor(Arc::new(move |event| match event {
             HyprlandEvent::ActiveWindowChanged(address) => {
                 let mut window = tracker
                     .windows()
@@ -154,7 +155,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 if let Some(window) = window.as_mut() {
                     window.focused = true;
                     if dbusmenu.endpoint_key(window).ok().flatten().is_none() {
-                        match hyprland.x11_window_id(window) {
+                        match discovery_hyprland.x11_window_id(window) {
                             Ok(Some(x11_window_id)) => {
                                 match ZbusDbusMenuTransport::discover_x11_window(x11_window_id) {
                                     Ok((destination, object_path)) => {
