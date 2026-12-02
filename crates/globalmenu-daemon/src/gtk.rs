@@ -466,6 +466,60 @@ impl GtkProvider {
         })
     }
 
+    fn start_additional_linked_groups<T>(
+        transport: &mut T,
+        menus: &mut Vec<GtkWireMenu>,
+        started: &mut BTreeSet<u32>,
+    ) -> Result<(), String>
+    where
+        T: GtkMenuTransport,
+        T::Error: std::fmt::Display,
+    {
+        let mut queue = VecDeque::new();
+        for menu in menus.iter() {
+            for item in &menu.items {
+                for attribute in item.attributes.values() {
+                    if let GtkAttribute::Link { group, .. } = attribute
+                        && !started.contains(group)
+                    {
+                        queue.push_back(*group);
+                    }
+                }
+            }
+        }
+        let mut known_menus = menus
+            .iter()
+            .map(|menu| (menu.group, menu.id))
+            .collect::<BTreeSet<_>>();
+
+        while let Some(group) = queue.pop_front() {
+            if started.contains(&group) {
+                continue;
+            }
+            let records = transport
+                .start(&[group])
+                .map_err(|error| format!("could not subscribe to GTK menu group {group}: {error}"))?;
+            started.insert(group);
+            for menu in &records {
+                for item in &menu.items {
+                    for attribute in item.attributes.values() {
+                        if let GtkAttribute::Link { group, .. } = attribute
+                            && !started.contains(group)
+                        {
+                            queue.push_back(*group);
+                        }
+                    }
+                }
+            }
+            for menu in records {
+                if known_menus.insert((menu.group, menu.id)) {
+                    menus.push(menu);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn find_entry<'a>(entries: &'a [GtkMenuEntry], item_id: &str) -> Option<&'a GtkMenuEntry> {
         entries.iter().find_map(|entry| {
             if entry.id == item_id {
