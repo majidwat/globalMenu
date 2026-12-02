@@ -789,11 +789,13 @@ mod tests {
         }
     }
 
+    type MockGtkMenuContent = Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)>;
+
     struct MockGtkMenus;
 
     #[zbus::interface(name = "org.gtk.Menus")]
     impl MockGtkMenus {
-        fn start(&self, _groups: Vec<u32>) -> Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)> {
+        fn start(&self, _groups: Vec<u32>) -> MockGtkMenuContent {
             Vec::new()
         }
 
