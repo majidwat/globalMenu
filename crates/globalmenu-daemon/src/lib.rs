@@ -4,6 +4,7 @@
 //! DBusMenu adapters and optionally a Hyprland tracker. Missing capabilities are
 //! returned as explicit errors rather than fabricated menus or actions.
 
+pub mod atspi;
 pub mod config;
 pub mod dbusmenu;
 pub mod endpoint;
@@ -169,10 +170,17 @@ impl DaemonHandler {
     }
 
     fn providers(&self) -> Result<Vec<Arc<dyn MenuProvider>>, IpcResponse> {
-        self.providers
+        let mut providers = self
+            .providers
             .read()
-            .map(|providers| providers.values().cloned().collect())
-            .map_err(|_| Self::error("internal", "provider registry lock is poisoned", false))
+            .map(|providers| providers.values().cloned().collect::<Vec<_>>())
+            .map_err(|_| Self::error("internal", "provider registry lock is poisoned", false))?;
+        providers.sort_by_key(|provider| match provider.id() {
+            "dbusmenu" | "gtk_menus" => 0,
+            "atspi" => 1,
+            _ => 2,
+        });
+        Ok(providers)
     }
 
     fn provider(&self, id: &str) -> Result<Arc<dyn MenuProvider>, IpcResponse> {
