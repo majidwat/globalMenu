@@ -137,6 +137,45 @@ local function openSubmenu(item)
   )
 end
 
+local function closeSubmenu(item)
+  if snapshot == nil or snapshot.window_id == nil then
+    expanded[item.id] = nil
+    render()
+    return
+  end
+  if pendingSubmenus[item.id] then
+    return
+  end
+  local requestedWindowId = snapshot.window_id
+  local requestedGeneration = snapshotGeneration
+  pendingSubmenus[item.id] = true
+  expanded[item.id] = nil
+  render()
+  runClient(
+    { "globalmenuctl", "close-submenu", requestedWindowId, item.id },
+    function(response)
+      pendingSubmenus[item.id] = nil
+      if snapshot == nil
+        or snapshot.window_id ~= requestedWindowId
+        or snapshotGeneration ~= requestedGeneration
+      then
+        render()
+        return
+      end
+      local menu = responseSnapshot(response)
+      if menu ~= nil then
+        snapshotGeneration += 1
+        snapshot.menu = response
+        noctalia.state.set("globalmenu.snapshot", snapshot)
+      end
+      render()
+    end,
+    function()
+      pendingSubmenus[item.id] = nil
+    end
+  )
+end
+
 local function toggleMark(item)
   if item.toggle and item.toggle.check and item.toggle.check.checked then
     return "☑ "
@@ -172,8 +211,7 @@ local function renderItem(item, depth)
         enabled = item.enabled ~= false and item.visible ~= false and not pendingSubmenus[item.id],
         onClick = function()
           if expanded[item.id] then
-            expanded[item.id] = nil
-            render()
+            closeSubmenu(item)
           else
             openSubmenu(item)
           end
