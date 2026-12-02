@@ -387,3 +387,73 @@ async fn main() -> Result<(), Box<dyn Error>> {
     eprintln!("globalmenu-daemon stopped");
     Ok(())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use globalmenu_core::identity::{ApplicationKey, WindowKey};
+
+    fn test_window() -> globalmenu_core::identity::WindowAssociation {
+        globalmenu_core::identity::WindowAssociation {
+            window: WindowKey {
+                tracker: "hyprland".into(),
+                value: "0xabc".into(),
+            },
+            application: Some(ApplicationKey {
+                namespace: "app_id".into(),
+                value: "org.example.App".into(),
+            }),
+            pid: Some(123),
+            title: Some("Example".into()),
+            focused: true,
+        }
+    }
+
+    #[test]
+    fn maps_only_verified_gtk_x11_properties_to_an_endpoint() {
+        let properties = std::collections::BTreeMap::from([
+            ("_GTK_APPLICATION_ID".into(), "org.example.App".into()),
+            ("_GTK_UNIQUE_BUS_NAME".into(), ":1.42".into()),
+            (
+                "_GTK_APPLICATION_OBJECT_PATH".into(),
+                "/org/example/App".into(),
+            ),
+            (
+                "_GTK_MENUBAR_OBJECT_PATH".into(),
+                "/org/example/App/menus/menubar".into(),
+            ),
+            (
+                "_GTK_WINDOW_OBJECT_PATH".into(),
+                "/org/example/App/window/3".into(),
+            ),
+        ]);
+        let endpoint = gtk_endpoint_from_x11_properties(&test_window(), &properties).unwrap();
+        assert_eq!(endpoint.menu_destination, ":1.42");
+        assert_eq!(endpoint.actions_destination, ":1.42");
+        assert_eq!(endpoint.menu_object_path, "/org/example/App/menus/menubar");
+        assert_eq!(
+            endpoint.window_actions_object_path.as_deref(),
+            Some("/org/example/App/window/3")
+        );
+        assert_eq!(endpoint.root_group, 0);
+        assert_eq!(endpoint.root_menu, 0);
+    }
+
+    #[test]
+    fn refuses_gtk_properties_for_a_different_application() {
+        let properties = std::collections::BTreeMap::from([
+            ("_GTK_APPLICATION_ID".into(), "org.example.Other".into()),
+            ("_GTK_UNIQUE_BUS_NAME".into(), ":1.42".into()),
+            (
+                "_GTK_APPLICATION_OBJECT_PATH".into(),
+                "/org/example/Other".into(),
+            ),
+            (
+                "_GTK_MENUBAR_OBJECT_PATH".into(),
+                "/org/example/Other/menus/menubar".into(),
+            ),
+        ]);
+        assert!(gtk_endpoint_from_x11_properties(&test_window(), &properties).is_none());
+    }
+}
