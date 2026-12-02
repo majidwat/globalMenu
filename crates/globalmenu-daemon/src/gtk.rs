@@ -10,7 +10,7 @@ use globalmenu_core::{
     provider_error::{ProviderError, ProviderErrorKind},
 };
 use globalmenu_gtk_provider::{
-    GtkActionMetadata, action_namespace, apply_action_metadata, normalize_menu,
+    GtkActionMetadata, apply_action_metadata, normalize_menu,
     protocol::{GtkAttribute, GtkMenuTransport, GtkWireMenu},
     zbus_actions::ZbusGtkActionsTransport,
     zbus_transport::ZbusGtkMenuTransport,
@@ -99,12 +99,8 @@ impl GtkProvider {
         .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
 
         let result = Self::start_linked_groups(&mut transport, endpoint.root_group);
-        let mut groups = result
+        let started_groups = result
             .as_ref()
-            .map(|(menus, groups)| (menus, groups))
-            .ok();
-        let started_groups = groups
-            .take()
             .map(|(_, groups)| groups.iter().copied().collect::<Vec<_>>())
             .unwrap_or_default();
         let end_result = if started_groups.is_empty() {
