@@ -8,8 +8,8 @@ use globalmenu_daemon::{
     hyprland::{HyprlandEvent, HyprlandWindowTracker},
 };
 use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuSignal, ZbusDbusMenuTransport};
-use globalmenu_ipc::UnixIpcServer;
 use globalmenu_gtk_provider::zbus_transport::ZbusGtkMenuTransport;
+use globalmenu_ipc::UnixIpcServer;
 use std::collections::HashMap;
 use std::error::Error;
 use std::path::PathBuf;
@@ -385,7 +385,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     eprintln!("globalmenu-daemon stopped");
     Ok(())
 }
-
 
 #[cfg(test)]
 mod tests {
