@@ -122,19 +122,12 @@ impl DbusMenuCache {
         &mut self,
         signal: &zbus_transport::ItemsPropertiesUpdated,
     ) -> PropertyUpdateResult {
-        apply_property_updates(
-            &mut self.root_children,
-            &signal.updated,
-            &signal.removed,
-        )
+        apply_property_updates(&mut self.root_children, &signal.updated, &signal.removed)
     }
 
     /// Mark the cache stale when the server announces a new layout revision.
     /// Returns true when callers should fetch a fresh layout.
-    pub fn apply_layout_invalidation(
-        &mut self,
-        signal: zbus_transport::LayoutUpdated,
-    ) -> bool {
+    pub fn apply_layout_invalidation(&mut self, signal: zbus_transport::LayoutUpdated) -> bool {
         if signal.revision == self.revision {
             return self.refresh_required;
         }
@@ -315,10 +308,12 @@ mod tests {
         assert_eq!(cache.snapshot().items[0].label, "After");
         assert!(!cache.refresh_required());
 
-        assert!(cache.apply_layout_invalidation(zbus_transport::LayoutUpdated {
-            revision: 8,
-            parent_id: 0,
-        }));
+        assert!(
+            cache.apply_layout_invalidation(zbus_transport::LayoutUpdated {
+                revision: 8,
+                parent_id: 0,
+            })
+        );
         assert!(cache.refresh_required());
         assert_eq!(
             cache.snapshot().source.completeness,
