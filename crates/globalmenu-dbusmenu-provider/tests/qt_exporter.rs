@@ -91,6 +91,7 @@ fn qt_dbusmenu_exporter_serves_layout_lazy_submenus_and_clicked_events() {
     );
 
     let toggle = find_by_label(&root, "Toggle").expect("Qt exporter exposes Toggle");
+    let toggle_id = toggle.id;
     assert_eq!(
         toggle
             .properties
@@ -131,6 +132,22 @@ fn qt_dbusmenu_exporter_serves_layout_lazy_submenus_and_clicked_events() {
     transport
         .event(open_id, DbusMenuEvent::Clicked, OwnedValue::from(0u32), 0)
         .expect("send clicked event to the Qt exporter");
+
+    transport
+        .event(toggle_id, DbusMenuEvent::Clicked, OwnedValue::from(0u32), 0)
+        .expect("toggle a checkable Qt action");
+    let (_, updated_root) = transport
+        .get_layout(0, -1, &[], 0)
+        .expect("read Qt menu after toggle event");
+    let updated_toggle =
+        find_by_label(&updated_root, "Toggle").expect("toggle remains in the menu");
+    assert_eq!(
+        updated_toggle
+            .properties
+            .get("toggle-state")
+            .and_then(serde_json::Value::as_i64),
+        Some(0)
+    );
 
     let deadline = Instant::now() + Duration::from_secs(3);
     while Instant::now() < deadline && !marker.exists() {
