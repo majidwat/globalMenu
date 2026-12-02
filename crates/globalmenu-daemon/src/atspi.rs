@@ -252,7 +252,7 @@ async fn find_application_root(
         let owner_pid: Result<u32, _> = dbus
             .call("GetConnectionUnixProcessID", &(bus_name,))
             .await;
-        if owner_pid == Ok(pid) {
+        if matches!(owner_pid, Ok(owner_pid) if owner_pid == pid) {
             return Ok(Some(application));
         }
     }
