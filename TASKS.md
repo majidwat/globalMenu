@@ -143,7 +143,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Verify CI green on the release build commit. **Evidence:** CI run 46832342184 passed format, Clippy, tests, docs, locked release build, artifact upload, manifest/config validation, and Luau compilation.
 - [x] Confirm license and changelog. **Evidence:** full GPL-3.0-or-later text in LICENSE and development-preview history in CHANGELOG.md.
 - [x] Prepare release notes and version. **Evidence:** CHANGELOG.md documents version 0.1.0 as a development preview with explicit limitations.
-- [/] Build and verify release artifacts. **Evidence:** CI run 46831607514 uploaded artifact 15580911088 (globalmenu-daemon + globalmenuctl + Cargo.lock; expires 2026-12-16); binaries were smoke-tested in a Linux container. Latest --locked CI run pending.
+- [x] Build and verify release artifacts. **Evidence:** CI run 46832342184 uploaded artifact 15580736766 (globalmenu-daemon + globalmenuctl + Cargo.lock; expires 2026-12-16); both binaries were extracted and smoke-tested in a Linux container.
 - [ ] Publish GitHub release only after acceptance criteria are met.
 - [ ] Update this file with final release status, tag, and verification evidence.
 
