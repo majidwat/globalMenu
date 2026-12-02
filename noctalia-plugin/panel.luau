@@ -13,14 +13,6 @@ local function responseSnapshot(response)
   return nil
 end
 
-local function updateSnapshot(menuResponse)
-  local menu = responseSnapshot(menuResponse)
-  if menu ~= nil and snapshot ~= nil then
-    snapshot.menu = menuResponse
-    noctalia.state.set("globalmenu.snapshot", snapshot)
-  end
-end
-
 local function runClient(args, onSuccess)
   local accepted = noctalia.runAsync(args, function(result)
     if result.exitCode ~= 0 then
@@ -106,19 +98,27 @@ local function renderItem(item, depth)
   local prefix = string.rep("  ", math.min(depth, 4))
   local label = prefix .. toggleMark(item) .. (item.label or "")
   if item.kind == "submenu" then
-    return ui.button({
-      text = label .. "  ›",
-      variant = "ghost",
-      enabled = item.enabled ~= false and item.visible ~= false,
-      onClick = function()
-        if expanded[item.id] then
-          expanded[item.id] = nil
-          render()
-        else
-          openSubmenu(item)
-        end
-      end,
-    })
+    local rows = {
+      ui.button({
+        text = label .. "  ›",
+        variant = "ghost",
+        enabled = item.enabled ~= false and item.visible ~= false,
+        onClick = function()
+          if expanded[item.id] then
+            expanded[item.id] = nil
+            render()
+          else
+            openSubmenu(item)
+          end
+        end,
+      }),
+    }
+    if expanded[item.id] then
+      for _, child in ipairs(item.children or {}) do
+        table.insert(rows, renderItem(child, depth + 1))
+      end
+    end
+    return ui.column({ gap = 2 }, rows)
   end
 
   if item.kind == "action" and item.action ~= nil then
@@ -155,7 +155,7 @@ function render()
   local heading = "No focused application"
   if window then
     local app = window.application or {}
-    heading = app.name or app.app_id or window.title or "Active application"
+    heading = app.name or app.app_id or app.value or window.title or "Active application"
   end
 
   local body = {}
@@ -182,7 +182,7 @@ function render()
       ui.button({ glyph = "x", variant = "ghost", onClick = function() panel.close() end }),
     }),
     ui.label({
-      text = window and (window.title or window.window_id or "") or "Waiting for a focused window",
+      text = window and (window.title or (window.window and window.window.value) or "") or "Waiting for a focused window",
       color = "on_surface_variant",
     }),
     ui.separator({ orientation = "horizontal" }),
