@@ -783,6 +783,73 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
                     "GTK action target must be a floating-point number",
                 ))
             }),
+        "as" => target
+            .as_array()
+            .and_then(|values| {
+                values
+                    .iter()
+                    .map(|value| value.as_str().map(str::to_owned))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be an array of strings"))),
+        "ab" => target
+            .as_array()
+            .and_then(|values| values.iter().map(Value::as_bool).collect::<Option<Vec<_>>>())
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be an array of booleans"))),
+        "ai" => target
+            .as_array()
+            .and_then(|values| values.iter().map(|value| value.as_i64().and_then(|n| i32::try_from(n).ok())).collect::<Option<Vec<_>>>())
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be an array of signed 32-bit integers"))),
+        "au" => target
+            .as_array()
+            .and_then(|values| values.iter().map(|value| value.as_u64().and_then(|n| u32::try_from(n).ok())).collect::<Option<Vec<_>>>())
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be an array of unsigned 32-bit integers"))),
+        "ax" => target
+            .as_array()
+            .and_then(|values| values.iter().map(Value::as_i64).collect::<Option<Vec<_>>>())
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be an array of signed 64-bit integers"))),
+        "at" => target
+            .as_array()
+            .and_then(|values| values.iter().map(Value::as_u64).collect::<Option<Vec<_>>>())
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be an array of unsigned 64-bit integers"))),
+        "ad" => target
+            .as_array()
+            .and_then(|values| values.iter().map(Value::as_f64).collect::<Option<Vec<_>>>())
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be an array of floating-point numbers"))),
+        "ay" => target
+            .as_array()
+            .and_then(|values| values.iter().map(|value| value.as_u64().and_then(|n| u8::try_from(n).ok())).collect::<Option<Vec<_>>>())
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be an array of bytes"))),
+        "a{ss}" => target
+            .as_object()
+            .and_then(|values| values.iter().map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_owned()))).collect::<Option<BTreeMap<_, _>>>())
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be a string-to-string dictionary"))),
+        "a{si}" => target
+            .as_object()
+            .and_then(|values| values.iter().map(|(key, value)| value.as_i64().and_then(|value| i32::try_from(value).ok()).map(|value| (key.clone(), value))).collect::<Option<BTreeMap<_, _>>>())
+            .map(|values| convert!(values))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be a string-to-int32 dictionary"))),
+        "(ss)" => target
+            .as_array()
+            .filter(|values| values.len() == 2)
+            .and_then(|values| Some((values[0].as_str()?.to_owned(), values[1].as_str()?.to_owned())))
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be a two-string tuple"))),
+        "(ii)" => target
+            .as_array()
+            .filter(|values| values.len() == 2)
+            .and_then(|values| Some((i32::try_from(values[0].as_i64()?).ok()?, i32::try_from(values[1].as_i64()?).ok()?)))
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| Err(GtkProvider::error(ProviderErrorKind::InvalidData, "GTK target must be a two-int32 tuple"))),
         other => Err(GtkProvider::error(
             ProviderErrorKind::Unsupported,
             format!("GTK action parameter type '{other}' is not supported"),
