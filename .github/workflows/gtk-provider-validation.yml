@@ -34,6 +34,9 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
 
+      - name: Validate GTK live-check script syntax
+        run: bash -n scripts/gtk-live-check.sh
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
