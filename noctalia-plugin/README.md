@@ -20,18 +20,22 @@ go through the Global Menu daemon using the `globalmenuctl` executable.
 4. Enable `majidwat/globalmenu`.
 
 The service refreshes the focused-window snapshot on startup, after resume, and
-on Hyprland focus/window events. The bar widget opens the menu panel. The panel
-supports native actions and submenu expansion where the configured provider
-supports them.
+on Hyprland focus/window events. It also consumes daemon IPC events through
+`globalmenuctl events --once` at a bounded polling interval: focus/menu/provider
+updates refresh the shared snapshot, and an application `menu_activation_requested`
+event opens the panel unless it is already open. The bar widget opens the menu
+panel. The panel supports native actions and submenu expansion where the
+configured provider supports them.
 
 ## Current limitations
 
 - Endpoint configuration is explicit; automatic GTK/DBusMenu registrar discovery
   is not implemented.
 - The daemon currently has a Hyprland window tracker only.
-- GTK parameterized actions are rejected until GVariant target conversion is
-  implemented and tested.
-- Signal-driven GTK/DBusMenu menu cache updates and event broadcasting are not
-  yet wired into the daemon.
+- GTK scalar parameterized actions support GVariant signatures `s`, `b`, `i`,
+  `u`, `x`, `t`, and `d`; complex variants remain unsupported.
+- DBusMenu layout/property and GTK action/menu structure signals trigger full
+  matching-window snapshot refresh and IPC event broadcasting. Fine-grained cache
+  delta application is not implemented yet.
 - The plugin has not yet been exercised in a live Noctalia/Hyprland desktop
   session. Rust CI does not validate the Noctalia host API at runtime.
