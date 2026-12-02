@@ -5,7 +5,8 @@
 //! returned as explicit errors rather than fabricated menus or actions.
 
 use globalmenu_core::{
-    ActionRef, MenuItem, MenuItemKind, MenuSnapshot, WindowAssociation, WindowTracker,
+    ActionRef, MenuItem, MenuItemKind, MenuSnapshot,
+    identity::{WindowAssociation, WindowTracker},
     ipc::{IpcRequest, IpcResponse},
     provider_error::{ProviderError, ProviderErrorKind},
     validate_snapshot,
