@@ -1,7 +1,7 @@
-//! Read-only zbus transport for GTK's exported action groups.
+//! zbus transport for GTK's exported action groups.
 //!
-//! Action activation is intentionally not exposed yet: callers must validate
-//! the action's declared parameter type and construct a matching GVariant.
+//! List/Describe calls expose action metadata. Activate and SetState perform
+//! preflight checks before forwarding the requested operation to the app.
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::io::{Error as IoError, ErrorKind};
