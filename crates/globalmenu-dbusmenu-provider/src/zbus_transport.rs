@@ -256,3 +256,15 @@ fn decode_wire_node(value: OwnedValue) -> TransportResult<WireNode> {
     let children = Vec::<OwnedValue>::try_from(OwnedValue::try_from(fields.remove(0))?)?;
     Ok((id, properties, children))
 }
+
+
+#[cfg(test)]
+mod registrar_tests {
+    use super::ZbusDbusMenuTransport;
+
+    #[test]
+    fn registrar_lookup_rejects_zero_x11_window_id_before_bus_access() {
+        let error = ZbusDbusMenuTransport::discover_x11_window(0).unwrap_err();
+        assert_eq!(error.to_string(), "X11 window ID must be non-zero");
+    }
+}
