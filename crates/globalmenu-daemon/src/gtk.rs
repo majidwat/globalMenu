@@ -768,6 +768,17 @@ mod tests {
         }
     }
 
+    struct MockGtkMenus;
+
+    #[zbus::interface(name = "org.gtk.Menus")]
+    impl MockGtkMenus {
+        fn start(&self, _groups: Vec<u32>) -> Vec<(u32, u32, Vec<BTreeMap<String, OwnedValue>>)> {
+            Vec::new()
+        }
+
+        fn end(&self, _groups: Vec<u32>) {}
+    }
+
     #[test]
     fn action_changed_signal_refreshes_matching_application_endpoint() {
         use std::sync::mpsc;
@@ -779,11 +790,15 @@ mod tests {
             .unwrap()
             .serve_at("/org/example/Actions", MockGtkActions)
             .unwrap()
+            .serve_at("/org/example/Menus", MockGtkMenus)
+            .unwrap()
             .build()
             .unwrap();
 
         let provider = GtkProvider::new();
         let mut configured = endpoint();
+        configured.menu_destination = "org.example.GlobalMenuGtkMonitorTest".into();
+        configured.menu_object_path = "/org/example/Menus".into();
         configured.actions_destination = "org.example.GlobalMenuGtkMonitorTest".into();
         configured.app_actions_object_path = "/org/example/Actions".into();
         configured.window_actions_object_path = None;
@@ -813,6 +828,27 @@ mod tests {
             )
             .unwrap();
 
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
+            "app:org.example.App"
+        );
+
+        let changes = vec![(
+            0_u32,
+            0_u32,
+            0_u32,
+            0_u32,
+            Vec::<BTreeMap<String, OwnedValue>>::new(),
+        )];
+        service
+            .emit_signal(
+                None::<&str>,
+                "/org/example/Menus",
+                "org.gtk.Menus",
+                "Changed",
+                &changes,
+            )
+            .unwrap();
         assert_eq!(
             receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
             "app:org.example.App"
