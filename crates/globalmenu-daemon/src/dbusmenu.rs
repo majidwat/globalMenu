@@ -105,7 +105,9 @@ fn spawn_signal_monitor(
                                         Ok(Some(signal)) => on_signal(key.clone(), signal),
                                         Ok(None) => {}
                                         Err(error) => {
-                                            eprintln!("DBusMenu signal decode failed for {key}: {error}");
+                                            eprintln!(
+                                                "DBusMenu signal decode failed for {key}: {error}"
+                                            );
                                         }
                                     }
                                 }
