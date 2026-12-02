@@ -58,9 +58,11 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install LibreOffice GTK and virtual X11 runtime
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update
-          sudo apt-get install --yes dbus-x11 xvfb xauth x11-utils libreoffice-gtk3 libreoffice-writer python3-gi
+          sudo apt-get install --no-install-recommends --yes dbus-x11 xvfb xauth x11-utils libreoffice-gtk3 libreoffice-writer python3-gi
 
       - name: Validate diagnostic scripts
         run: |
