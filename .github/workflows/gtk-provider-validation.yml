@@ -49,3 +49,24 @@ jobs:
 
       - name: Build documentation
         run: cargo doc --locked --workspace --no-deps
+
+  libreoffice:
+    name: LibreOffice GTK VCL live D-Bus smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install LibreOffice GTK and virtual X11 runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes dbus-x11 xvfb xauth x11-utils libreoffice-gtk3 python3-gi
+
+      - name: Validate diagnostic scripts
+        run: |
+          bash -n scripts/gtk-live-check.sh
+          bash -n scripts/gtk-libreoffice-smoke.sh
+          python3 -m py_compile scripts/mock-appmenu-registrar.py
+
+      - name: Launch real LibreOffice GTK backend and verify exported menu/actions
+        run: dbus-run-session -- xvfb-run -a bash scripts/gtk-libreoffice-smoke.sh
