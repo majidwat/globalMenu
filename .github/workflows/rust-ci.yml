@@ -40,6 +40,37 @@ jobs:
             Cargo.lock
           if-no-files-found: error
           retention-days: 14
+      - name: Smoke-test release daemon and IPC client
+        run: |
+          socket="/tmp/globalmenu-smoke-${GITHUB_RUN_ID}.sock"
+          log="/tmp/globalmenu-smoke-${GITHUB_RUN_ID}.log"
+          cleanup() {
+            if [[ -n "${daemon_pid:-}" ]]; then
+              kill "$daemon_pid" 2>/dev/null || true
+              wait "$daemon_pid" 2>/dev/null || true
+            fi
+            rm -f "$socket" "$log" /tmp/globalmenu-status.json /tmp/globalmenu-focused.json
+          }
+          trap cleanup EXIT
+          target/release/globalmenu-daemon "$socket" >"$log" 2>&1 &
+          daemon_pid=$!
+          for _ in $(seq 1 50); do
+            [[ -S "$socket" ]] && break
+            if ! kill -0 "$daemon_pid" 2>/dev/null; then
+              cat "$log" >&2
+              exit 1
+            fi
+            sleep 0.1
+          done
+          [[ -S "$socket" ]] || { cat "$log" >&2; exit 1; }
+          target/release/globalmenuctl --socket "$socket" status >/tmp/globalmenu-status.json
+          target/release/globalmenuctl --socket "$socket" focused >/tmp/globalmenu-focused.json
+          python3 - <<'PY'
+          import json
+          for path in ("/tmp/globalmenu-status.json", "/tmp/globalmenu-focused.json"):
+              value = json.load(open(path, encoding="utf-8"))
+              assert isinstance(value, dict), (path, value)
+          PY
       - name: Cache cargo-audit
         uses: actions/cache@v4
         with:
