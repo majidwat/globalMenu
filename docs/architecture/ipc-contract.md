@@ -1,6 +1,6 @@
 # Global Menu IPC Contract
 
-Status: **schema v1 defined; transport not implemented**
+Status: **schema v1 and standalone Unix socket transport implemented; daemon/provider integration pending**
 
 This document describes the typed request/event contract in `globalmenu-core::ipc`.
 The backend must not expose provider-specific action IDs as UI-generated strings; the
