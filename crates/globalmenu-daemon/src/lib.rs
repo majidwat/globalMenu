@@ -10,7 +10,7 @@ pub mod gtk;
 pub mod hyprland;
 
 use globalmenu_core::{
-    ActionRef, MenuItem, MenuItemKind, MenuSnapshot,
+    ActionRef, MenuCompleteness, MenuItem, MenuItemKind, MenuSnapshot,
     identity::{WindowAssociation, WindowTracker},
     ipc::{IpcRequest, IpcResponse},
     provider_error::{ProviderError, ProviderErrorKind},
@@ -231,16 +231,29 @@ impl DaemonHandler {
             Err(response) => return response,
         };
         let mut last_error = None;
+        let mut best_partial = None;
         for provider in providers {
             match provider.menu_for_window(&window) {
-                Ok(Some(snapshot)) => {
+                Ok(Some(snapshot))
+                    if snapshot.source.completeness == MenuCompleteness::Complete =>
+                {
                     return match self.cache_snapshot(window_id, snapshot) {
                         Ok(response) | Err(response) => response,
                     };
                 }
+                Ok(Some(snapshot)) => {
+                    if best_partial.is_none() {
+                        best_partial = Some(snapshot);
+                    }
+                }
                 Ok(None) => {}
                 Err(error) => last_error = Some(error),
             }
+        }
+        if let Some(snapshot) = best_partial {
+            return match self.cache_snapshot(window_id, snapshot) {
+                Ok(response) | Err(response) => response,
+            };
         }
         last_error.map(Self::provider_error).unwrap_or_else(|| {
             Self::error(
@@ -543,6 +556,78 @@ mod tests {
             IpcResponse::ActionAccepted
         );
         assert_eq!(provider.activations.load(Ordering::SeqCst), 1);
+    }
+
+    struct StaticProvider {
+        provider_id: &'static str,
+        snapshot: MenuSnapshot,
+    }
+
+    impl MenuProvider for StaticProvider {
+        fn id(&self) -> &str {
+            self.provider_id
+        }
+
+        fn menu_for_window(
+            &self,
+            _window: &WindowAssociation,
+        ) -> Result<Option<MenuSnapshot>, ProviderError> {
+            Ok(Some(self.snapshot.clone()))
+        }
+
+        fn activate(
+            &self,
+            _window: &WindowAssociation,
+            _action: &ActionRef,
+        ) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn open_submenu(
+            &self,
+            _window: &WindowAssociation,
+            _item_id: &str,
+        ) -> Result<Option<MenuSnapshot>, ProviderError> {
+            Ok(Some(self.snapshot.clone()))
+        }
+    }
+
+    #[test]
+    fn complete_provider_snapshot_wins_over_partial_provider_snapshot() {
+        let handler = DaemonHandler::new();
+        handler
+            .register_window_tracker(Arc::new(FakeTracker { window: window() }))
+            .unwrap();
+
+        let mut partial = snapshot();
+        partial.source.provider = "aaa_partial".into();
+        partial.source.completeness = MenuCompleteness::Partial;
+        handler
+            .register_provider(Arc::new(StaticProvider {
+                provider_id: "aaa_partial",
+                snapshot: partial,
+            }))
+            .unwrap();
+
+        let mut complete = snapshot();
+        complete.source.provider = "zzz_complete".into();
+        complete.items[0].action.as_mut().unwrap().provider = "zzz_complete".into();
+        handler
+            .register_provider(Arc::new(StaticProvider {
+                provider_id: "zzz_complete",
+                snapshot: complete,
+            }))
+            .unwrap();
+
+        let response = handler.handle(IpcRequest::GetMenu {
+            window_id: "window-1".into(),
+        });
+        let IpcResponse::MenuSnapshot { snapshot } = response else {
+            panic!("expected a menu snapshot");
+        };
+        let snapshot: MenuSnapshot = serde_json::from_value(snapshot).unwrap();
+        assert_eq!(snapshot.source.provider, "zzz_complete");
+        assert_eq!(snapshot.source.completeness, MenuCompleteness::Complete);
     }
 
     #[test]
