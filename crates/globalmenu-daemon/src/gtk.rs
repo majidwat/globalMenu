@@ -727,8 +727,7 @@ mod tests {
         let removed = vec!["old_action".to_owned()];
         let enabled = BTreeMap::<String, bool>::new();
         let state = BTreeMap::<String, OwnedValue>::new();
-        let descriptions =
-            BTreeMap::<String, (bool, String, Vec<OwnedValue>)>::new();
+        let descriptions = BTreeMap::<String, (bool, String, Vec<OwnedValue>)>::new();
         service
             .emit_signal(
                 None::<&str>,
