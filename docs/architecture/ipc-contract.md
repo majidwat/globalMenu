@@ -55,10 +55,37 @@ Events are notifications; clients should tolerate missed events and re-query sta
 after reconnect. A future transport implementation must define ordering, limits,
 timeouts, reconnect behavior, and whether event sequence numbers are required.
 
-## Transport decision (not yet implemented)
+## Unix-domain socket transport
 
-The contract is transport-independent. Unix-domain sockets are the initial candidate
-for the daemon/client boundary, but socket permissions, ownership, path policy,
-framing, message-size limits, and lifecycle behavior remain to be designed and
-tested before implementation. This file must not be interpreted as evidence that
-a working daemon or IPC socket exists.
+The standalone `globalmenu-ipc` crate implements a Unix-domain socket server
+around this contract:
+
+- One newline-delimited JSON envelope per request and response.
+- Maximum frame payload: 1 MiB, excluding the newline. Oversized frames close the client.
+- Socket permissions are set to owner read/write (`0600`).
+- Existing regular files and symlinks are never removed. Existing sockets are
+  probed first; active sockets are not unlinked, while refused/stale sockets can
+  be recovered.
+- On drop, the server removes the socket only if the path still identifies the
+  same socket inode it created.
+- Each accepted connection is handled independently. Unsupported schema versions,
+  malformed JSON, and non-request client messages receive structured errors.
+
+The server accepts request envelopes and returns one response per request. It does
+not yet push event envelopes to connected clients.
+
+Example integration:
+
+```rust
+use globalmenu_ipc::{IpcRequestHandler, UnixIpcServer};
+use std::sync::Arc;
+
+let server = UnixIpcServer::bind("/run/user/1000/globalmenu.sock")?;
+server.run(Arc::new(handler)).await?;
+```
+
+The crate is CI-verified (format, Clippy, workspace tests, and docs; run
+46823899841). It is not yet a complete daemon: no executable wires provider
+discovery, compositor focus, event broadcasting, graceful shutdown, or activation
+routing into this transport. Socket access is protected by filesystem permissions;
+peer-credential policy and event-stream sequencing remain future work.
