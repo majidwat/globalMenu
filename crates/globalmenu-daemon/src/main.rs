@@ -1,5 +1,4 @@
-use globalmenu_core::{identity::WindowTracker, ipc::IpcEvent};
-use globalmenu_dbusmenu_provider::zbus_transport::DbusMenuSignal;
+use globalmenu_core::identity::WindowTracker;
 use globalmenu_daemon::{
     BootstrapHandler, MenuProvider, config::DaemonConfig, dbusmenu::DbusMenuProvider, endpoint,
     gtk::GtkProvider, hyprland::HyprlandWindowTracker,
