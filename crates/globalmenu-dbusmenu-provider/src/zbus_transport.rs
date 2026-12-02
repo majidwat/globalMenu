@@ -7,7 +7,7 @@ use std::io::{Error as IoError, ErrorKind};
 use zbus::blocking::proxy::SignalIterator;
 use zbus::blocking::{Connection, Proxy};
 use zbus::message::Message;
-use zbus::zvariant::{OwnedValue, Structure, Value};
+use zbus::zvariant::{Dict, OwnedValue, Structure, Value};
 
 const DBUSMENU_INTERFACE: &str = "com.canonical.dbusmenu";
 
@@ -213,8 +213,14 @@ fn decode_wire_node(value: OwnedValue) -> TransportResult<WireNode> {
     }
 
     let id = i32::try_from(OwnedValue::try_from(fields.remove(0))?)?;
-    let properties =
-        BTreeMap::<String, OwnedValue>::try_from(OwnedValue::try_from(fields.remove(0))?)?;
+    let properties = Dict::try_from(OwnedValue::try_from(fields.remove(0))?)?
+        .into_iter()
+        .map(|(key, value)| {
+            let key = String::try_from(OwnedValue::try_from(key)?)?;
+            let value = OwnedValue::try_from(value)?;
+            Ok((key, value))
+        })
+        .collect::<TransportResult<BTreeMap<_, _>>>()?;
     let children = Vec::<OwnedValue>::try_from(OwnedValue::try_from(fields.remove(0))?)?;
     Ok((id, properties, children))
 }
