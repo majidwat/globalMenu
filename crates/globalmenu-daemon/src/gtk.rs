@@ -331,7 +331,7 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
                 "GTK action target must be a string",
             ))
         }),
-        "b" => target.as_bool().map(convert).unwrap_or_else(|| {
+        "b" => target.as_bool().map(|value| convert!(value)).unwrap_or_else(|| {
             Err(GtkProvider::error(
                 ProviderErrorKind::InvalidData,
                 "GTK action target must be a boolean",
