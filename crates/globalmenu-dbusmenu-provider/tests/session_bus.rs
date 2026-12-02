@@ -187,7 +187,6 @@ fn transport_calls_a_real_session_bus_service() {
             )
         )
     ));
-
 }
 
 struct MockAppMenuRegistrar;
