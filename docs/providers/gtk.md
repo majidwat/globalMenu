@@ -18,7 +18,10 @@ Discovery uses two verified paths:
    with application ID `org.libreoffice` and per-window paths under
    `/org/libreoffice/window/<xid>`. Hyprland desktop IDs such as
    `libreoffice-writer.desktop` are explicitly matched to that application ID
-   only after the X11 window ID and PID have been verified.
+   only after the X11 window ID and PID have been verified. LibreOffice
+   publishes its action group at the per-window path (not `/org/libreoffice`);
+   the provider uses that same verified path for both `app.*` and `win.*`
+   namespaces when handling LibreOffice endpoints.
 2. **Native Wayland fallback:** when no verified X11 properties are available,
    the daemon tries the compositor application ID as a GApplication session-bus
    name, resolves its current unique owner, derives the documented application
