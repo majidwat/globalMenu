@@ -2,12 +2,25 @@
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
-  echo "Usage: $0 <X11_WINDOW_ID>" >&2
-  echo "Example: $0 0x04600007" >&2
+  echo "Usage: $0 <X11_WINDOW_ID|--active>" >&2
+  echo "Example: $0 --active" >&2
   exit 2
 fi
 
-xid="$1"
+if [[ "$1" == "--active" ]]; then
+  command -v xprop >/dev/null 2>&1 || {
+    echo "Missing required command: xprop" >&2
+    exit 2
+  }
+  active="$(xprop -root _NET_ACTIVE_WINDOW)"
+  xid="$(sed -nE 's/^_NET_ACTIVE_WINDOW\(WINDOW\): window id # (0x[[:xdigit:]]+)$/\1/p' <<<"$active")"
+  [[ -n "$xid" ]] || {
+    echo "Could not resolve the active X11/XWayland window." >&2
+    exit 1
+  }
+else
+  xid="$1"
+fi
 for command in xprop gdbus timeout; do
   command -v "$command" >/dev/null 2>&1 || {
     echo "Missing required command: $command" >&2
@@ -45,8 +58,16 @@ if [[ -z "$application_id" || -z "$destination" || -z "$application_path" || -z 
   exit 1
 fi
 
-printf 'Application ID: %s\nD-Bus destination: %s\nApplication actions: %s\nMenu object: %s\nWindow actions: %s\n' \
-  "$application_id" "$destination" "$application_path" "$menu_path" "${window_path:-not exported}"
+printf 'X11 window: %s\nApplication ID: %s\nD-Bus destination: %s\nApplication actions: %s\nMenu object: %s\nWindow actions: %s\n' \
+  "$xid" "$application_id" "$destination" "$application_path" "$menu_path" "${window_path:-not exported}"
+
+if command -v libreoffice >/dev/null 2>&1; then
+  libreoffice --version || true
+fi
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk+-3.0; then
+  printf 'GTK 3 version: '
+  pkg-config --modversion gtk+-3.0
+fi
 
 echo
 echo "Checking org.gtk.Menus.Start..."
