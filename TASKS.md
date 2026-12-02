@@ -252,3 +252,6 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - Next: add a deterministic mock D-Bus service/fixture and protocol-level tests for DBusMenu layout and event lifecycle; keep real desktop integration limitations explicit.
 
 - [x] Resolve Clippy's `collapsible_if` diagnostic in GTK optional window-action path validation. **Evidence:** direct `main` commit `c8aa6bddea3ba1d999be9327e8cde1519ee2d146`; CI verification pending.
+
+
+| 2026-12-02 | ChatGPT-assisted implementation | Added a typed canonical AppMenu registrar lookup for X11 window IDs (`GetMenuForWindow`) in the DBusMenu transport and documented the protocol boundary: X11 registrar IDs cannot be substituted with Wayland compositor handles/app IDs | CI pending; no live registrar service is available in this environment | pending | X11 registrar transport implemented; daemon wiring and Wayland discovery remain open |
