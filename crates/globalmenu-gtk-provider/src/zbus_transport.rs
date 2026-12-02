@@ -57,17 +57,31 @@ impl ZbusGtkMenuTransport {
         application_id: &str,
     ) -> TransportResult<Option<GtkApplicationExport>> {
         let components = application_id.split('.').collect::<Vec<_>>();
-        if components.len() < 2
+        if application_id.len() > 255
+            || components.len() < 2
             || components.iter().any(|component| {
                 component.is_empty()
                     || !component
                         .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+                    || !component
+                        .as_bytes()
+                        .first()
+                        .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
             })
         {
             return Ok(None);
         }
-        let application_object_path = format!("/{}", components.join("/"));
+        // GLib's GApplication path conversion replaces dots with slashes and
+        // hyphens with underscores (application_path_from_appid).
+        let application_object_path = format!(
+            "/{}",
+            components
+                .iter()
+                .map(|component| component.replace('-', "_"))
+                .collect::<Vec<_>>()
+                .join("/")
+        );
         let connection = Connection::session()?;
         let bus = Proxy::new(
             &connection,
@@ -80,7 +94,7 @@ impl ZbusGtkMenuTransport {
             Err(_) => return Ok(None),
         };
 
-        for menu_name in ["menubar", "appmenu"] {
+        for menu_name in ["MenuBar", "AppMenu", "menubar", "appmenu"] {
             let menu_object_path = format!("{application_object_path}/menus/{menu_name}");
             let Ok(mut transport) = Self::session(destination.clone(), menu_object_path.clone())
             else {
