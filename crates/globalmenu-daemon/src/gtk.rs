@@ -346,7 +346,7 @@ impl GtkProvider {
                     }
                 })
                 .map_err(|error| error.to_string())?;
-monitors.push(GtkSignalMonitor {
+            monitors.push(GtkSignalMonitor {
                 stop,
                 connection,
                 thread: Some(monitor_thread),
