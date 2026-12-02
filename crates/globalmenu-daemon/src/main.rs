@@ -223,14 +223,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .map(|window| window.window.value);
         let event_handler: Arc<dyn Fn(HyprlandEvent) + Send + Sync> =
             Arc::new(move |event| match event {
-            HyprlandEvent::ActiveWindowChanged(address) => {
-                let mut window = tracker
-                    .windows()
-                    .ok()
-                    .and_then(|windows| {
-                        windows
-                            .into_iter()
-                            .find(|window| window.window.value == address)
+                HyprlandEvent::ActiveWindowChanged(address) => {
+                    let mut window = tracker
+                        .windows()
+                        .ok()
+                        .and_then(|windows| {
+                            windows
+                                .into_iter()
+                                .find(|window| window.window.value == address)
                     });
                 if let Some(window) = window.as_mut() {
                     window.focused = true;
