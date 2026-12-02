@@ -397,6 +397,8 @@ dependencies = [
  "globalmenu-dbusmenu-provider",
  "globalmenu-gtk-provider",
  "globalmenu-ipc",
+ "globalmenu-atspi-probe",
+ "atspi",
  "serde",
  "serde_json",
  "tokio",
