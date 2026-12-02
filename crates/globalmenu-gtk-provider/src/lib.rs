@@ -13,6 +13,7 @@ use globalmenu_core::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// GTK menu link semantics. Sections group peers; submenus create nested menus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +53,43 @@ pub fn action_namespace(action: &str) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// Metadata decoded from one exported GTK action description.
+///
+/// Keys in the metadata map must use the fully-qualified menu action name
+/// (for example `app.save` or `win.close`). Keeping the namespace in the key
+/// prevents collisions between application and window action groups.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GtkActionMetadata {
+    pub enabled: bool,
+    pub state: Option<Value>,
+}
+
+/// Attach exported action metadata to matching entries, including descendants.
+///
+/// Entries without a matching action description are left unchanged. This is
+/// intentionally a pure merge step: callers decide which app/window action
+/// group belongs to the active window and provide a qualified-name map.
+pub fn apply_action_metadata(
+    entries: &mut [GtkMenuEntry],
+    metadata: &BTreeMap<String, GtkActionMetadata>,
+) -> usize {
+    fn apply(entries: &mut [GtkMenuEntry], metadata: &BTreeMap<String, GtkActionMetadata>) -> usize {
+        let mut matched = 0;
+        for entry in entries {
+            if let Some(action) = entry.action.as_ref() {
+                if let Some(description) = metadata.get(action) {
+                    entry.action_enabled = Some(description.enabled);
+                    entry.action_state = description.state.clone();
+                    matched += 1;
+                }
+            }
+            matched += apply(&mut entry.children, metadata);
+        }
+        matched
+    }
+    apply(entries, metadata)
 }
 
 /// Convert decoded GTK menu entries to the provider-independent snapshot.
@@ -180,6 +218,69 @@ mod tests {
         assert_eq!(snapshot.items[0].children[1].kind, MenuItemKind::Section);
         assert!(!snapshot.items[0].children[1].children[0].enabled);
         assert!(validate_snapshot(&snapshot).is_ok());
+    }
+
+    #[test]
+    fn action_metadata_merges_recursively_using_qualified_names() {
+        let mut entries = vec![GtkMenuEntry {
+            id: "file".into(),
+            visible: true,
+            children: vec![
+                GtkMenuEntry {
+                    id: "save".into(),
+                    action: Some("app.save".into()),
+                    visible: true,
+                    ..GtkMenuEntry::default()
+                },
+                GtkMenuEntry {
+                    id: "close".into(),
+                    action: Some("win.close".into()),
+                    visible: true,
+                    ..GtkMenuEntry::default()
+                },
+                GtkMenuEntry {
+                    id: "unknown".into(),
+                    action: Some("app.unknown".into()),
+                    visible: true,
+                    ..GtkMenuEntry::default()
+                },
+            ],
+            ..GtkMenuEntry::default()
+        }];
+        let metadata = BTreeMap::from([
+            ("app.save".into(), GtkActionMetadata {
+                enabled: true,
+                state: Some(Value::Bool(true)),
+            }),
+            ("win.close".into(), GtkActionMetadata {
+                enabled: false,
+                state: None,
+            }),
+        ]);
+
+        assert_eq!(apply_action_metadata(&mut entries, &metadata), 2);
+        assert_eq!(entries[0].children[0].action_enabled, Some(true));
+        assert_eq!(entries[0].children[0].action_state, Some(Value::Bool(true)));
+        assert_eq!(entries[0].children[1].action_enabled, Some(false));
+        assert_eq!(entries[0].children[1].action_state, None);
+        assert_eq!(entries[0].children[2].action_enabled, None);
+    }
+
+    #[test]
+    fn action_metadata_does_not_cross_namespace_or_overwrite_unmatched_entries() {
+        let mut entries = vec![GtkMenuEntry {
+            id: "item".into(),
+            action: Some("app.open".into()),
+            action_enabled: Some(false),
+            visible: true,
+            ..GtkMenuEntry::default()
+        }];
+        let metadata = BTreeMap::from([(
+            "win.open".into(),
+            GtkActionMetadata { enabled: true, state: None },
+        )]);
+        assert_eq!(apply_action_metadata(&mut entries, &metadata), 0);
+        assert_eq!(entries[0].action_enabled, Some(false));
     }
 
     #[test]
