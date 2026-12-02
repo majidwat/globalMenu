@@ -291,7 +291,11 @@ impl DbusMenuProvider {
             .map(|application| format!("app:{}", application.value));
         let (key, endpoint) = endpoints
             .get_key_value(&window.window.value)
-            .or_else(|| application_key.as_ref().and_then(|key| endpoints.get_key_value(key)))
+            .or_else(|| {
+                application_key
+                    .as_ref()
+                    .and_then(|key| endpoints.get_key_value(key))
+            })
             .ok_or_else(|| {
                 Self::error(
                     ProviderErrorKind::StaleTarget,
@@ -305,10 +309,7 @@ impl DbusMenuProvider {
         self.endpoint_entry(window).map(|(_, endpoint)| endpoint)
     }
 
-    fn snapshot_for_window(
-        mut snapshot: MenuSnapshot,
-        window: &WindowAssociation,
-    ) -> MenuSnapshot {
+    fn snapshot_for_window(mut snapshot: MenuSnapshot, window: &WindowAssociation) -> MenuSnapshot {
         snapshot.window = Some(WindowIdentity {
             tracker: window.window.tracker.clone(),
             id: window.window.value.clone(),
@@ -353,7 +354,12 @@ impl DbusMenuProvider {
         let snapshot = Self::snapshot_for_window(cache.snapshot(), window);
         self.caches
             .lock()
-            .map_err(|_| Self::error(ProviderErrorKind::Internal, "DBusMenu cache lock is poisoned"))?
+            .map_err(|_| {
+                Self::error(
+                    ProviderErrorKind::Internal,
+                    "DBusMenu cache lock is poisoned",
+                )
+            })?
             .insert(endpoint_key.to_owned(), cache);
         Ok(snapshot)
     }
@@ -367,7 +373,10 @@ impl DbusMenuProvider {
         match signal {
             DbusMenuSignal::ItemsPropertiesUpdated(delta) => {
                 let mut caches = self.caches.lock().map_err(|_| {
-                    Self::error(ProviderErrorKind::Internal, "DBusMenu cache lock is poisoned")
+                    Self::error(
+                        ProviderErrorKind::Internal,
+                        "DBusMenu cache lock is poisoned",
+                    )
                 })?;
                 let Some(cache) = caches.get_mut(&endpoint_key) else {
                     return Ok(None);
@@ -389,7 +398,10 @@ impl DbusMenuProvider {
                 }
                 {
                     let mut caches = self.caches.lock().map_err(|_| {
-                        Self::error(ProviderErrorKind::Internal, "DBusMenu cache lock is poisoned")
+                        Self::error(
+                            ProviderErrorKind::Internal,
+                            "DBusMenu cache lock is poisoned",
+                        )
                     })?;
                     let Some(cache) = caches.get_mut(&endpoint_key) else {
                         return Ok(None);
@@ -468,7 +480,8 @@ impl MenuProvider for DbusMenuProvider {
         {
             return Ok(Some(snapshot));
         }
-        self.fetch_snapshot(&endpoint_key, &endpoint, window).map(Some)
+        self.fetch_snapshot(&endpoint_key, &endpoint, window)
+            .map(Some)
     }
 
     fn activate(
@@ -525,9 +538,12 @@ impl MenuProvider for DbusMenuProvider {
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
         let native_id = Self::parse_item_id(item_id)?;
         let (endpoint_key, endpoint) = self.endpoint_entry(window)?;
-        let current = self
-            .menu_for_window(window)?
-            .ok_or_else(|| Self::error(ProviderErrorKind::StaleTarget, "DBusMenu endpoint is no longer available"))?;
+        let current = self.menu_for_window(window)?.ok_or_else(|| {
+            Self::error(
+                ProviderErrorKind::StaleTarget,
+                "DBusMenu endpoint is no longer available",
+            )
+        })?;
         let item = Self::find_item(&current.items, item_id).ok_or_else(|| {
             Self::error(
                 ProviderErrorKind::StaleTarget,
