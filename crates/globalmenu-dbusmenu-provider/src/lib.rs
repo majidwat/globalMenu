@@ -620,6 +620,33 @@ mod tests {
     }
 
     #[test]
+    fn preserves_icon_name_and_bounded_icon_data() {
+        let node = DbusMenuNode {
+            id: 11,
+            properties: serde_json::json!({
+                "label": "Save",
+                "icon-name": "document-save",
+                "icon-data": [137, 80, 78, 71]
+            }),
+            children: Vec::new(),
+        };
+        let item = normalize_node(&node);
+        let icon = item.icon.expect("native icon metadata");
+        assert_eq!(icon.name.as_deref(), Some("document-save"));
+        assert_eq!(icon.data, Some(vec![137, 80, 78, 71]));
+
+        let oversized = DbusMenuNode {
+            id: 12,
+            properties: serde_json::json!({
+                "label": "Large",
+                "icon-data": vec![0; 256 * 1024 + 1]
+            }),
+            children: Vec::new(),
+        };
+        assert!(normalize_node(&oversized).icon.is_none());
+    }
+
+    #[test]
     fn preserves_check_and_radio_toggle_state() {
         let nodes = vec![
             DbusMenuNode {
