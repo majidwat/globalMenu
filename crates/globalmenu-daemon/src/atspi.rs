@@ -124,6 +124,24 @@ fn run_atspi<T>(
     runtime.block_on(future)
 }
 
+const AT-SPI_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn run_atspi_bounded<T>(
+    future: impl Future<Output = Result<T, ProviderError>>,
+    operation: &str,
+) -> Result<T, ProviderError> {
+    run_atspi(async {
+        tokio::time::timeout(AT-SPI_REQUEST_TIMEOUT, future)
+            .await
+            .map_err(|_| {
+                error(
+                    ProviderErrorKind::Unavailable,
+                    format!("AT-SPI {operation} timed out after {AT-SPI_REQUEST_TIMEOUT:?}"),
+                )
+            })?
+    })
+}
+
 /// Reconnecting AT-SPI event stream. A tree/state/action event invalidates the
 /// accessibility snapshot; the daemon callback refreshes only tracked windows.
 pub struct AtspiEventMonitor {
@@ -763,7 +781,7 @@ impl MenuProvider for AtspiProvider {
         &self,
         window: &WindowAssociation,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
-        run_atspi(snapshot_for_pid(window))
+        run_atspi_bounded(snapshot_for_pid(window), "menu snapshot")
     }
 
     fn activate(
@@ -783,7 +801,7 @@ impl MenuProvider for AtspiProvider {
                 "action belongs to another provider",
             ));
         }
-        run_atspi(activate_action(action, pid))
+        run_atspi_bounded(activate_action(action, pid), "action activation")
     }
 
     fn open_submenu(
