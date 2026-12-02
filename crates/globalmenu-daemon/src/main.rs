@@ -229,9 +229,25 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     });
                 if let Some(window) = window.as_mut() {
                     window.focused = true;
-                    if gtk_for_discovery.endpoint_key(window).ok().flatten().is_none()
-                        && let Some(endpoint) = discover_gtk_endpoint(window, &discovery_hyprland)
-                    {
+                    let existing_gtk_key =
+                        gtk_for_discovery.endpoint_key(window).ok().flatten();
+                    let can_enrich_application_endpoint = existing_gtk_key
+                        .as_deref()
+                        .is_some_and(|key| key.starts_with("app:"));
+                    let discovered_gtk_endpoint = if can_enrich_application_endpoint {
+                        discovery_hyprland
+                            .x11_window_properties(window)
+                            .ok()
+                            .flatten()
+                            .and_then(|properties| {
+                                gtk_endpoint_from_x11_properties(window, &properties)
+                            })
+                    } else if existing_gtk_key.is_none() {
+                        discover_gtk_endpoint(window, &discovery_hyprland)
+                    } else {
+                        None
+                    };
+                    if let Some(endpoint) = discovered_gtk_endpoint {
                         let key = window.window.value.clone();
                         match gtk_for_discovery.register_endpoint(key.clone(), endpoint) {
                             Ok(()) => {
