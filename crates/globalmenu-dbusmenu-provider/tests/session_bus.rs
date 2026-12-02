@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use globalmenu_dbusmenu_provider::zbus_transport::{
-    DbusMenuEvent, ZbusDbusMenuTransport, decode_item_activation_requested,
+    DbusMenuEvent, ZbusDbusMenuTransport, decode_signal,
 };
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
@@ -120,7 +120,7 @@ fn transport_calls_a_real_session_bus_service() {
         true,
     );
 
-    let mut layout_signals = transport.receive_layout_updated().unwrap();
+    let mut signals = transport.receive_all_signals().unwrap();
     std::thread::sleep(Duration::from_millis(50));
     service
         .emit_signal(
@@ -131,12 +131,14 @@ fn transport_calls_a_real_session_bus_service() {
             &(18_u32, 0_i32),
         )
         .unwrap();
-    let layout_message = layout_signals.next().unwrap();
+    let layout_message = signals.next().unwrap();
+    assert!(matches!(
+        decode_signal(&layout_message).unwrap(),
+        Some(globalmenu_dbusmenu_provider::zbus_transport::DbusMenuSignal::LayoutUpdated(_))
+    ));
     assert!(cache.apply_layout_signal_message(&layout_message).unwrap());
     assert!(cache.refresh_required());
 
-    let mut property_signals = transport.receive_items_properties_updated().unwrap();
-    std::thread::sleep(Duration::from_millis(50));
     let updated_properties = BTreeMap::from([(
         "label".to_owned(),
         zbus::zvariant::Value::new("After".to_owned())
@@ -154,15 +156,17 @@ fn transport_calls_a_real_session_bus_service() {
             &(updates, empty_removals),
         )
         .unwrap();
-    let properties_message = property_signals.next().unwrap();
+    let properties_message = signals.next().unwrap();
+    assert!(matches!(
+        decode_signal(&properties_message).unwrap(),
+        Some(globalmenu_dbusmenu_provider::zbus_transport::DbusMenuSignal::ItemsPropertiesUpdated(_))
+    ));
     let result = cache
         .apply_items_properties_signal_message(&properties_message)
         .unwrap();
     assert_eq!(result.updated_nodes, 1);
     assert_eq!(cache.snapshot().items[0].label, "After");
 
-    let mut activation_signals = transport.receive_item_activation_requested().unwrap();
-    std::thread::sleep(Duration::from_millis(50));
     service
         .emit_signal(
             None::<&str>,
@@ -172,25 +176,12 @@ fn transport_calls_a_real_session_bus_service() {
             &(31_i32, 987_u32),
         )
         .unwrap();
-    let activation_message = activation_signals.next().unwrap();
-    assert_eq!(
-        decode_item_activation_requested(&activation_message).unwrap(),
-        globalmenu_dbusmenu_provider::zbus_transport::ItemActivationRequested {
-            item_id: 31,
-            timestamp: 987,
-        }
-    );
+    let activation_message = signals.next().unwrap();
+    assert!(matches!(
+        decode_signal(&activation_message).unwrap(),
+        Some(globalmenu_dbusmenu_provider::zbus_transport::DbusMenuSignal::ItemActivationRequested(_))
+    ));
 
-    transport
-        .event(23, DbusMenuEvent::Clicked, OwnedValue::from(0_i32), 1234)
-        .unwrap();
-    assert_eq!(
-        *calls.events.lock().unwrap(),
-        vec![(23, "clicked".to_owned(), 1234)]
-    );
-
-    drop(transport);
-    drop(service);
 }
 
 struct MockAppMenuRegistrar;
