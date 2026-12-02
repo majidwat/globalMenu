@@ -1,0 +1,135 @@
+//! Blocking zbus client for the `com.canonical.dbusmenu` interface.
+
+use crate::DbusMenuNode;
+use std::collections::BTreeMap;
+use std::error::Error;
+use zbus::blocking::proxy::SignalIterator;
+use zbus::blocking::{Connection, Proxy};
+use zbus::message::Message;
+use zbus::zvariant::OwnedValue;
+
+const DBUSMENU_INTERFACE: &str = "com.canonical.dbusmenu";
+
+type TransportResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
+type WireNode = (i32, BTreeMap<String, OwnedValue>, Vec<OwnedValue>);
+type WireLayout = (u32, WireNode);
+
+/// Layout invalidation emitted by DBusMenu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayoutUpdated {
+    pub revision: u32,
+    /// Zero means the whole layout is invalidated.
+    pub parent_id: i32,
+}
+
+/// A DBusMenu client bound to a discovered service and object path.
+///
+/// Service discovery/registrar integration is intentionally outside this
+/// transport: callers must supply a verified bus name and object path.
+pub struct ZbusDbusMenuTransport {
+    connection: Connection,
+    destination: String,
+    object_path: String,
+}
+
+impl ZbusDbusMenuTransport {
+    /// Connect to the session bus and bind to a known DBusMenu object.
+    pub fn session(
+        destination: impl Into<String>,
+        object_path: impl Into<String>,
+    ) -> TransportResult<Self> {
+        Ok(Self {
+            connection: Connection::session()?,
+            destination: destination.into(),
+            object_path: object_path.into(),
+        })
+    }
+
+    fn proxy(&self) -> TransportResult<Proxy<'_>> {
+        Ok(Proxy::new(
+            &self.connection,
+            self.destination.as_str(),
+            self.object_path.as_str(),
+            DBUSMENU_INTERFACE,
+        )?)
+    }
+
+    /// Fetch a recursive layout. Use parent id 0 for the complete menu.
+    pub fn get_layout(
+        &self,
+        parent_id: i32,
+        recursion_depth: i32,
+        property_names: &[String],
+        known_revision: u32,
+    ) -> TransportResult<(u32, DbusMenuNode)> {
+        let wire: WireLayout = self.proxy()?.call(
+            "GetLayout",
+            &(parent_id, recursion_depth, property_names, known_revision),
+        )?;
+        Ok((wire.0, decode_node(wire.1)?))
+    }
+
+    /// Ask the application to prepare a submenu before it is displayed.
+    pub fn about_to_show(&self, item_id: i32) -> TransportResult<bool> {
+        Ok(self.proxy()?.call("AboutToShow", &(item_id,))?)
+    }
+
+    /// Dispatch a DBusMenu event. For a normal menu activation use "clicked".
+    pub fn event(
+        &self,
+        item_id: i32,
+        event_name: &str,
+        data: OwnedValue,
+        timestamp: u32,
+    ) -> TransportResult<()> {
+        self.proxy()?
+            .call::<_, _, ()>("Event", &(item_id, event_name, data, timestamp))?;
+        Ok(())
+    }
+
+    /// Subscribe to full or subtree layout invalidation notifications.
+    pub fn receive_layout_updated(&self) -> TransportResult<SignalIterator<'static>> {
+        Ok(self.proxy()?.receive_signal("LayoutUpdated")?)
+    }
+
+    /// Subscribe to fine-grained item property changes.
+    pub fn receive_items_properties_updated(&self) -> TransportResult<SignalIterator<'static>> {
+        Ok(self.proxy()?.receive_signal("ItemsPropertiesUpdated")?)
+    }
+}
+
+/// Decode a DBusMenu LayoutUpdated signal message.
+pub fn decode_layout_updated(message: &Message) -> TransportResult<LayoutUpdated> {
+    let (revision, parent_id): (u32, i32) = message.body().deserialize()?;
+    Ok(LayoutUpdated {
+        revision,
+        parent_id,
+    })
+}
+
+fn decode_node((id, properties, children): WireNode) -> TransportResult<DbusMenuNode> {
+    let mut decoded = serde_json::Map::new();
+    for (name, value) in properties {
+        if let Ok(value) = String::try_from(value.clone()) {
+            decoded.insert(name, value.into());
+        } else if let Ok(value) = bool::try_from(value.clone()) {
+            decoded.insert(name, value.into());
+        } else if let Ok(value) = i32::try_from(value) {
+            decoded.insert(name, value.into());
+        }
+    }
+
+    let children = children
+        .into_iter()
+        .map(|child| {
+            let child: WireNode = child.try_into()?;
+            decode_node(child)
+        })
+        .collect::<TransportResult<Vec<_>>>()?;
+
+    Ok(DbusMenuNode {
+        id,
+        properties: decoded.into(),
+        children,
+    })
+}
