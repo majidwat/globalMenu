@@ -435,8 +435,7 @@ mod tests {
     fn command_timeout_kills_a_stalled_helper_process() {
         let started = Instant::now();
         assert!(
-            run_command_with_timeout("/bin/sleep", &["2"], Duration::from_millis(50))
-                .is_none()
+            run_command_with_timeout("/bin/sleep", &["2"], Duration::from_millis(50)).is_none()
         );
         assert!(started.elapsed() < Duration::from_secs(1));
     }
