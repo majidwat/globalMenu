@@ -1,46 +1,336 @@
-//! Initial daemon request handler.
+//! Provider registry and request dispatcher for the Global Menu daemon.
 //!
-//! This bootstrap deliberately reports missing providers instead of fabricating
-//! application menus or claiming that activation succeeded.
+//! The default daemon starts with no providers or window tracker. Adapters can
+//! be registered without changing the IPC transport; missing capabilities are
+//! returned as explicit errors rather than fabricated menus or actions.
 
-use globalmenu_core::ipc::{IpcRequest, IpcResponse};
+use globalmenu_core::{
+    ActionRef, MenuItem, MenuItemKind, MenuSnapshot, WindowAssociation, WindowTracker,
+    ipc::{IpcRequest, IpcResponse},
+    provider_error::{ProviderError, ProviderErrorKind},
+    validate_snapshot,
+};
 use globalmenu_ipc::IpcRequestHandler;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex, RwLock},
+};
 
-/// Honest bootstrap handler until provider discovery and routing are wired in.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct BootstrapHandler;
+/// Provider adapter boundary consumed by the daemon dispatcher.
+///
+/// Implementations must return native snapshots only. Ok(None) means the
+/// provider does not own the requested window/menu.
+pub trait MenuProvider: Send + Sync + 'static {
+    fn id(&self) -> &str;
+    fn menu_for_window(
+        &self,
+        window: &WindowAssociation,
+    ) -> Result<Option<MenuSnapshot>, ProviderError>;
+    fn activate(
+        &self,
+        window: &WindowAssociation,
+        action: &ActionRef,
+    ) -> Result<(), ProviderError>;
+    fn open_submenu(
+        &self,
+        window: &WindowAssociation,
+        item_id: &str,
+    ) -> Result<Option<MenuSnapshot>, ProviderError>;
+}
 
-impl IpcRequestHandler for BootstrapHandler {
+/// Thread-safe daemon state. Providers and a compositor tracker are injected
+/// at startup; the bootstrap executable currently registers neither.
+#[derive(Default)]
+pub struct DaemonHandler {
+    tracker: RwLock<Option<Arc<dyn WindowTracker + Send + Sync>>>,
+    providers: RwLock<BTreeMap<String, Arc<dyn MenuProvider>>>,
+    snapshots: Mutex<BTreeMap<String, MenuSnapshot>>,
+}
+
+/// Compatibility name for the no-provider bootstrap configuration.
+pub type BootstrapHandler = DaemonHandler;
+
+impl DaemonHandler {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register_window_tracker(
+        &self,
+        tracker: Arc<dyn WindowTracker + Send + Sync>,
+    ) -> Result<(), String> {
+        let mut slot = self.tracker.write()
+            .map_err(|_| "window tracker registry lock is poisoned".to_owned())?;
+        *slot = Some(tracker);
+        Ok(())
+    }
+
+    pub fn register_provider(&self, provider: Arc<dyn MenuProvider>) -> Result<(), String> {
+        let id = provider.id().to_owned();
+        if id.trim().is_empty() {
+            return Err("provider ID must not be empty".into());
+        }
+        let mut providers = self.providers.write()
+            .map_err(|_| "provider registry lock is poisoned".to_owned())?;
+        if providers.contains_key(&id) {
+            return Err(format!("provider {} is already registered", id));
+        }
+        providers.insert(id, provider);
+        Ok(())
+    }
+
+    fn error(code: &str, message: impl Into<String>, retryable: bool) -> IpcResponse {
+        IpcResponse::Error {
+            code: code.to_owned(),
+            message: message.into(),
+            retryable,
+        }
+    }
+
+    fn provider_error(error: ProviderError) -> IpcResponse {
+        let code = match error.kind {
+            ProviderErrorKind::Unavailable => "unavailable",
+            ProviderErrorKind::Timeout => "timeout",
+            ProviderErrorKind::Disconnected => "disconnected",
+            ProviderErrorKind::Unsupported => "unsupported",
+            ProviderErrorKind::PermissionDenied => "permission_denied",
+            ProviderErrorKind::StaleTarget => "stale_target",
+            ProviderErrorKind::InvalidData => "invalid_data",
+            ProviderErrorKind::Internal => "internal",
+        };
+        Self::error(code, format!("{}: {}", error.provider, error.message), error.retryable)
+    }
+
+    fn tracker(&self) -> Result<Arc<dyn WindowTracker + Send + Sync>, IpcResponse> {
+        self.tracker.read()
+            .map_err(|_| Self::error("internal", "window tracker lock is poisoned", false))?
+            .clone()
+            .ok_or_else(|| Self::error(
+                "window_tracker_unavailable",
+                "No compositor window tracker is registered",
+                false,
+            ))
+    }
+
+    fn window(&self, window_id: &str) -> Result<WindowAssociation, IpcResponse> {
+        let tracker = self.tracker()?;
+        let windows = tracker.windows().map_err(|error| {
+            Self::error("window_tracker_error", error.to_string(), error.recoverable)
+        })?;
+        windows.into_iter()
+            .find(|window| window.window.value == window_id)
+            .ok_or_else(|| Self::error("stale_window", "Window is no longer tracked", false))
+    }
+
+    fn providers(&self) -> Result<Vec<Arc<dyn MenuProvider>>, IpcResponse> {
+        self.providers.read()
+            .map(|providers| providers.values().cloned().collect())
+            .map_err(|_| Self::error("internal", "provider registry lock is poisoned", false))
+    }
+
+    fn provider(&self, id: &str) -> Result<Arc<dyn MenuProvider>, IpcResponse> {
+        self.providers.read()
+            .map_err(|_| Self::error("internal", "provider registry lock is poisoned", false))?
+            .get(id)
+            .cloned()
+            .ok_or_else(|| Self::error(
+                "provider_unavailable",
+                format!("Provider {} is not registered", id),
+                false,
+            ))
+    }
+
+    fn snapshot(&self, window_id: &str) -> Result<MenuSnapshot, IpcResponse> {
+        self.snapshots.lock()
+            .map_err(|_| Self::error("internal", "snapshot cache lock is poisoned", false))?
+            .get(window_id)
+            .cloned()
+            .ok_or_else(|| Self::error(
+                "stale_target",
+                "No current menu snapshot exists for this window",
+                false,
+            ))
+    }
+
+    fn cache_snapshot(
+        &self,
+        window_id: &str,
+        snapshot: MenuSnapshot,
+    ) -> Result<IpcResponse, IpcResponse> {
+        if let Err(errors) = validate_snapshot(&snapshot) {
+            return Err(Self::error(
+                "invalid_data",
+                format!("Provider returned an invalid menu snapshot: {}", errors.join("; ")),
+                false,
+            ));
+        }
+        let value = serde_json::to_value(&snapshot)
+            .map_err(|error| Self::error("internal", error.to_string(), false))?;
+        self.snapshots.lock()
+            .map_err(|_| Self::error("internal", "snapshot cache lock is poisoned", false))?
+            .insert(window_id.to_owned(), snapshot);
+        Ok(IpcResponse::MenuSnapshot { snapshot: value })
+    }
+
+    fn find_item<'a>(items: &'a [MenuItem], item_id: &str) -> Option<&'a MenuItem> {
+        for item in items {
+            if item.id == item_id {
+                return Some(item);
+            }
+            if let Some(found) = Self::find_item(&item.children, item_id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    fn get_menu(&self, window_id: &str) -> IpcResponse {
+        let window = match self.window(window_id) {
+            Ok(window) => window,
+            Err(response) => return response,
+        };
+        let providers = match self.providers() {
+            Ok(providers) => providers,
+            Err(response) => return response,
+        };
+        let mut last_error = None;
+        for provider in providers {
+            match provider.menu_for_window(&window) {
+                Ok(Some(snapshot)) => {
+                    return match self.cache_snapshot(window_id, snapshot) {
+                        Ok(response) | Err(response) => response,
+                    };
+                }
+                Ok(None) => {}
+                Err(error) => last_error = Some(error),
+            }
+        }
+        last_error.map(Self::provider_error).unwrap_or_else(|| Self::error(
+            "provider_unavailable",
+            "No registered provider supplied a native menu for this window",
+            false,
+        ))
+    }
+
+    fn focused_window(&self) -> IpcResponse {
+        let tracker = match self.tracker() {
+            Ok(tracker) => tracker,
+            Err(response) => return response,
+        };
+        let focused = match tracker.focused_window() {
+            Ok(focused) => focused,
+            Err(error) => return Self::error(
+                "window_tracker_error", error.to_string(), error.recoverable,
+            ),
+        };
+        let Some(focused) = focused else {
+            return IpcResponse::FocusedWindow { window: None };
+        };
+        let windows = match tracker.windows() {
+            Ok(windows) => windows,
+            Err(error) => return Self::error(
+                "window_tracker_error", error.to_string(), error.recoverable,
+            ),
+        };
+        match windows.into_iter().find(|window| window.window == focused) {
+            Some(window) => match serde_json::to_value(window) {
+                Ok(window) => IpcResponse::FocusedWindow { window: Some(window) },
+                Err(error) => Self::error("internal", error.to_string(), false),
+            },
+            None => Self::error(
+                "stale_window",
+                "Focused window is not present in the tracker snapshot",
+                true,
+            ),
+        }
+    }
+
+    fn activate_item(&self, window_id: &str, item_id: &str) -> IpcResponse {
+        let window = match self.window(window_id) {
+            Ok(window) => window,
+            Err(response) => return response,
+        };
+        let snapshot = match self.snapshot(window_id) {
+            Ok(snapshot) => snapshot,
+            Err(response) => return response,
+        };
+        let item = match Self::find_item(&snapshot.items, item_id) {
+            Some(item) => item,
+            None => return Self::error(
+                "stale_target", "Menu item is not in the current snapshot", false,
+            ),
+        };
+        if !item.enabled || !item.visible {
+            return Self::error("unsupported", "Menu item is disabled or not visible", false);
+        }
+        let Some(action) = item.action.clone() else {
+            return Self::error(
+                "unsupported", "Menu item has no native activation reference", false,
+            );
+        };
+        let provider = match self.provider(&action.provider) {
+            Ok(provider) => provider,
+            Err(response) => return response,
+        };
+        match provider.activate(&window, &action) {
+            Ok(()) => IpcResponse::ActionAccepted,
+            Err(error) => Self::provider_error(error),
+        }
+    }
+
+    fn open_submenu(&self, window_id: &str, item_id: &str) -> IpcResponse {
+        let window = match self.window(window_id) {
+            Ok(window) => window,
+            Err(response) => return response,
+        };
+        let snapshot = match self.snapshot(window_id) {
+            Ok(snapshot) => snapshot,
+            Err(response) => return response,
+        };
+        let item = match Self::find_item(&snapshot.items, item_id) {
+            Some(item) => item,
+            None => return Self::error(
+                "stale_target", "Submenu is not in the current snapshot", false,
+            ),
+        };
+        if item.kind != MenuItemKind::Submenu {
+            return Self::error("unsupported", "Requested item is not a submenu", false);
+        }
+        let provider = match self.provider(&snapshot.source.provider) {
+            Ok(provider) => provider,
+            Err(response) => return response,
+        };
+        match provider.open_submenu(&window, item_id) {
+            Ok(Some(updated)) => match self.cache_snapshot(window_id, updated) {
+                Ok(response) | Err(response) => response,
+            },
+            Ok(None) => Self::error(
+                "unsupported", "Provider did not return an expanded submenu", false,
+            ),
+            Err(error) => Self::provider_error(error),
+        }
+    }
+}
+
+impl IpcRequestHandler for DaemonHandler {
     fn handle(&self, request: IpcRequest) -> IpcResponse {
         match request {
-            IpcRequest::GetStatus => IpcResponse::Status {
-                running: true,
-                backend: "globalmenu-daemon".into(),
-                providers: Vec::new(),
+            IpcRequest::GetStatus => match self.providers() {
+                Ok(providers) => IpcResponse::Status {
+                    running: true,
+                    backend: "globalmenu-daemon".into(),
+                    providers: providers.iter().map(|provider| provider.id().to_owned()).collect(),
+                },
+                Err(response) => response,
             },
-            IpcRequest::GetFocusedWindow => IpcResponse::Error {
-                code: "window_tracker_unavailable".into(),
-                message: "No compositor window tracker is registered yet".into(),
-                retryable: false,
-            },
-            IpcRequest::GetMenu { .. } => IpcResponse::Error {
-                code: "provider_unavailable".into(),
-                message: "No native menu provider is registered; no fallback menu was fabricated"
-                    .into(),
-                retryable: false,
-            },
-            IpcRequest::ActivateItem { .. } => IpcResponse::Error {
-                code: "provider_unavailable".into(),
-                message: "Menu activation is unavailable until a native provider is registered"
-                    .into(),
-                retryable: false,
-            },
-            IpcRequest::OpenSubmenu { .. } => IpcResponse::Error {
-                code: "provider_unavailable".into(),
-                message: "Submenu expansion is unavailable until a native provider is registered"
-                    .into(),
-                retryable: false,
-            },
+            IpcRequest::GetFocusedWindow => self.focused_window(),
+            IpcRequest::GetMenu { window_id } => self.get_menu(&window_id),
+            IpcRequest::ActivateItem { window_id, item_id } => {
+                self.activate_item(&window_id, &item_id)
+            }
+            IpcRequest::OpenSubmenu { window_id, item_id } => {
+                self.open_submenu(&window_id, &item_id)
+            }
         }
     }
 }
@@ -48,35 +338,157 @@ impl IpcRequestHandler for BootstrapHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use globalmenu_core::{
+        ApplicationIdentity, MenuCompleteness, MenuProvenance, MenuSource, ToggleState,
+        WindowKey, identity::WindowTrackerError,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct FakeTracker {
+        window: WindowAssociation,
+    }
+
+    impl WindowTracker for FakeTracker {
+        fn windows(&self) -> Result<Vec<WindowAssociation>, WindowTrackerError> {
+            Ok(vec![self.window.clone()])
+        }
+
+        fn focused_window(&self) -> Result<Option<globalmenu_core::WindowKey>, WindowTrackerError> {
+            Ok(Some(self.window.window.clone()))
+        }
+    }
+
+    struct FakeProvider {
+        snapshot: MenuSnapshot,
+        activations: AtomicUsize,
+    }
+
+    impl MenuProvider for FakeProvider {
+        fn id(&self) -> &str {
+            "fake"
+        }
+
+        fn menu_for_window(
+            &self,
+            _window: &WindowAssociation,
+        ) -> Result<Option<MenuSnapshot>, ProviderError> {
+            Ok(Some(self.snapshot.clone()))
+        }
+
+        fn activate(
+            &self,
+            _window: &WindowAssociation,
+            _action: &ActionRef,
+        ) -> Result<(), ProviderError> {
+            self.activations.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn open_submenu(
+            &self,
+            _window: &WindowAssociation,
+            _item_id: &str,
+        ) -> Result<Option<MenuSnapshot>, ProviderError> {
+            Ok(Some(self.snapshot.clone()))
+        }
+    }
+
+    fn window() -> WindowAssociation {
+        WindowAssociation {
+            window: WindowKey {
+                tracker: "fake-tracker".into(),
+                value: "window-1".into(),
+            },
+            application: None,
+            pid: Some(42),
+            title: Some("Example".into()),
+            focused: true,
+        }
+    }
+
+    fn snapshot() -> MenuSnapshot {
+        MenuSnapshot {
+            application: ApplicationIdentity {
+                app_id: Some("org.example.App".into()),
+                name: Some("Example".into()),
+                pid: Some(42),
+            },
+            source: MenuSource {
+                provider: "fake".into(),
+                provenance: MenuProvenance::NativeExport,
+                completeness: MenuCompleteness::Complete,
+                note: None,
+            },
+            items: vec![MenuItem {
+                id: "save".into(),
+                kind: MenuItemKind::Action,
+                label: "Save".into(),
+                enabled: true,
+                visible: true,
+                accelerator: None,
+                toggle: ToggleState::None,
+                action: Some(ActionRef {
+                    provider: "fake".into(),
+                    action_id: "save".into(),
+                    target: None,
+                }),
+                children: Vec::new(),
+            }],
+            ..MenuSnapshot::default()
+        }
+    }
+
+    fn handler_with_provider() -> (DaemonHandler, Arc<FakeProvider>) {
+        let handler = DaemonHandler::new();
+        handler.register_window_tracker(Arc::new(FakeTracker { window: window() })).unwrap();
+        let provider = Arc::new(FakeProvider {
+            snapshot: snapshot(),
+            activations: AtomicUsize::new(0),
+        });
+        handler.register_provider(provider.clone()).unwrap();
+        (handler, provider)
+    }
 
     #[test]
-    fn status_does_not_claim_unregistered_providers() {
+    fn status_lists_only_registered_providers() {
+        let (handler, _) = handler_with_provider();
         assert_eq!(
-            BootstrapHandler.handle(IpcRequest::GetStatus),
+            handler.handle(IpcRequest::GetStatus),
             IpcResponse::Status {
                 running: true,
                 backend: "globalmenu-daemon".into(),
-                providers: Vec::new(),
+                providers: vec!["fake".into()],
             }
         );
     }
 
     #[test]
-    fn menu_and_activation_requests_fail_explicitly_without_fabrication() {
-        let menu = BootstrapHandler.handle(IpcRequest::GetMenu {
-            window_id: "window".into(),
-        });
+    fn menu_is_cached_and_activation_routes_by_native_action_provider() {
+        let (handler, provider) = handler_with_provider();
         assert!(matches!(
-            menu,
-            IpcResponse::Error { code, .. } if code == "provider_unavailable"
+            handler.handle(IpcRequest::GetMenu { window_id: "window-1".into() }),
+            IpcResponse::MenuSnapshot { .. }
         ));
-        let activation = BootstrapHandler.handle(IpcRequest::ActivateItem {
-            window_id: "window".into(),
-            item_id: "item".into(),
-        });
+        assert_eq!(
+            handler.handle(IpcRequest::ActivateItem {
+                window_id: "window-1".into(),
+                item_id: "save".into(),
+            }),
+            IpcResponse::ActionAccepted
+        );
+        assert_eq!(provider.activations.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn bootstrap_returns_explicit_errors_instead_of_fabricating_menus() {
+        let handler = DaemonHandler::new();
         assert!(matches!(
-            activation,
-            IpcResponse::Error { code, .. } if code == "provider_unavailable"
+            handler.handle(IpcRequest::GetMenu { window_id: "window-1".into() }),
+            IpcResponse::Error { code, .. } if code == "window_tracker_unavailable"
+        ));
+        assert!(matches!(
+            handler.handle(IpcRequest::GetFocusedWindow),
+            IpcResponse::Error { code, .. } if code == "window_tracker_unavailable"
         ));
     }
 }
