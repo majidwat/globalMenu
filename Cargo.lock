@@ -398,6 +398,7 @@ dependencies = [
  "globalmenu-dbusmenu-provider",
  "globalmenu-gtk-provider",
  "globalmenu-ipc",
+ "futures-util",
  "serde",
  "serde_json",
  "tokio",
