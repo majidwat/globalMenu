@@ -311,8 +311,7 @@ fn accelerator_from_keybinding(value: &str) -> Option<String> {
 
 fn action_ref(record: &AccessibleRecord, preferred: &[&str]) -> Option<ActionRef> {
     let (index, _) = record.actions.iter().enumerate()
-        .find(|(_, action)| preferred.iter().any(|name| action.name.eq_ignore_ascii_case(name)))
-        .or_else(|| record.actions.first().map(|action| (0, action)))?;
+        .find(|(_, action)| preferred.iter().any(|name| action.name.eq_ignore_ascii_case(name)))?;
     Some(ActionRef {
         provider: "atspi".into(),
         action_id: format!("{}|{}|{}", record.bus_name, record.object_path, index),
@@ -508,6 +507,19 @@ mod tests {
         assert_eq!(items[0].children[0].accelerator.as_deref(), Some("Ctrl+O"));
         assert_eq!(items[0].children[1].kind, MenuItemKind::Separator);
         assert_eq!(items[0].children[2].action.as_ref().unwrap().provider, "atspi");
+    }
+
+    #[test]
+    fn unknown_action_names_are_not_exposed_as_activatable_items() {
+        let mut item = record("MenuItem", "Run", None);
+        item.actions = vec![atspi::Action {
+            name: "vendor-private-command".into(),
+            description: String::new(),
+            keybinding: String::new(),
+        }];
+        let items = build_menu_items(&[item], None);
+        assert_eq!(items[0].kind, MenuItemKind::Unknown);
+        assert!(items[0].action.is_none());
     }
 
     #[test]
