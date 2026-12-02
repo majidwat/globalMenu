@@ -151,21 +151,26 @@ impl AtspiEventMonitor {
                 runtime.block_on(async move {
                     let mut retry = Duration::from_secs(2);
                     while !thread_stop.load(Ordering::Acquire) {
-                        let connection = match AccessibilityConnection::new().await {
-                            Ok(connection) => connection,
-                            Err(error) => {
-                                eprintln!("AT-SPI event connection unavailable: {error}");
-                                wait_retry(&thread_stop, retry).await;
-                                retry = next_retry_delay(retry);
-                                continue;
+                        let connection = tokio::select! {
+                            _ = wait_for_stop(&thread_stop) => break,
+                            result = AccessibilityConnection::new() => match result {
+                                Ok(connection) => connection,
+                                Err(error) => {
+                                    eprintln!("AT-SPI event connection unavailable: {error}");
+                                    wait_retry(&thread_stop, retry).await;
+                                    retry = next_retry_delay(retry);
+                                    continue;
+                                }
                             }
                         };
-                        let object_events = connection
-                            .register_event::<::atspi::events::ObjectEvents>()
-                            .await;
-                        let cache_events = connection
-                            .register_event::<::atspi::events::CacheEvents>()
-                            .await;
+                        let object_events = tokio::select! {
+                            _ = wait_for_stop(&thread_stop) => break,
+                            result = connection.register_event::<::atspi::events::ObjectEvents>() => result,
+                        };
+                        let cache_events = tokio::select! {
+                            _ = wait_for_stop(&thread_stop) => break,
+                            result = connection.register_event::<::atspi::events::CacheEvents>() => result,
+                        };
                         if let Err(error) = object_events.and(cache_events) {
                             eprintln!("AT-SPI event registration failed: {error}");
                             wait_retry(&thread_stop, retry).await;
@@ -257,6 +262,12 @@ impl Drop for AtspiEventMonitor {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+}
+
+async fn wait_for_stop(stop: &AtomicBool) {
+    while !stop.load(Ordering::Acquire) {
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
