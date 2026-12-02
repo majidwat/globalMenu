@@ -401,7 +401,7 @@ mod tests {
                 .write_all(serde_json::to_string(&acknowledgement).unwrap().as_bytes())
                 .await
                 .unwrap();
-            write_half.write_all(b"\\n").await.unwrap();
+            write_half.write_all(b"\n").await.unwrap();
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         });
 
