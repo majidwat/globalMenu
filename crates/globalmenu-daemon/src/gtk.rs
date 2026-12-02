@@ -12,13 +12,18 @@ use globalmenu_core::{
 use globalmenu_gtk_provider::{
     GtkActionMetadata, apply_action_metadata, normalize_menu,
     protocol::{GtkAttribute, GtkMenuTransport, GtkWireMenu},
-    zbus_actions::ZbusGtkActionsTransport,
+    zbus_actions::{ZbusConnection, ZbusGtkActionsTransport, decode_changed},
     zbus_transport::ZbusGtkMenuTransport,
 };
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
-    sync::RwLock,
+    sync::{
+        Arc, Mutex, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
 };
 use zbus::zvariant::{OwnedValue, Value as ZValue};
 
@@ -35,6 +40,28 @@ pub struct GtkEndpoint {
     pub root_menu: u32,
     pub application_id: Option<String>,
     pub application_name: Option<String>,
+}
+
+/// A reconnecting GTK action-change monitor with explicit shutdown.
+pub struct GtkSignalMonitor {
+    stop: Arc<AtomicBool>,
+    connection: Arc<Mutex<Option<ZbusConnection>>>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for GtkSignalMonitor {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Ok(mut connection) = self.connection.lock()
+            && let Some(connection) = connection.take()
+        {
+            let _ = connection.close();
+        }
+        if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
+            let _ = thread.join();
+        }
+    }
 }
 
 /// Provider for GTK's org.gtk.Menus and org.gtk.Actions interfaces.
@@ -103,6 +130,136 @@ impl GtkProvider {
             .write()
             .map(|mut endpoints| endpoints.remove(window_id).is_some())
             .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())
+    }
+
+    /// Resolve the exact configured endpoint key used by a tracked window.
+    pub fn endpoint_key(&self, window: &WindowAssociation) -> Result<Option<String>, String> {
+        let endpoints = self
+            .endpoints
+            .read()
+            .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())?;
+        if endpoints.contains_key(&window.window.value) {
+            return Ok(Some(window.window.value.clone()));
+        }
+        let application_key = window
+            .application
+            .as_ref()
+            .map(|application| format!("app:{}", application.value));
+        Ok(application_key.filter(|key| endpoints.contains_key(key)))
+    }
+
+    /// Start reconnecting monitors for configured app/window GTK action groups.
+    pub fn start_signal_monitors(
+        &self,
+        on_changed: Arc<dyn Fn(String) + Send + Sync>,
+    ) -> Result<Vec<GtkSignalMonitor>, String> {
+        let endpoints = self
+            .endpoints
+            .read()
+            .map_err(|_| "GTK endpoint registry lock is poisoned".to_owned())?
+            .iter()
+            .map(|(key, endpoint)| (key.clone(), endpoint.clone()))
+            .collect::<Vec<_>>();
+        let mut monitors = Vec::new();
+
+        for (key, endpoint) in endpoints {
+            let mut groups = vec![(
+                "app".to_owned(),
+                endpoint.actions_destination.clone(),
+                endpoint.app_actions_object_path.clone(),
+            )];
+            if let Some(path) = endpoint.window_actions_object_path.clone() {
+                let candidate = (
+                    "window".to_owned(),
+                    endpoint.actions_destination.clone(),
+                    path,
+                );
+                if !groups.iter().any(|(_, destination, object_path)| {
+                    destination == &candidate.1 && object_path == &candidate.2
+                }) {
+                    groups.push(candidate);
+                }
+            }
+
+            for (group_name, destination, object_path) in groups {
+                let on_changed = Arc::clone(&on_changed);
+                let stop = Arc::new(AtomicBool::new(false));
+                let connection = Arc::new(Mutex::new(None));
+                let thread_stop = Arc::clone(&stop);
+                let thread_connection = Arc::clone(&connection);
+                let thread_name = format!(
+                    "gtk-actions-{}-{group_name}",
+                    key.replace(':', "-")
+                );
+                let monitor_thread = thread::Builder::new()
+                    .name(thread_name)
+                    .spawn(move || {
+                        let mut retry_delay = Duration::from_secs(2);
+                        loop {
+                            if thread_stop.load(Ordering::Acquire) {
+                                break;
+                            }
+                            let mut stream_connected = false;
+                            match ZbusGtkActionsTransport::session(
+                                destination.clone(),
+                                object_path.clone(),
+                            ) {
+                                Ok(transport) => {
+                                    if thread_stop.load(Ordering::Acquire) {
+                                        break;
+                                    }
+                                    if let Ok(mut active) = thread_connection.lock() {
+                                        *active = Some(transport.connection_handle());
+                                    }
+                                    match transport.receive_changed() {
+                                        Ok(signals) => {
+                                            stream_connected = true;
+                                            retry_delay = Duration::from_secs(2);
+                                            for message in signals {
+                                                if thread_stop.load(Ordering::Acquire) {
+                                                    break;
+                                                }
+                                                match decode_changed(&message) {
+                                                    Ok(_) => on_changed(key.clone()),
+                                                    Err(error) => {
+                                                        eprintln!("GTK action signal decode failed for {key}: {error}");
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Err(error) => {
+                                            eprintln!("GTK action signal subscription failed for {key}: {error}");
+                                        }
+                                    }
+                                }
+                                Err(error) => {
+                                    eprintln!("GTK action signal connection failed for {key}: {error}");
+                                }
+                            }
+                            if let Ok(mut active) = thread_connection.lock() {
+                                active.take();
+                            }
+                            if thread_stop.load(Ordering::Acquire) {
+                                break;
+                            }
+                            if stream_connected {
+                                thread::park_timeout(Duration::from_secs(1));
+                            } else {
+                                thread::park_timeout(retry_delay);
+                                retry_delay =
+                                    retry_delay.saturating_mul(2).min(Duration::from_secs(30));
+                            }
+                        }
+                    })
+                    .map_err(|error| error.to_string())?;
+                monitors.push(GtkSignalMonitor {
+                    stop,
+                    connection,
+                    thread: Some(monitor_thread),
+                });
+            }
+        }
+        Ok(monitors)
     }
 
     fn endpoint(&self, window: &WindowAssociation) -> Result<GtkEndpoint, ProviderError> {
