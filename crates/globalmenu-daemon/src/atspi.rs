@@ -778,6 +778,8 @@ impl MenuProvider for AtspiProvider {
         &self,
         window: &WindowAssociation,
     ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        // Tree traversal makes many D-Bus round trips; allow longer than one action,
+        // but never let a stalled accessibility peer block the daemon indefinitely.
         run_atspi_bounded(
             snapshot_for_pid(window),
             Duration::from_secs(10),
