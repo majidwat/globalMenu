@@ -187,10 +187,7 @@ impl GtkProvider {
                 let connection = Arc::new(Mutex::new(None));
                 let thread_stop = Arc::clone(&stop);
                 let thread_connection = Arc::clone(&connection);
-                let thread_name = format!(
-                    "gtk-actions-{}-{group_name}",
-                    key.replace(':', "-")
-                );
+                let thread_name = format!("gtk-actions-{}-{group_name}", key.replace(':', "-"));
                 let monitor_thread = thread::Builder::new()
                     .name(thread_name)
                     .spawn(move || {
