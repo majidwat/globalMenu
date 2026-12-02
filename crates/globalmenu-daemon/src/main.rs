@@ -157,7 +157,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         match hyprland.x11_window_id(window) {
                             Ok(Some(x11_window_id)) => {
                                 match ZbusDbusMenuTransport::discover_x11_window(x11_window_id) {
-                                    Ok(Some((destination, object_path))) => {
+                                    Ok((destination, object_path)) => {
                                         let endpoint = DbusMenuEndpoint {
                                             destination,
                                             object_path,
@@ -195,7 +195,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                             }
                                         }
                                     }
-                                    Ok(None) => {}
                                     Err(error) => {
                                         eprintln!("X11 AppMenu registrar lookup failed: {error}");
                                     }
