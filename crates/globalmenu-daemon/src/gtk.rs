@@ -744,9 +744,10 @@ impl GtkProvider {
         endpoint: &GtkEndpoint,
     ) -> Result<BTreeMap<String, GtkActionMetadata>, ProviderError> {
         let mut metadata = BTreeMap::new();
+        let app_path = Self::action_object_path(endpoint, "app")?;
         let app = ZbusGtkActionsTransport::session(
             endpoint.actions_destination.clone(),
-            endpoint.app_actions_object_path.clone(),
+            app_path,
         )
         .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
         for (name, description) in app
@@ -862,25 +863,40 @@ impl GtkProvider {
         Ok(snapshot)
     }
 
-    fn action_group(
-        endpoint: &GtkEndpoint,
+    fn action_object_path<'a>(
+        endpoint: &'a GtkEndpoint,
         namespace: &str,
-    ) -> Result<ZbusGtkActionsTransport, ProviderError> {
-        let path = match namespace {
-            "app" => endpoint.app_actions_object_path.clone(),
-            "win" => endpoint.window_actions_object_path.clone().ok_or_else(|| {
+    ) -> Result<&'a str, ProviderError> {
+        match namespace {
+            "app" if endpoint.application_id.as_deref() == Some("org.libreoffice") => endpoint
+                .window_actions_object_path
+                .as_deref()
+                .or(Some(endpoint.app_actions_object_path.as_str()))
+                .ok_or_else(|| {
+                    Self::error(
+                        ProviderErrorKind::Unsupported,
+                        "LibreOffice GTK window action group is not registered",
+                    )
+                }),
+            "app" => Ok(endpoint.app_actions_object_path.as_str()),
+            "win" => endpoint.window_actions_object_path.as_deref().ok_or_else(|| {
                 Self::error(
                     ProviderErrorKind::Unsupported,
                     "Window action group is not registered",
                 )
-            })?,
-            _ => {
-                return Err(Self::error(
-                    ProviderErrorKind::Unsupported,
-                    "Unsupported GTK action namespace",
-                ));
-            }
-        };
+            }),
+            _ => Err(Self::error(
+                ProviderErrorKind::Unsupported,
+                "Unsupported GTK action namespace",
+            )),
+        }
+    }
+
+    fn action_group(
+        endpoint: &GtkEndpoint,
+        namespace: &str,
+    ) -> Result<ZbusGtkActionsTransport, ProviderError> {
+        let path = Self::action_object_path(endpoint, namespace)?;
         ZbusGtkActionsTransport::session(endpoint.actions_destination.clone(), path)
             .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))
     }
@@ -1678,6 +1694,36 @@ mod tests {
         assert_eq!(*menu_calls.started.lock().unwrap(), vec![vec![0], vec![1]]);
         drop(monitors);
         drop(service);
+    }
+
+    #[test]
+    fn libreoffice_application_and_window_actions_share_the_per_window_export() {
+        let mut endpoint = endpoint();
+        endpoint.application_id = Some("org.libreoffice".into());
+        endpoint.app_actions_object_path = "/org/libreoffice".into();
+        endpoint.window_actions_object_path =
+            Some("/org/libreoffice/window/7340033".into());
+        assert_eq!(
+            GtkProvider::action_object_path(&endpoint, "app").unwrap(),
+            "/org/libreoffice/window/7340033"
+        );
+        assert_eq!(
+            GtkProvider::action_object_path(&endpoint, "win").unwrap(),
+            "/org/libreoffice/window/7340033"
+        );
+    }
+
+    #[test]
+    fn regular_gtk_application_keeps_separate_action_group_paths() {
+        let endpoint = endpoint();
+        assert_eq!(
+            GtkProvider::action_object_path(&endpoint, "app").unwrap(),
+            "/org/example/Actions"
+        );
+        assert_eq!(
+            GtkProvider::action_object_path(&endpoint, "win").unwrap(),
+            "/org/example/WindowActions"
+        );
     }
 
     #[test]
