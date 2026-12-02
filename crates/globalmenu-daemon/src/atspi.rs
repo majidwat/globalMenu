@@ -54,6 +54,12 @@ fn atspi_role_kind(role: &str) -> AtspiRoleKind {
 
 const MAX_DEPTH: usize = 10;
 const MAX_NODES: usize = 750;
+const EVENT_QUIET_PERIOD: Duration = Duration::from_millis(120);
+const EVENT_MAX_BURST: Duration = Duration::from_millis(500);
+
+fn next_event_flush(now: tokio::time::Instant, max_flush: tokio::time::Instant) -> tokio::time::Instant {
+    (now + EVENT_QUIET_PERIOD).min(max_flush)
+}
 
 #[derive(Default)]
 struct TraversalBudget {
@@ -169,17 +175,15 @@ impl AtspiEventMonitor {
                                 event = events.next() => match event {
                                     Some(Ok(_)) => {
                                         let burst_started = tokio::time::Instant::now();
-                                        let max_flush = burst_started + Duration::from_millis(500);
-                                        let mut quiet_until = burst_started + Duration::from_millis(120);
+                                        let max_flush = burst_started + EVENT_MAX_BURST;
+                                        let mut quiet_until = next_event_flush(burst_started, max_flush);
                                         let mut stream_failed = false;
                                         loop {
                                             tokio::select! {
                                                 _ = tokio::time::sleep_until(quiet_until) => break,
                                                 next = events.next() => match next {
                                                     Some(Ok(_)) => {
-                                                        quiet_until = (tokio::time::Instant::now()
-                                                            + Duration::from_millis(120))
-                                                            .min(max_flush);
+                                                        quiet_until = next_event_flush(tokio::time::Instant::now(), max_flush);
                                                         if quiet_until >= max_flush {
                                                             break;
                                                         }
@@ -1006,6 +1010,20 @@ mod tests {
         assert!(validate_action_index(1, 1).is_err());
         assert!(validate_action_index(-1, 1).is_err());
         assert!(validate_action_index(0, 0).is_err());
+    }
+
+    #[test]
+    fn event_burst_debounce_has_quiet_period_and_hard_upper_bound() {
+        let start = tokio::time::Instant::now();
+        let max_flush = start + EVENT_MAX_BURST;
+        assert_eq!(
+            next_event_flush(start, max_flush),
+            start + EVENT_QUIET_PERIOD
+        );
+        assert_eq!(
+            next_event_flush(start + Duration::from_millis(450), max_flush),
+            max_flush
+        );
     }
 
     #[test]
