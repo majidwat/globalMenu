@@ -170,3 +170,7 @@ These checks are also configured in GitHub Actions. Local execution has not yet 
 ## Contributing / agent workflow
 
 Every agent must read [TASKS.md](TASKS.md), inspect recent commits and current repository state, claim/update tasks before work, run relevant tests, update documentation and task checkboxes with evidence, and push focused commits to `main`. Do not create branches or mark tasks complete without owner approval and evidence.
+
+## License and changelog
+
+Global Menu is licensed under [GPL-3.0-or-later](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for the development-preview history and known limitations.
