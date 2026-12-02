@@ -555,7 +555,9 @@ mod tests {
             title: Some("Other window".into()),
             activated: false,
         });
-        let response = handler.cache_snapshot("window-1", wrong_window).unwrap_err();
+        let response = handler
+            .cache_snapshot("window-1", wrong_window)
+            .unwrap_err();
         assert!(matches!(
             response,
             IpcResponse::Error { code, .. } if code == "invalid_data"
