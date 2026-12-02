@@ -474,6 +474,25 @@ mod tests {
     }
 
     #[test]
+    fn accepts_desktop_file_suffix_when_matching_gtk_application_id() {
+        let properties = std::collections::BTreeMap::from([
+            ("_GTK_APPLICATION_ID".into(), "org.example.App".into()),
+            ("_GTK_UNIQUE_BUS_NAME".into(), ":1.42".into()),
+            (
+                "_GTK_APPLICATION_OBJECT_PATH".into(),
+                "/org/example/App".into(),
+            ),
+            (
+                "_GTK_MENUBAR_OBJECT_PATH".into(),
+                "/org/example/App/menus/MenuBar".into(),
+            ),
+        ]);
+        let mut window = test_window();
+        window.application.as_mut().unwrap().value.push_str(".desktop");
+        assert!(gtk_endpoint_from_x11_properties(&window, &properties).is_some());
+    }
+
+    #[test]
     fn refuses_gtk_properties_for_a_different_application() {
         let properties = std::collections::BTreeMap::from([
             ("_GTK_APPLICATION_ID".into(), "org.example.Other".into()),
