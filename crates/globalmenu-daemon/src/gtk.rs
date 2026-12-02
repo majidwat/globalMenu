@@ -12,6 +12,7 @@ use globalmenu_core::{
 use globalmenu_gtk_provider::{
     GtkActionMetadata, apply_action_metadata, normalize_menu,
     protocol::{GtkAttribute, GtkMenuTransport, GtkWireMenu},
+    GtkMenuEntry,
     zbus_actions::{ZbusConnection, ZbusGtkActionsTransport, decode_changed},
     zbus_transport::{ZbusGtkMenuTransport, decode_menu_changed},
 };
@@ -388,6 +389,58 @@ impl GtkProvider {
         })
     }
 
+    fn find_entry<'a>(entries: &'a [GtkMenuEntry], item_id: &str) -> Option<&'a GtkMenuEntry> {
+        entries.iter().find_map(|entry| {
+            if entry.id == item_id {
+                Some(entry)
+            } else {
+                Self::find_entry(&entry.children, item_id)
+            }
+        })
+    }
+
+    /// Drive the GTK submenu-action boolean state before reading the updated
+    /// menu graph. GTK applications use this state transition to populate
+    /// lazy menus (for example, live device or network lists).
+    fn set_submenu_open(
+        endpoint: &GtkEndpoint,
+        window: &WindowAssociation,
+        item_id: &str,
+        open: bool,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        let menus = Self::menu_graph(endpoint)?;
+        let entries = globalmenu_gtk_provider::protocol::decode_menu_graph(
+            &menus,
+            endpoint.root_group,
+            endpoint.root_menu,
+        )
+        .map_err(|error| Self::error(ProviderErrorKind::InvalidData, error.to_string()))?;
+        let entry = Self::find_entry(&entries, item_id).ok_or_else(|| {
+            Self::error(ProviderErrorKind::StaleTarget, "GTK submenu no longer exists")
+        })?;
+        if entry.link != Some(globalmenu_gtk_provider::GtkLinkKind::Submenu) {
+            return Err(Self::error(
+                ProviderErrorKind::InvalidData,
+                "GTK item is not a submenu",
+            ));
+        }
+
+        if let Some(action) = entry.submenu_action.as_deref() {
+            let (namespace, name) = action.split_once('.').ok_or_else(|| {
+                Self::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK submenu-action must be namespace-qualified",
+                )
+            })?;
+            let group = Self::action_group(endpoint, namespace)?;
+            group
+                .set_boolean_state(name, open)
+                .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+        }
+
+        Self::fetch_snapshot(endpoint, window).map(Some)
+    }
+
     fn error(kind: ProviderErrorKind, message: impl Into<String>) -> ProviderError {
         ProviderError::new("gtk_menus", kind, message)
     }
@@ -730,19 +783,28 @@ impl MenuProvider for GtkProvider {
                 "GTK submenu no longer exists in the current menu",
             )
         })?;
-        if item.kind != MenuItemKind::Submenu {
-            return Err(Self::error(
-                ProviderErrorKind::InvalidData,
-                "GTK item is not a submenu",
-            ));
-        }
-        if !item.enabled || !item.visible {
+        if item.kind != MenuItemKind::Submenu || !item.visible {
             return Err(Self::error(
                 ProviderErrorKind::PermissionDenied,
-                "GTK submenu is no longer enabled and visible",
+                "GTK item is not a visible submenu",
             ));
         }
-        Ok(Some(snapshot))
+        Self::set_submenu_open(&endpoint, window, item_id, true)
+    }
+
+    fn close_submenu(
+        &self,
+        window: &WindowAssociation,
+        item_id: &str,
+    ) -> Result<Option<MenuSnapshot>, ProviderError> {
+        if !item_id.starts_with("gtk:") {
+            return Err(Self::error(
+                ProviderErrorKind::InvalidData,
+                "Invalid GTK menu item ID",
+            ));
+        }
+        let endpoint = self.endpoint(window)?;
+        Self::set_submenu_open(&endpoint, window, item_id, false)
     }
 }
 
