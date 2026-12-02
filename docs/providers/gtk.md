@@ -50,7 +50,9 @@ globalmenuctl close-submenu WINDOW_ID ITEM_ID
 The daemon holds `org.gtk.Menus.Start` subscriptions for linked menu groups
 while signal monitors are active. Each `org.gtk.Menus.Changed` signal is
 decoded and applied to the cached graph using its group, menu, position,
-removed-count, and added-item records. Out-of-range edits, unknown menu IDs,
+removed-count, and added-item records. If a delta introduces a link to a new
+subscription group, the monitor starts that group and recursively follows its
+new links before publishing the updated graph. Out-of-range edits, unknown menu IDs,
 or malformed link attributes invalidate the cache; the next read performs a
 full `Start`/graph fetch. Reconnection also replaces the cache from a fresh
 subscription snapshot. `org.gtk.Actions.Changed` refreshes action metadata
