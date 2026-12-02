@@ -22,7 +22,10 @@ fn default_socket_path() -> Result<PathBuf, Box<dyn Error>> {
     Ok(PathBuf::from(runtime_dir).join("globalmenu.sock"))
 }
 
-async fn request_inner(socket_path: &Path, request: IpcRequest) -> Result<IpcResponse, Box<dyn Error>> {
+async fn request_inner(
+    socket_path: &Path,
+    request: IpcRequest,
+) -> Result<IpcResponse, Box<dyn Error>> {
     let stream = UnixStream::connect(socket_path).await?;
     let (read_half, mut write_half) = stream.into_split();
     let mut frame = serde_json::to_vec(&IpcEnvelope::request(request))?;
@@ -54,10 +57,7 @@ async fn request_inner(socket_path: &Path, request: IpcRequest) -> Result<IpcRes
     }
 }
 
-async fn request(
-    socket_path: &Path,
-    request: IpcRequest,
-) -> Result<IpcResponse, Box<dyn Error>> {
+async fn request(socket_path: &Path, request: IpcRequest) -> Result<IpcResponse, Box<dyn Error>> {
     tokio::time::timeout(
         std::time::Duration::from_secs(5),
         request_inner(socket_path, request),
