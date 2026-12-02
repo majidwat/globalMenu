@@ -193,6 +193,36 @@ impl DaemonHandler {
             })
     }
 
+    /// Refresh one tracked window through a selected provider and publish its snapshot.
+    pub fn refresh_provider_window(
+        &self,
+        window: &WindowAssociation,
+        provider_id: &str,
+    ) -> Result<(), IpcResponse> {
+        let provider = self.provider(provider_id)?;
+        match provider.menu_for_window(window) {
+            Ok(Some(snapshot)) => {
+                let _ = self.cache_snapshot(&window.window.value, snapshot)?;
+                self.publish_event(IpcEvent::ProviderStatus {
+                    provider: provider_id.to_owned(),
+                    available: true,
+                    detail: None,
+                });
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(error) => {
+                let detail = error.to_string();
+                self.publish_event(IpcEvent::ProviderStatus {
+                    provider: provider_id.to_owned(),
+                    available: false,
+                    detail: Some(detail),
+                });
+                Err(Self::provider_error(error))
+            }
+        }
+    }
+
     fn cache_snapshot(
         &self,
         window_id: &str,
