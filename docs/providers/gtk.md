@@ -14,6 +14,11 @@ Discovery uses two verified paths:
    `_GTK_APPLICATION_OBJECT_PATH`, `_GTK_MENUBAR_OBJECT_PATH`,
    `_GTK_APP_MENU_OBJECT_PATH`, and `_GTK_WINDOW_OBJECT_PATH` properties.
    The menubar is preferred; the app menu is used when no menubar is exported.
+   LibreOffice's GTK VCL backend exports the same verified `_GTK_*` properties
+   with application ID `org.libreoffice` and per-window paths under
+   `/org/libreoffice/window/<xid>`. Hyprland desktop IDs such as
+   `libreoffice-writer.desktop` are explicitly matched to that application ID
+   only after the X11 window ID and PID have been verified.
 2. **Native Wayland fallback:** when no verified X11 properties are available,
    the daemon tries the compositor application ID as a GApplication session-bus
    name, resolves its current unique owner, derives the documented application
@@ -63,21 +68,29 @@ without discarding a valid menu graph.
 ## Action targets
 
 Scalar signatures `s`, `b`, `i`, `u`, `x`, `t`, and `d` are supported.
-Common composite targets are also supported: arrays `as`, `ab`, `ai`,
-`au`, `ax`, `at`, `ad`, `ay`; dictionaries `a{ss}` and `a{si}`;
-and tuples `(ss)` and `(ii)`. JSON values are type-checked against the
+Common composite targets are also supported: arrays `as`, `ab`, `an`, `aq`,
+`ai`, `au`, `ax`, `at`, `ad`, `ay`; dictionaries `a{ss}`, `a{si}`, and
+`a{sb}`; and tuples `(ss)`, `(ii)`, and `(su)`. JSON values are type-checked against the
 advertised GVariant signature before a D-Bus activation call. Unsupported
 signatures and mismatched values are rejected before D-Bus I/O; this is not a
 claim of support for every possible GVariant type.
 
 ## Live verification
 
-With a GTK application window open under X11/XWayland, obtain its XID and run:
+With LibreOffice Writer (or another GTK-exporting app) focused under X11/XWayland,
+run the diagnostic against the active window:
 
 ```sh
-xprop -root _NET_ACTIVE_WINDOW
+bash scripts/gtk-live-check.sh --active
+```
+
+To inspect a specific window, pass its XID instead:
+
+```sh
 bash scripts/gtk-live-check.sh 0x04600007
 ```
+
+The script records the LibreOffice version and GTK version when available.
 
 The diagnostic checks the GTK window properties and calls `Start`,
 `List`, and `DescribeAll` with bounded timeouts. It verifies that the
