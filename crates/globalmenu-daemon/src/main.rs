@@ -5,6 +5,7 @@ use globalmenu_daemon::{
     dbusmenu::{DbusMenuEndpoint, DbusMenuProvider, SignalMonitor},
     endpoint,
     gtk::{GtkEndpoint, GtkProvider, GtkSignalMonitor},
+    atspi::AtspiProvider,
     hyprland::{HyprlandEvent, HyprlandWindowTracker},
 };
 use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuSignal, ZbusDbusMenuTransport};
@@ -166,6 +167,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .map_err(std::io::Error::other)?;
     handler
         .register_provider(gtk.clone())
+        .map_err(std::io::Error::other)?;
+    // Accessibility-derived menus are a fallback only; the dispatcher prefers
+    // complete native GTK/DBusMenu snapshots before considering this provider.
+    handler
+        .register_provider(Arc::new(AtspiProvider))
         .map_err(std::io::Error::other)?;
 
     let hyprland_tracker = match HyprlandWindowTracker::from_env() {
