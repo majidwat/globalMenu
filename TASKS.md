@@ -26,7 +26,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - `[!]` Blocked (explain below)
 
 ## Current project status
-- Overall status: **Core, standalone Unix IPC transport, and early GTK/DBusMenu adapters are CI-verified; daemon/provider integration, desktop runtime, compositor, and frontend phases remain in progress**
+- Overall status: **Bootstrap daemon, Unix IPC transport, core, and early GTK/DBusMenu adapters are CI-verified; provider integration, desktop runtime, compositor, and frontend phases remain in progress**
 - Current milestone: **Bootstrap daemon executable and graceful Unix socket lifecycle are CI-verified; real provider registry/routing and desktop runtime testing remain pending**
 - Active agent: **ChatGPT-assisted implementation/documentation**
 - Last updated: **2026-12-02**
@@ -160,9 +160,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | ChatGPT-assisted implementation | Created GTK provider normalizer, typed menu transport contract, and GTK menu graph decoder for nested group/menu links; added fixture tests for nested menus, missing targets, malformed links, duplicate records, and cycles | CI run 46725047277 passed for the normalizer milestone; protocol decoder CI is pending; no concrete D-Bus transport or real GTK app test |
 
 ## Active work / blockers
-- **Active tasks:** provider registry/request dispatcher/event broadcast; D-Bus fixture tests and live GTK/DBusMenu validation; connect DBusMenu property deltas and layout invalidations to a cache coordinator; implement registrar/service discovery and safe activation routing; wire GTK menu/actions discovery; native AT-SPI role/action/state extraction and events; structured logging/resource cleanup; daemon IPC, compositor window tracking, provider arbitration, and Noctalia frontend.
+- **Active tasks:** provider registry/request dispatcher/event broadcast; D-Bus fixture tests and live GTK/DBusMenu validation; connect DBusMenu property deltas and layout invalidations to a cache coordinator; implement registrar/service discovery and safe activation routing; wire GTK menu/actions discovery; native AT-SPI role/action/state extraction and events; structured logging/resource cleanup; compositor window tracking, provider arbitration, and Noctalia frontend.
 - **Blockers:** No Linux Wayland/AT-SPI desktop session is available in this implementation environment, so live application, compositor, registrar, and Noctalia integration tests cannot yet be claimed. Mock D-Bus fixtures are also not implemented.
-- **Next recommended task:** Add a daemon executable that owns the Unix socket, provider registry, request dispatcher, and event fan-out; then connect DBusMenu/GTK cache lifecycles and compositor focus. GTK and DBusMenu transports remain CI-verified only; do not claim runtime support until tested against real applications on Linux.
+- **Next recommended task:** Add the provider registry and request dispatcher to the bootstrap daemon, then connect DBusMenu/GTK cache lifecycles, compositor focus, and event fan-out. GTK and DBusMenu transports remain CI-verified only; do not claim runtime support until tested against real applications on Linux.
 
 ## Handoff note (update before pausing)
 - **Completed:** Core menu/identity/IPC schemas; GTK and DBusMenu normalization/transports; DBusMenu property cache and revision refresh model; standalone Unix socket IPC transport; bootstrap daemon process with graceful shutdown; bounded AT-SPI diagnostic traversal.
@@ -170,8 +170,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - **Files changed (latest):** workspace Cargo.toml; crates/globalmenu-daemon/; crates/globalmenu-ipc/; crates/globalmenu-dbusmenu-provider/; README, TASKS, and IPC contract documentation.
 - **Commands/tests and results:** GitHub Actions run 46824671689 PASS for the bootstrap daemon and graceful IPC shutdown: format, Clippy, workspace tests, and docs. DBusMenu cache code CI run 46823110267 PASS. No local cargo/rust toolchain or Linux desktop runtime was used.
 - **Blockers:** Live GTK/DBusMenu/AT-SPI, compositor, and Noctalia integration tests require a Linux desktop session; mock D-Bus fixtures and daemon event broadcasting remain unimplemented.
-- **Next step:** Implement the daemon executable around globalmenu-ipc, including request dispatch, provider lifecycle/registry, graceful shutdown, and event fan-out. Then wire DBusMenu/GTK cache events and compositor focus.
-- **Latest milestone:** globalmenu-ipc now provides a CI-verified, bounded Unix-domain socket server with 0600 permissions, schema checks, safe stale-socket recovery, inode-checked cleanup, and isolated client tasks. It is a transport library, not yet a running daemon.
+- **Next step:** Implement provider registry/request routing and event fan-out inside the bootstrap daemon. Then wire DBusMenu/GTK cache events and compositor focus.
+- **Latest milestone:** globalmenu-daemon now runs on top of the CI-verified Unix socket server, reports truthful empty-provider status, rejects unavailable menu operations, and shuts down cleanly on Ctrl-C. Native provider integration is still absent.
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
 
