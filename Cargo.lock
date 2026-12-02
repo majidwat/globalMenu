@@ -394,11 +394,11 @@ name = "globalmenu-daemon"
 version = "0.1.0"
 dependencies = [
  "atspi",
+ "futures-util",
  "globalmenu-core",
  "globalmenu-dbusmenu-provider",
  "globalmenu-gtk-provider",
  "globalmenu-ipc",
- "futures-util",
  "serde",
  "serde_json",
  "tokio",
