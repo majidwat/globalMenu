@@ -26,10 +26,10 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - `[!]` Blocked (explain below)
 
 ## Current project status
-- Overall status: **Phase 2 foundations underway; provider/runtime work has started**
-- Current milestone: **Identity and IPC contracts verified; AT-SPI probe spike added, CI compilation in progress**
+- Overall status: **Core and early GTK/DBusMenu adapters are CI-verified; daemon, runtime wiring, compositor and frontend phases remain unimplemented**
+- Current milestone: **DBusMenu transport and incremental property-delta cache applier implemented; live D-Bus fixtures/runtime still pending**
 - Active agent: **ChatGPT-assisted implementation/documentation**
-- Last updated: **2026-12-01**
+- Last updated: **2026-12-02**
 
 ## Acceptance criteria
 - [ ] Real application menu contents are acquired; no silently fabricated replacement menus.
@@ -81,7 +81,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [ ] Record tested versions, commands, results, and known gaps.
 
 ### Phase 4 — DBusMenu provider
-- [/] Implement service discovery and protocol negotiation as applicable. **Progress:** new `globalmenu-dbusmenu-provider` crate normalizes decoded DBusMenu trees into the shared model; nested submenu/action/separator, label mnemonic escaping, enabled/visible, shortcut, checkmark/radio state, and completeness/revision metadata have unit tests. Concrete blocking zbus transport now calls `GetLayout`, `AboutToShow`, and `Event`, and subscribes to `LayoutUpdated` / `ItemsPropertiesUpdated`; recursive `(ia{sv}av)` node decoding now unwraps variant-wrapped child structs and decodes `a{sv}` dictionaries explicitly; scalar string, bool, and i32 properties are retained. Registrar/service discovery, shortcut-array/icon property decoding, D-Bus fixtures, and runtime validation remain pending. Batch `AboutToShowGroup` and `GetGroupProperties` are implemented; subscriptions and typed decoders cover `LayoutUpdated`, `ItemsPropertiesUpdated`, and `ItemActivationRequested`.
+- [/] Implement service discovery and protocol negotiation as applicable. **Progress:** new `globalmenu-dbusmenu-provider` crate normalizes decoded DBusMenu trees into the shared model; nested submenu/action/separator, label mnemonic escaping, enabled/visible, shortcut, checkmark/radio state, and completeness/revision metadata have unit tests. Concrete blocking zbus transport now calls `GetLayout`, `AboutToShow`, and `Event`, and subscribes to `LayoutUpdated` / `ItemsPropertiesUpdated`; recursive `(ia{sv}av)` node decoding now unwraps variant-wrapped child structs and decodes `a{sv}` dictionaries explicitly; scalar string, bool, and i32 properties are retained. Registrar/service discovery, shortcut-array/icon property decoding, D-Bus fixtures, and runtime validation remain pending. Batch `AboutToShowGroup` and `GetGroupProperties` are implemented; subscriptions and typed decoders cover `LayoutUpdated`, `ItemsPropertiesUpdated`, and `ItemActivationRequested`. A pure recursive cache updater merges property deltas/removes keys and counts unknown IDs without fabricating nodes; tests cover nested updates and unknown targets. Wiring this applier to a live subscription and full-layout refresh on invalidation remain pending.
 - [/] Implement layout retrieval and properties. **Progress:** `GetLayout` zbus method and recursive layout decoder are implemented; `GetGroupProperties`, shortcut-array/icon properties, and live fixture validation remain pending.
 - [/] Implement `AboutToShow` / `AboutToShowGroup` lifecycle. **Progress:** `AboutToShow` implemented; batch `AboutToShowGroup` implemented.
 - [/] Implement `Event` activation with appropriate payloads. **Progress:** generic event dispatch implemented; caller supplies typed variant payload; clicked-event helper and activation fixture pending.
@@ -156,9 +156,9 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 | 2026-12-01 | ChatGPT-assisted implementation | Created GTK provider normalizer, typed menu transport contract, and GTK menu graph decoder for nested group/menu links; added fixture tests for nested menus, missing targets, malformed links, duplicate records, and cycles | CI run 46725047277 passed for the normalizer milestone; protocol decoder CI is pending; no concrete D-Bus transport or real GTK app test |
 
 ## Active work / blockers
-- **Active tasks:** Add mock D-Bus fixture tests for GTK `Activate`/`SetState`, `org.gtk.Actions.Changed`, and `org.gtk.Menus` Start/End; wire GTK metadata merge into a discovery coordinator; implement DBusMenu layout normalization, service discovery, activation, and update events; native AT-SPI role/action/state extraction and events; structured logging setup/resource cleanup; DBusMenu provider; window tracking; IPC transport; Noctalia frontend.
+- **Active tasks:** D-Bus fixture tests and live GTK/DBusMenu validation; connect DBusMenu property deltas and layout invalidations to a cache coordinator; implement registrar/service discovery and safe activation routing; wire GTK menu/actions discovery; native AT-SPI role/action/state extraction and events; structured logging/resource cleanup; daemon IPC, compositor window tracking, provider arbitration, and Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
-- **Next recommended task:** Add mock D-Bus fixture tests for the concrete zbus menu/actions transports, then implement `org.gtk.Actions.Changed` and menu-change subscriptions with safe teardown. The `Activate`/`SetState` methods are implemented and CI-verified; `Changed` subscription and payload decoder are implemented with unit tests. Do not claim runtime support until tested against real GTK apps on Linux.
+- **Next recommended task:** Connect the tested DBusMenu property-delta applier to a cache coordinator, add full-layout refresh handling for `LayoutUpdated`, and introduce mock D-Bus service fixtures. GTK and DBusMenu transports are CI-verified only; do not claim runtime support until tested against real applications on Linux.
 
 ## Handoff note (update before pausing)
 - **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
@@ -189,3 +189,4 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 | 2026-12-02 | ChatGPT-assisted implementation | Fixed DBusMenu child-variant decoding by converting the D-Bus `Structure` fields individually and iterating the `a{sv}` `Dict`; unwrapped property variants before decoding scalar values | CI run 46821943036 PASS (format, Clippy, tests, docs) for the preceding decoder; CI run 46821981409 passed all stages (format, Clippy, tests, docs) for the final property-variant unwrapping | `17ebcb6`, `7015a50` | Awaiting full CI |
 
 | 2026-12-02 | ChatGPT-assisted implementation | Verified the DBusMenu transport's recursive variant decoding and scalar property unwrapping | CI run 46821981409 PASS: format, Clippy, tests, docs | `7015a50` | CI verified; live D-Bus fixture/runtime test pending |
+\n| 2026-12-02 | ChatGPT-assisted implementation | Added recursive DBusMenu `ItemsPropertiesUpdated` cache-delta application: merge changed properties, remove deleted keys, count unknown node IDs without synthesizing menu entries; added nested update/removal and invalid-payload/unknown-node tests | CI validation pending for commit `5a3efba`; no live D-Bus fixture/runtime integration yet | `5a3efba` | In progress pending CI |\n
