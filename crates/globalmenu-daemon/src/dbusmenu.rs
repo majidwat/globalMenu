@@ -177,6 +177,9 @@ impl DbusMenuProvider {
                             endpoint.object_path.clone(),
                         ) {
                             Ok(transport) => {
+                                if thread_stop.load(Ordering::Acquire) {
+                                    break;
+                                }
                                 if let Ok(mut active) = thread_connection.lock() {
                                     *active = Some(transport.connection_handle());
                                 }
@@ -496,6 +499,19 @@ mod tests {
                 .as_deref(),
             Some("org.example.App")
         );
+    }
+
+    #[test]
+    fn signal_monitors_stop_and_join_cleanly() {
+        let provider = DbusMenuProvider::new();
+        provider
+            .register_application_endpoint("org.example.App", endpoint())
+            .unwrap();
+        let monitors = provider
+            .start_signal_monitors(Arc::new(|_, _| {}))
+            .unwrap();
+        thread::sleep(Duration::from_millis(50));
+        drop(monitors);
     }
 
     #[test]
