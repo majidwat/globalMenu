@@ -17,6 +17,7 @@ cleanup() {
   if [[ -n "$office_pid" ]]; then
     kill "$office_pid" 2>/dev/null || true
   fi
+  pkill -f -- "$tmp/profile" 2>/dev/null || true
   if [[ -n "$registrar_pid" ]]; then
     kill "$registrar_pid" 2>/dev/null || true
   fi
@@ -41,9 +42,6 @@ xid=""
 for _ in $(seq 1 60); do
   xid="$(xwininfo -root -tree 2>/dev/null | awk '$1 ~ /^0x[[:xdigit:]]+$/ && tolower($0) ~ /libreoffice/ { print $1; exit }')"
   if [[ -n "$xid" ]]; then
-    break
-  fi
-  if ! kill -0 "$office_pid" 2>/dev/null; then
     break
   fi
   sleep 1
