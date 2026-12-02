@@ -10,6 +10,7 @@ use globalmenu_core::identity::{
 };
 use serde::Deserialize;
 use std::{
+    collections::BTreeMap,
     io::{Read, Write},
     os::unix::{fs::FileTypeExt, net::UnixStream},
     path::{Component, Path, PathBuf},
@@ -74,6 +75,20 @@ fn run_command_with_timeout(program: &str, args: &[&str], timeout: Duration) -> 
             }
         }
     }
+}
+
+fn parse_xprop_string_properties(output: &str) -> BTreeMap<String, String> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let (name, value) = line.split_once('=')?;
+            let name = name.split('(').next()?.trim();
+            let value = value.trim();
+            let value = value.strip_prefix('"')?.strip_suffix('"')?;
+            (!name.is_empty() && !value.is_empty())
+                .then(|| (name.to_owned(), value.replace("\\\"", "\"").replace("\\\\", "\\")))
+        })
+        .collect()
 }
 
 fn parse_xprop_window_id(output: &str) -> Option<u32> {
@@ -215,6 +230,39 @@ impl HyprlandWindowTracker {
         };
         let pid = parse_xprop_pid(&String::from_utf8_lossy(&pid_output.stdout));
         Ok((pid == Some(client.pid)).then_some(window_id))
+    }
+
+    /// Read GTK's documented X11 window properties for a PID-verified XWayland window.
+    ///
+    /// GTK exports its application/action/menu object paths as window properties.
+    /// This deliberately returns no data for native Wayland windows without an XID.
+    pub fn x11_window_properties(
+        &self,
+        window: &WindowAssociation,
+    ) -> Result<Option<BTreeMap<String, String>>, WindowTrackerError> {
+        let Some(xid) = self.x11_window_id(window)? else {
+            return Ok(None);
+        };
+        let window_arg = format!("0x{xid:x}");
+        let properties = [
+            "_GTK_APPLICATION_ID",
+            "_GTK_UNIQUE_BUS_NAME",
+            "_GTK_APPLICATION_OBJECT_PATH",
+            "_GTK_APP_MENU_OBJECT_PATH",
+            "_GTK_MENUBAR_OBJECT_PATH",
+            "_GTK_WINDOW_OBJECT_PATH",
+        ];
+        let mut args = vec!["-id", window_arg.as_str()];
+        args.extend(properties);
+        let Some(output) = run_command_with_timeout(
+            "xprop",
+            &args,
+            Duration::from_millis(750),
+        ) else {
+            return Ok(None);
+        };
+        let decoded = parse_xprop_string_properties(&String::from_utf8_lossy(&output.stdout));
+        Ok((!decoded.is_empty()).then_some(decoded))
     }
 
     /// Return the sibling Hyprland event socket path.
