@@ -62,6 +62,84 @@ impl Drop for SignalMonitor {
     }
 }
 
+fn spawn_signal_monitor(
+    key: String,
+    endpoint: DbusMenuEndpoint,
+    on_signal: Arc<dyn Fn(String, DbusMenuSignal) + Send + Sync>,
+) -> Result<SignalMonitor, String> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let connection = Arc::new(Mutex::new(None));
+    let thread_stop = Arc::clone(&stop);
+    let thread_connection = Arc::clone(&connection);
+    let thread_name = format!("dbusmenu-{}", key.replace(':', "-"));
+    let monitor_thread = thread::Builder::new()
+        .name(thread_name)
+        .spawn(move || {
+            let mut retry_delay = Duration::from_secs(2);
+            loop {
+                if thread_stop.load(Ordering::Acquire) {
+                    break;
+                }
+                let mut stream_connected = false;
+                match ZbusDbusMenuTransport::session(
+                    endpoint.destination.clone(),
+                    endpoint.object_path.clone(),
+                ) {
+                    Ok(transport) => {
+                        if thread_stop.load(Ordering::Acquire) {
+                            break;
+                        }
+                        if let Ok(mut active) = thread_connection.lock() {
+                            *active = Some(transport.connection_handle());
+                        }
+                        match transport.receive_all_signals() {
+                            Ok(signals) => {
+                                stream_connected = true;
+                                retry_delay = Duration::from_secs(2);
+                                for message in signals {
+                                    if thread_stop.load(Ordering::Acquire) {
+                                        break;
+                                    }
+                                    match decode_signal(&message) {
+                                        Ok(Some(signal)) => on_signal(key.clone(), signal),
+                                        Ok(None) => {}
+                                        Err(error) => {
+                                            eprintln!("DBusMenu signal decode failed for {key}: {error}");
+                                        }
+                                    }
+                                }
+                            }
+                            Err(error) => {
+                                eprintln!("DBusMenu signal subscription failed for {key}: {error}");
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("DBusMenu signal connection failed for {key}: {error}");
+                    }
+                }
+                if let Ok(mut active) = thread_connection.lock() {
+                    active.take();
+                }
+                if thread_stop.load(Ordering::Acquire) {
+                    break;
+                }
+                if stream_connected {
+                    thread::park_timeout(Duration::from_secs(1));
+                } else {
+                    thread::park_timeout(retry_delay);
+                    retry_delay = retry_delay.saturating_mul(2).min(Duration::from_secs(30));
+                }
+            }
+        })
+        .map_err(|error| error.to_string())?;
+    Ok(SignalMonitor {
+        stop,
+        connection,
+        thread: Some(monitor_thread),
+    })
+}
+
 #[derive(Default)]
 pub struct DbusMenuProvider {
     endpoints: RwLock<HashMap<String, DbusMenuEndpoint>>,
@@ -156,84 +234,27 @@ impl DbusMenuProvider {
             .iter()
             .map(|(key, endpoint)| (key.clone(), endpoint.clone()))
             .collect::<Vec<_>>();
-        let mut monitors = Vec::with_capacity(endpoints.len());
+        endpoints
+            .into_iter()
+            .map(|(key, endpoint)| spawn_signal_monitor(key, endpoint, Arc::clone(&on_signal)))
+            .collect()
+    }
 
-        for (key, endpoint) in endpoints {
-            let on_signal = Arc::clone(&on_signal);
-            let stop = Arc::new(AtomicBool::new(false));
-            let connection = Arc::new(Mutex::new(None));
-            let thread_stop = Arc::clone(&stop);
-            let thread_connection = Arc::clone(&connection);
-            let thread_name = format!("dbusmenu-{}", key.replace(':', "-"));
-            let monitor_thread = thread::Builder::new()
-                .name(thread_name)
-                .spawn(move || {
-                    let mut retry_delay = Duration::from_secs(2);
-                    loop {
-                        if thread_stop.load(Ordering::Acquire) {
-                            break;
-                        }
-                        let mut stream_connected = false;
-                        match ZbusDbusMenuTransport::session(
-                            endpoint.destination.clone(),
-                            endpoint.object_path.clone(),
-                        ) {
-                            Ok(transport) => {
-                                if thread_stop.load(Ordering::Acquire) {
-                                    break;
-                                }
-                                if let Ok(mut active) = thread_connection.lock() {
-                                    *active = Some(transport.connection_handle());
-                                }
-                                match transport.receive_all_signals() {
-                                    Ok(signals) => {
-                                        stream_connected = true;
-                                        retry_delay = Duration::from_secs(2);
-                                        for message in signals {
-                                            if thread_stop.load(Ordering::Acquire) {
-                                                break;
-                                            }
-                                            match decode_signal(&message) {
-                                                Ok(Some(signal)) => on_signal(key.clone(), signal),
-                                                Ok(None) => {}
-                                                Err(error) => {
-                                                    eprintln!("DBusMenu signal decode failed for {key}: {error}");
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Err(error) => {
-                                        eprintln!("DBusMenu signal subscription failed for {key}: {error}");
-                                    }
-                                }
-                            }
-                            Err(error) => {
-                                eprintln!("DBusMenu signal connection failed for {key}: {error}");
-                            }
-                        }
-                        if let Ok(mut active) = thread_connection.lock() {
-                            active.take();
-                        }
-                        if thread_stop.load(Ordering::Acquire) {
-                            break;
-                        }
-                        if stream_connected {
-                            thread::park_timeout(Duration::from_secs(1));
-                        } else {
-                            thread::park_timeout(retry_delay);
-                            retry_delay =
-                                retry_delay.saturating_mul(2).min(Duration::from_secs(30));
-                        }
-                    }
-                })
-                .map_err(|error| error.to_string())?;
-            monitors.push(SignalMonitor {
-                stop,
-                connection,
-                thread: Some(monitor_thread),
-            });
-        }
-        Ok(monitors)
+    /// Start a monitor for one endpoint registered after daemon startup.
+    pub fn start_signal_monitor_for_window(
+        &self,
+        window_id: &str,
+        on_signal: Arc<dyn Fn(String, DbusMenuSignal) + Send + Sync>,
+    ) -> Result<Option<SignalMonitor>, String> {
+        let endpoint = self
+            .endpoints
+            .read()
+            .map_err(|_| "DBusMenu endpoint registry lock is poisoned".to_owned())?
+            .get(window_id)
+            .cloned();
+        endpoint
+            .map(|endpoint| spawn_signal_monitor(window_id.to_owned(), endpoint, on_signal))
+            .transpose()
     }
 
     pub fn endpoint_count(&self) -> Result<usize, String> {
