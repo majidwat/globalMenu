@@ -44,7 +44,9 @@ fn valid_bus_name(name: &str) -> bool {
     }
     parts.iter().all(|part| {
         let mut chars = part.chars();
-        let Some(first) = chars.next() else { return false };
+        let Some(first) = chars.next() else {
+            return false;
+        };
         (unique || first.is_ascii_alphabetic() || first == '_')
             && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
             && (first.is_ascii_alphanumeric() || first == '_' || first == '-')
