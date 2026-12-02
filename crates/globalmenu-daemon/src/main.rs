@@ -231,7 +231,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                             windows
                                 .into_iter()
                                 .find(|window| window.window.value == address)
-                    });
+                        });
                     if let Some(window) = window.as_mut() {
                         window.focused = true;
                         let existing_gtk_key =
@@ -357,21 +357,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     let event_window = window.and_then(|window| serde_json::to_value(window).ok());
                     handler.publish_event(IpcEvent::FocusChanged {
                         window: event_window,
-                });
-            }
-            HyprlandEvent::WindowClosed(window_id) => {
-                if let Ok(mut monitors) = dynamic_gtk_monitors_for_events.lock()
-                    && monitors.remove(&window_id).is_some()
-                {
-                    let _ = gtk_for_discovery.unregister_endpoint(&window_id);
+                    });
                 }
-                if let Ok(mut monitors) = dynamic_monitors.lock()
-                    && monitors.remove(&window_id).is_some()
-                {
-                    let _ = dbusmenu.unregister_endpoint(&window_id);
+                HyprlandEvent::WindowClosed(window_id) => {
+                    if let Ok(mut monitors) = dynamic_gtk_monitors_for_events.lock()
+                        && monitors.remove(&window_id).is_some()
+                    {
+                        let _ = gtk_for_discovery.unregister_endpoint(&window_id);
+                    }
+                    if let Ok(mut monitors) = dynamic_monitors.lock()
+                        && monitors.remove(&window_id).is_some()
+                    {
+                        let _ = dbusmenu.unregister_endpoint(&window_id);
+                    }
+                    handler.publish_event(IpcEvent::WindowClosed { window_id });
                 }
-                handler.publish_event(IpcEvent::WindowClosed { window_id });
-            }
         });
         if let Some(address) = initial_focus {
             event_handler(HyprlandEvent::ActiveWindowChanged(address));
