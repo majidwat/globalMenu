@@ -25,10 +25,10 @@ pub fn validate_gtk_endpoints(
 ) -> Result<(), String> {
     validate_dbus_endpoint(menu_destination, menu_object_path)?;
     validate_dbus_endpoint(actions_destination, app_actions_object_path)?;
-    if let Some(path) = window_actions_object_path {
-        if !valid_object_path(path) {
-            return Err(format!("invalid GTK window actions object path: {path:?}"));
-        }
+    if let Some(path) = window_actions_object_path
+        && !valid_object_path(path)
+    {
+        return Err(format!("invalid GTK window actions object path: {path:?}"));
     }
     Ok(())
 }
