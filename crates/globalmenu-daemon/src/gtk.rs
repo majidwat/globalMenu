@@ -365,12 +365,14 @@ impl GtkProvider {
                                                                 )
                                                             })
                                                             .and_then(|()| {
-                                                                Self::end_unlinked_groups(
+                                                                let required = Self::end_unlinked_groups(
                                                                     &mut transport,
-                                                                    &mut updated,
+                                                                    &updated,
                                                                     root_group,
                                                                     &mut started,
-                                                                )
+                                                                )?;
+                                                                updated.retain(|menu| required.contains(&menu.group));
+                                                                Ok(())
                                                             })
                                                             .is_ok();
                                                             if !applied {
@@ -552,10 +554,10 @@ impl GtkProvider {
 
     fn end_unlinked_groups<T>(
         transport: &mut T,
-        menus: &mut Vec<GtkWireMenu>,
+        menus: &[GtkWireMenu],
         root_group: u32,
         started: &mut BTreeSet<u32>,
-    ) -> Result<(), String>
+    ) -> Result<BTreeSet<u32>, String>
     where
         T: GtkMenuTransport,
         T::Error: std::fmt::Display,
@@ -587,9 +589,8 @@ impl GtkProvider {
             for group in &obsolete {
                 started.remove(group);
             }
-            menus.retain(|menu| required.contains(&menu.group));
         }
-        Ok(())
+        Ok(required)
     }
 
     fn find_entry<'a>(entries: &'a [GtkMenuEntry], item_id: &str) -> Option<&'a GtkMenuEntry> {
@@ -1682,10 +1683,13 @@ mod tests {
             },
         ];
 
-        GtkProvider::end_unlinked_groups(&mut transport, &mut menus, 0, &mut started).unwrap();
+        let required =
+            GtkProvider::end_unlinked_groups(&mut transport, &menus, 0, &mut started).unwrap();
+        menus.retain(|menu| required.contains(&menu.group));
 
         assert_eq!(transport.ended, vec![vec![2, 3]]);
         assert_eq!(started, BTreeSet::from([0]));
+        assert_eq!(required, BTreeSet::from([0]));
         assert_eq!(menus.len(), 1);
         assert_eq!(menus[0].group, 0);
     }
