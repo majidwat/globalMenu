@@ -374,7 +374,6 @@ dependencies = [
 name = "globalmenu-atspi-probe"
 version = "0.1.0"
 dependencies = [
- "atspi",
  "serde",
  "serde_json",
  "tokio",
@@ -398,7 +397,6 @@ dependencies = [
  "globalmenu-gtk-provider",
  "globalmenu-ipc",
  "atspi",
- "globalmenu-atspi-probe",
  "serde",
  "serde_json",
  "tokio",
