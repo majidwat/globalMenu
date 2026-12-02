@@ -225,9 +225,7 @@ fn decode_attribute(name: &str, value: OwnedValue) -> Option<GtkAttribute> {
     if let Ok(value) = bool::try_from(value.clone()) {
         return Some(GtkAttribute::Bool(value));
     }
-    serde_json::to_value(value)
-        .ok()
-        .map(GtkAttribute::Json)
+    serde_json::to_value(value).ok().map(GtkAttribute::Json)
 }
 
 #[cfg(test)]
