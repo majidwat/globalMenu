@@ -111,18 +111,15 @@ impl GtkProvider {
         )
         .map_err(|error| Self::error(ProviderErrorKind::Unavailable, error.to_string()))?;
 
-        let result = Self::start_linked_groups(&mut transport, endpoint.root_group);
-        let started_groups = result
-            .as_ref()
-            .map(|(_, groups)| groups.iter().copied().collect::<Vec<_>>())
-            .unwrap_or_default();
-        let end_result = if started_groups.is_empty() {
+        let (result, started) = Self::start_linked_groups(&mut transport, endpoint.root_group);
+        let groups = started.into_iter().collect::<Vec<_>>();
+        let end_result = if groups.is_empty() {
             Ok(())
         } else {
-            transport.end(&started_groups)
+            transport.end(&groups)
         };
 
-        let (menus, _) = result
+        let menus = result
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
         end_result
             .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
@@ -132,7 +129,7 @@ impl GtkProvider {
     fn start_linked_groups<T>(
         transport: &mut T,
         root_group: u32,
-    ) -> Result<(Vec<GtkWireMenu>, BTreeSet<u32>), T::Error>
+    ) -> (Result<Vec<GtkWireMenu>, T::Error>, BTreeSet<u32>)
     where
         T: GtkMenuTransport,
         T::Error: std::fmt::Display,
@@ -143,10 +140,14 @@ impl GtkProvider {
         let mut menus = Vec::new();
 
         while let Some(group) = queue.pop_front() {
-            if !started.insert(group) {
+            if started.contains(&group) {
                 continue;
             }
-            let records = transport.start(&[group])?;
+            let records = match transport.start(&[group]) {
+                Ok(records) => records,
+                Err(error) => return (Err(error), started),
+            };
+            started.insert(group);
             for menu in &records {
                 for item in &menu.items {
                     for attribute in item.attributes.values() {
@@ -164,7 +165,7 @@ impl GtkProvider {
                 }
             }
         }
-        Ok((menus, started))
+        (Ok(menus), started)
     }
 
     fn action_metadata(
@@ -236,7 +237,7 @@ impl GtkProvider {
             endpoint.application_id.clone(),
             endpoint.application_name.clone(),
             &entries,
-            true,
+            endpoint.window_actions_object_path.is_some(),
         );
         snapshot.window = Some(WindowIdentity {
             tracker: window.window.tracker.clone(),
