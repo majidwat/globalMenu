@@ -321,7 +321,7 @@ mod tests {
         let mut reader = BufReader::new(read);
         let request = IpcEnvelope::request(IpcRequest::GetStatus);
         let mut bytes = serde_json::to_vec(&request).unwrap();
-        bytes.push(b'\\n');
+        bytes.push(b'\n');
         write.write_all(&bytes).await.unwrap();
         write.shutdown().await.unwrap();
 
