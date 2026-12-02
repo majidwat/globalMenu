@@ -95,12 +95,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     return;
                 };
                 for window in windows {
-                    if provider.endpoint_key(&window).ok().flatten().as_deref()
-                        == Some(endpoint_key.as_str())
-                    {
-                        if let Err(error) = handler.refresh_provider_window(&window, "dbusmenu") {
-                            eprintln!("DBusMenu event refresh failed: {error:?}");
+                    match provider.endpoint_key(&window) {
+                        Ok(Some(key)) if key == endpoint_key => {
+                            if let Err(error) =
+                                handler.refresh_provider_window(&window, "dbusmenu")
+                            {
+                                eprintln!("DBusMenu event refresh failed: {error:?}");
+                            }
                         }
+                        _ => {}
                     }
                 }
             }))
