@@ -11,11 +11,16 @@ use globalmenu_core::{
 };
 use globalmenu_dbusmenu_provider::{
     normalize_layout,
-    zbus_transport::{DbusMenuEvent, DbusMenuSignal, ZbusDbusMenuTransport, decode_signal},
+    zbus_transport::{
+        DbusMenuEvent, DbusMenuSignal, ZbusConnection, ZbusDbusMenuTransport, decode_signal,
+    },
 };
 use std::{
     collections::HashMap,
-    sync::{Arc, RwLock},
+    sync::{
+        Arc, Mutex, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::Duration,
 };
@@ -36,6 +41,28 @@ pub struct DbusMenuEndpoint {
 /// The endpoint table is intentionally injected; registrar discovery is a
 /// separate capability and is not inferred from window titles or process names.
 #[derive(Default)]
+/// A reconnecting DBusMenu signal monitor with explicit shutdown.
+pub struct SignalMonitor {
+    stop: Arc<AtomicBool>,
+    connection: Arc<Mutex<Option<ZbusConnection>>>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for SignalMonitor {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Ok(mut connection) = self.connection.lock() {
+            if let Some(connection) = connection.take() {
+                let _ = connection.close();
+            }
+        }
+        if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
+            let _ = thread.join();
+        }
+    }
+}
+
 pub struct DbusMenuProvider {
     endpoints: RwLock<HashMap<String, DbusMenuEndpoint>>,
 }
@@ -119,7 +146,7 @@ impl DbusMenuProvider {
     pub fn start_signal_monitors(
         &self,
         on_signal: Arc<dyn Fn(String, DbusMenuSignal) + Send + Sync>,
-    ) -> Result<Vec<thread::JoinHandle<()>>, String> {
+    ) -> Result<Vec<SignalMonitor>, String> {
         let endpoints = self
             .endpoints
             .read()
@@ -131,50 +158,75 @@ impl DbusMenuProvider {
 
         for (key, endpoint) in endpoints {
             let on_signal = Arc::clone(&on_signal);
+            let stop = Arc::new(AtomicBool::new(false));
+            let connection = Arc::new(Mutex::new(None));
+            let thread_stop = Arc::clone(&stop);
+            let thread_connection = Arc::clone(&connection);
             let thread_name = format!("dbusmenu-{}", key.replace(':', "-"));
-            let monitor = thread::Builder::new()
+            let monitor_thread = thread::Builder::new()
                 .name(thread_name)
                 .spawn(move || {
                     let mut retry_delay = Duration::from_secs(2);
                     loop {
+                        if thread_stop.load(Ordering::Acquire) {
+                            break;
+                        }
                         let mut stream_connected = false;
                         match ZbusDbusMenuTransport::session(
                             endpoint.destination.clone(),
                             endpoint.object_path.clone(),
                         ) {
-                            Ok(transport) => match transport.receive_all_signals() {
-                                Ok(signals) => {
-                                    stream_connected = true;
-                                    retry_delay = Duration::from_secs(2);
-                                    for message in signals {
-                                        match decode_signal(&message) {
-                                            Ok(Some(signal)) => on_signal(key.clone(), signal),
-                                            Ok(None) => {}
-                                            Err(error) => {
-                                                eprintln!("DBusMenu signal decode failed for {key}: {error}");
+                            Ok(transport) => {
+                                if let Ok(mut active) = thread_connection.lock() {
+                                    *active = Some(transport.connection_handle());
+                                }
+                                match transport.receive_all_signals() {
+                                    Ok(signals) => {
+                                        stream_connected = true;
+                                        retry_delay = Duration::from_secs(2);
+                                        for message in signals {
+                                            if thread_stop.load(Ordering::Acquire) {
+                                                break;
+                                            }
+                                            match decode_signal(&message) {
+                                                Ok(Some(signal)) => on_signal(key.clone(), signal),
+                                                Ok(None) => {}
+                                                Err(error) => {
+                                                    eprintln!("DBusMenu signal decode failed for {key}: {error}");
+                                                }
                                             }
                                         }
                                     }
+                                    Err(error) => {
+                                        eprintln!("DBusMenu signal subscription failed for {key}: {error}");
+                                    }
                                 }
-                                Err(error) => {
-                                    eprintln!("DBusMenu signal subscription failed for {key}: {error}");
-                                }
-                            },
+                            }
                             Err(error) => {
                                 eprintln!("DBusMenu signal connection failed for {key}: {error}");
                             }
                         }
-
+                        if let Ok(mut active) = thread_connection.lock() {
+                            active.take();
+                        }
+                        if thread_stop.load(Ordering::Acquire) {
+                            break;
+                        }
                         if stream_connected {
-                            thread::sleep(Duration::from_secs(1));
+                            thread::park_timeout(Duration::from_secs(1));
                         } else {
-                            thread::sleep(retry_delay);
-                            retry_delay = retry_delay.saturating_mul(2).min(Duration::from_secs(30));
+                            thread::park_timeout(retry_delay);
+                            retry_delay =
+                                retry_delay.saturating_mul(2).min(Duration::from_secs(30));
                         }
                     }
                 })
                 .map_err(|error| error.to_string())?;
-            monitors.push(monitor);
+            monitors.push(SignalMonitor {
+                stop,
+                connection,
+                thread: Some(monitor_thread),
+            });
         }
         Ok(monitors)
     }
