@@ -5,6 +5,9 @@ use globalmenu_dbusmenu_provider::zbus_transport::{DbusMenuEvent, ZbusDbusMenuTr
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::OwnedValue;
 
+type MockNode = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
+type MockLayout = (u32, MockNode);
+
 #[derive(Clone, Default)]
 struct Calls {
     about_to_show: Arc<Mutex<Vec<i32>>>,
@@ -23,7 +26,7 @@ impl MockDbusMenu {
         _recursion_depth: i32,
         _property_names: Vec<String>,
         _known_revision: u32,
-    ) -> (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)) {
+    ) -> MockLayout {
         (17, (0, HashMap::new(), Vec::new()))
     }
 
