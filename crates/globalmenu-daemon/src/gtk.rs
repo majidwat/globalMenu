@@ -188,6 +188,7 @@ impl GtkProvider {
                 let thread_stop = Arc::clone(&stop);
                 let thread_connection = Arc::clone(&connection);
                 let thread_name = format!("gtk-actions-{}-{group_name}", key.replace(':', "-"));
+                let callback_key = key.clone();
                 let monitor_thread = thread::Builder::new()
                     .name(thread_name)
                     .spawn(move || {
@@ -217,9 +218,9 @@ impl GtkProvider {
                                                     break;
                                                 }
                                                 match decode_changed(&message) {
-                                                    Ok(_) => on_changed(key.clone()),
+                                                    Ok(_) => on_changed(callback_key.clone()),
                                                     Err(error) => {
-                                                        eprintln!("GTK action signal decode failed for {key}: {error}");
+                                                        eprintln!("GTK action signal decode failed for {callback_key}: {error}");
                                                     }
                                                 }
                                             }
@@ -264,6 +265,7 @@ impl GtkProvider {
             let thread_stop = Arc::clone(&stop);
             let thread_connection = Arc::clone(&connection);
             let thread_name = format!("gtk-menus-{}", key.replace(':', "-"));
+            let callback_key = key.clone();
             let monitor_thread = thread::Builder::new()
                 .name(thread_name)
                 .spawn(move || {
@@ -293,9 +295,9 @@ impl GtkProvider {
                                                 break;
                                             }
                                             match decode_menu_changed(&message) {
-                                                Ok(_changes) => on_changed(key.clone()),
+                                                Ok(_changes) => on_changed(callback_key.clone()),
                                                 Err(error) => {
-                                                    eprintln!("GTK menu signal decode failed for {key}: {error}");
+                                                    eprintln!("GTK menu signal decode failed for {callback_key}: {error}");
                                                 }
                                             }
                                         }
