@@ -5,6 +5,7 @@
 //! returned as explicit errors rather than fabricated menus or actions.
 
 pub mod dbusmenu;
+pub mod gtk;
 
 use globalmenu_core::{
     ActionRef, MenuItem, MenuItemKind, MenuSnapshot,
