@@ -85,6 +85,10 @@ impl GtkProvider {
         if application_id.trim().is_empty() {
             return Err("application ID must not be empty".into());
         }
+        let mut endpoint = endpoint;
+        if endpoint.application_id.is_none() {
+            endpoint.application_id = Some(application_id.clone());
+        }
         self.register_endpoint(format!("app:{application_id}"), endpoint)
     }
 
