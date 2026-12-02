@@ -81,12 +81,12 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [ ] Record tested versions, commands, results, and known gaps.
 
 ### Phase 4 — DBusMenu provider
-- [/] Implement service discovery and protocol negotiation as applicable. **Progress:** created `globalmenu-dbusmenu-provider` workspace crate and started a transport-independent layout normalizer; D-Bus service discovery/transport and protocol fixture validation remain pending.
-- [ ] Implement layout retrieval and properties.
+- [/] Implement service discovery and protocol negotiation as applicable. **Progress:** new `globalmenu-dbusmenu-provider` crate normalizes decoded DBusMenu trees into the shared model; nested submenu/action/separator, label mnemonic escaping, enabled/visible, shortcut, checkmark/radio state, and completeness/revision metadata have unit tests. Session-bus service discovery and concrete zbus transport remain pending.
+- [/] Implement layout retrieval and properties. **Progress:** pure normalizer handles a decoded layout tree; concrete `GetLayout` / `GetGroupProperties` transport and `OwnedValue` decoding remain pending.
 - [ ] Implement `AboutToShow` / `AboutToShowGroup` lifecycle.
 - [ ] Implement `Event` activation with appropriate payloads.
 - [ ] Implement layout/property update signals.
-- [ ] Preserve icon, shortcut, toggle/radio, enabled/visible states.
+- [/] Preserve icon, shortcut, toggle/radio, enabled/visible states. **Progress:** shortcut, toggle/radio, enabled/visible and mnemonic labels are normalized; icon decoding and icon serialization remain pending.
 - [ ] Add mock protocol tests and real-app tests where available.
 
 ### Phase 5 — AT-SPI provider
@@ -158,7 +158,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 ## Active work / blockers
 - **Active tasks:** Add mock D-Bus fixture tests for GTK `Activate`/`SetState`, `org.gtk.Actions.Changed`, and `org.gtk.Menus` Start/End; wire GTK metadata merge into a discovery coordinator; implement DBusMenu layout normalization, service discovery, activation, and update events; native AT-SPI role/action/state extraction and events; structured logging setup/resource cleanup; DBusMenu provider; window tracking; IPC transport; Noctalia frontend.
 - **Blockers:** No code or test environment has been set up in the remote repository yet. This is not a blocker to continued research.
-- **Next recommended task:** Add mock D-Bus fixture tests for the concrete zbus menu/actions transports, then implement `org.gtk.Actions.Changed` and menu-change subscriptions with safe teardown. The `Activate`/`SetState` methods are implemented and CI-verified; do not claim runtime support until tested against real GTK apps on Linux.
+- **Next recommended task:** Add mock D-Bus fixture tests for the concrete zbus menu/actions transports, then implement `org.gtk.Actions.Changed` and menu-change subscriptions with safe teardown. The `Activate`/`SetState` methods are implemented and CI-verified; `Changed` subscription and payload decoder are implemented with unit tests. Do not claim runtime support until tested against real GTK apps on Linux.
 
 ## Handoff note (update before pausing)
 - **Completed:** Repository inspection; protocol research; app/window identity and IPC v1 contracts (CI verified).
@@ -179,3 +179,5 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 | 2026-12-02 | ChatGPT-assisted implementation | Added unit tests for `org.gtk.Actions.Changed` payload decoding (removed action names, enabled-state changes, and refreshed descriptions); corrected README status | CI run 46812631899 PASS for signal subscription; new test commit and ledger/docs commits trigger fresh CI | `67d99a6` | Awaiting CI |
 
 | 2026-12-02 | ChatGPT-assisted implementation | Started Phase 4: added `globalmenu-dbusmenu-provider` to the Rust workspace; layout normalization is next | GTK signal decoder test CI had a formatting-only failure; corrected in commit `8f86721`, fresh CI pending | `8f86721` | In progress |
+
+| 2026-12-02 | ChatGPT-assisted implementation | Added DBusMenu normalizer crate with nested tree conversion, separator/submenu/action classification, mnemonic decoding, enabled/visible flags, shortcuts, check/radio state, revision/provenance metadata, and four unit tests; README updated | GitHub Actions validation pending for workspace and normalizer | `1208bb3`, `71c8a1e` | Awaiting CI |
