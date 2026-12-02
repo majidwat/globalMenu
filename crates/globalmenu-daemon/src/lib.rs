@@ -4,7 +4,6 @@
 //! DBusMenu adapters and optionally a Hyprland tracker. Missing capabilities are
 //! returned as explicit errors rather than fabricated menus or actions.
 
-pub mod atspi;
 pub mod config;
 pub mod dbusmenu;
 pub mod endpoint;
