@@ -341,6 +341,10 @@ mod tests {
     fn serde_round_trip_preserves_toggle_and_action_target() {
         let mut item = action_item("save", "Save");
         item.toggle = ToggleState::Check { checked: true };
+        item.icon = Some(MenuIcon {
+            name: Some("document-save".into()),
+            data: Some(vec![137, 80, 78, 71]),
+        });
         item.action.as_mut().unwrap().target = Some(serde_json::json!({"format": "native"}));
         let snapshot = MenuSnapshot {
             schema_version: MODEL_SCHEMA_VERSION,
