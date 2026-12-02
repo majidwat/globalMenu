@@ -14,6 +14,13 @@ local function responseSnapshot(response)
   return nil
 end
 
+local function responseError(response)
+  if response and response.result == "error" and response.data then
+    return response.data.message or response.data.code or "Global Menu request failed."
+  end
+  return nil
+end
+
 local function runClient(args, onSuccess)
   local accepted = noctalia.runAsync(args, function(result)
     if result.exitCode ~= 0 then
@@ -153,15 +160,19 @@ render = function()
   local menuResponse = snapshot and snapshot.menu
   local menu = responseSnapshot(menuResponse)
   local window = snapshot and snapshot.window
+  local focusedWindow = window and window.window ~= nil and window or nil
+  local daemonError = errorMessage
+    or responseError(window)
+    or responseError(menuResponse)
   local heading = "No focused application"
-  if window then
-    local app = window.application or {}
-    heading = app.name or app.app_id or app.value or window.title or "Active application"
+  if focusedWindow then
+    local app = focusedWindow.application or {}
+    heading = app.name or app.app_id or app.value or focusedWindow.title or "Active application"
   end
 
   local body = {}
-  if errorMessage and errorMessage ~= "" then
-    table.insert(body, ui.label({ text = errorMessage, color = "error" }))
+  if daemonError and daemonError ~= "" then
+    table.insert(body, ui.label({ text = daemonError, color = "error" }))
   elseif menu == nil then
     table.insert(body, ui.label({
       text = "No native menu is available for this window. The application may not export GTK or DBusMenu endpoints yet.",
@@ -183,7 +194,7 @@ render = function()
       ui.button({ glyph = "x", variant = "ghost", onClick = function() panel.close() end }),
     }),
     ui.label({
-      text = window and (window.title or (window.window and window.window.value) or "") or "Waiting for a focused window",
+      text = focusedWindow and (focusedWindow.title or (focusedWindow.window and focusedWindow.window.value) or "") or "Waiting for a focused window",
       color = "on_surface_variant",
     }),
     ui.separator({ orientation = "horizontal" }),
