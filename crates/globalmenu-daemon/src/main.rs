@@ -23,7 +23,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let server = UnixIpcServer::bind(&path)?;
     eprintln!("globalmenu-daemon listening on {}", path.display());
     server
-        .run_until(Arc::new(BootstrapHandler), async {
+        .run_until(Arc::new(BootstrapHandler::new()), async {
             if let Err(error) = tokio::signal::ctrl_c().await {
                 eprintln!("failed to listen for Ctrl-C: {error}");
             }
