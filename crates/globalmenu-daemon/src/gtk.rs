@@ -18,6 +18,7 @@ use globalmenu_gtk_provider::{
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
+    io::{Error as IoError, ErrorKind},
     sync::{
         Arc, Mutex, RwLock,
         atomic::{AtomicBool, Ordering},
@@ -1497,7 +1498,7 @@ mod tests {
 
         let replacement_label = ZValue::new("Devices".to_owned()).try_into_owned().unwrap();
         let submenu_link = ZValue::new((1_u32, 5_u32)).try_into_owned().unwrap();
-        let replacement_item = BTreeMap::from([
+        let replacement_item: BTreeMap<String, OwnedValue> = BTreeMap::from([
             ("label".into(), replacement_label),
             (":submenu".into(), submenu_link),
         ]);
