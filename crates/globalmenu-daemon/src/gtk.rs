@@ -497,6 +497,10 @@ impl GtkProvider {
             group
                 .set_boolean_state(name, open)
                 .map_err(|error| Self::error(ProviderErrorKind::Disconnected, error.to_string()))?;
+            self.menu_cache
+                .write()
+                .map_err(|_| Self::error(ProviderErrorKind::Internal, "GTK menu cache lock is poisoned"))?
+                .remove(&key);
         }
 
         self.fetch_snapshot(endpoint, window).map(Some)
@@ -864,7 +868,7 @@ impl MenuProvider for GtkProvider {
             ));
         }
         let endpoint = self.endpoint(window)?;
-        let snapshot = Self::fetch_snapshot(&endpoint, window)?;
+        let snapshot = self.fetch_snapshot(&endpoint, window)?;
         let item = Self::find_item(&snapshot.items, item_id).ok_or_else(|| {
             Self::error(
                 ProviderErrorKind::StaleTarget,
