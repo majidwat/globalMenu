@@ -353,7 +353,9 @@ impl HyprlandWindowTracker {
                     retry_delay = retry_delay.saturating_mul(2).min(Duration::from_secs(30));
                 }
             })
-            .map_err(|error| Self::error(format!("could not start Hyprland event monitor: {error}")))?;
+            .map_err(|error| {
+                Self::error(format!("could not start Hyprland event monitor: {error}"))
+            })?;
         Ok(HyprlandEventMonitor {
             stop,
             stream,
