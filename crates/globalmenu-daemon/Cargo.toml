@@ -8,6 +8,8 @@ description = "Bootstrap Global Menu daemon using the Unix IPC transport"
 
 [dependencies]
 globalmenu-core = { path = "../globalmenu-core" }
+globalmenu-dbusmenu-provider = { path = "../globalmenu-dbusmenu-provider" }
 globalmenu-ipc = { path = "../globalmenu-ipc" }
 serde_json.workspace = true
+zbus = { version = "5", features = ["blocking"] }
 tokio.workspace = true
