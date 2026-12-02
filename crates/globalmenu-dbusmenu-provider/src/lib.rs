@@ -7,8 +7,8 @@
 pub mod zbus_transport;
 
 use globalmenu_core::{
-    ActionRef, ApplicationIdentity, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuItem, MenuItemKind,
-    MenuProvenance, MenuSnapshot, MenuSource, ToggleState,
+    ActionRef, ApplicationIdentity, MODEL_SCHEMA_VERSION, MenuCompleteness, MenuIcon, MenuItem,
+    MenuItemKind, MenuProvenance, MenuSnapshot, MenuSource, ToggleState,
 };
 use serde_json::Value;
 
@@ -311,9 +311,29 @@ fn normalize_node(node: &DbusMenuNode) -> MenuItem {
         enabled: bool_property(properties, "enabled").unwrap_or(true),
         visible: bool_property(properties, "visible").unwrap_or(true),
         accelerator: shortcut_property(properties),
+        icon: menu_icon_property(properties),
         toggle,
         action,
         children: node.children.iter().map(normalize_node).collect(),
+    }
+}
+
+fn menu_icon_property(properties: &Value) -> Option<MenuIcon> {
+    let name = string_property(properties, "icon-name");
+    let data = properties
+        .get("icon-data")
+        .and_then(Value::as_array)
+        .filter(|bytes| !bytes.is_empty() && bytes.len() <= 256 * 1024)
+        .and_then(|bytes| {
+            bytes
+                .iter()
+                .map(|byte| byte.as_u64().and_then(|value| u8::try_from(value).ok()))
+                .collect::<Option<Vec<_>>>()
+        });
+    if name.is_none() && data.is_none() {
+        None
+    } else {
+        Some(MenuIcon { name, data })
     }
 }
 
