@@ -26,8 +26,8 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - `[!]` Blocked (explain below)
 
 ## Current project status
-- Overall status: **Bootstrap daemon, Unix IPC transport, core, and early GTK/DBusMenu adapters are CI-verified; provider integration, desktop runtime, compositor, and frontend phases remain in progress**
-- Current milestone: **Both DBusMenu and GTK MenuProvider adapters now connect manually verified endpoints to the daemon dispatcher; automatic discovery, compositor registration, and runtime validation remain pending**
+- Overall status: **Core, Unix IPC, daemon dispatcher, GTK/DBusMenu adapters, and Hyprland tracker are CI-verified; automatic endpoint discovery, live desktop integration, event fan-out, and Noctalia frontend remain in progress**
+- Current milestone: **Daemon startup registers GTK and DBusMenu providers and optionally attaches the Hyprland tracker; providers still need verified per-window endpoints and automatic discovery is not implemented**
 - Active agent: **ChatGPT-assisted implementation/documentation**
 - Last updated: **2026-12-02**
 
@@ -71,7 +71,7 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [x] Harden socket path and permissions. **Evidence:** owner-only `0600` mode, refusal to replace regular files/symlinks or active sockets, stale-socket recovery, and inode-checked cleanup; tests cover permissions, stale/active socket behavior, and replacement-file safety.
 - [x] Add bootstrap daemon executable and graceful socket shutdown. **Evidence:** `globalmenu-daemon` binds `$XDG_RUNTIME_DIR/globalmenu.sock` (or an explicit path), handles Ctrl-C, and reports empty provider status plus explicit errors instead of fabricating menus; `globalmenu-ipc::run_until` aborts client tasks and cleans up the socket. CI run 46824671689 passed format, Clippy, workspace tests, and docs.
 - [x] Implement provider registry and request dispatcher. **Evidence:** `DaemonHandler` supports thread-safe provider/window-tracker registration, status enumeration, focused-window lookup, provider menu discovery, snapshot validation/cache, native action routing by opaque provider ID, and submenu delegation; fake-provider tests verify status/menu/activation routing. CI run 46825653936 passed format, Clippy, workspace tests, and docs.
-- [/] Register concrete GTK/DBusMenu/AT-SPI providers and a compositor window tracker in the daemon executable. **Progress:** provider and tracker interfaces are injectable and tested, but the shipped executable still registers none; no native menus are yet exposed.
+- [/] Register concrete GTK/DBusMenu/AT-SPI providers and a compositor window tracker in the daemon executable. **Progress:** shipped executable now registers GTK and DBusMenu adapters and attempts Hyprland tracker initialization; provider endpoint registries remain empty until explicit endpoint registration/discovery. AT-SPI is still a diagnostic probe, not a provider. CI run 46828338463 passed format, Clippy, workspace tests, and docs for the registration/tracker code; runtime session test pending.
 - [x] Add unit tests for model validation and serialization edge cases. **Evidence:** four test cases in `globalmenu-core`; `cargo test --workspace` passed in GitHub Actions.
 - [x] Verify `cargo fmt --check`, `cargo clippy`, and `cargo test`. **Evidence:** GitHub Actions run 4 succeeded after correcting rustfmt findings; `cargo doc --workspace --no-deps` also passed. Run: https://github.com/majidwat/globalMenu/actions/runs/46718300068.
 
@@ -108,12 +108,12 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - [ ] Test against real GTK/Qt apps and document provider limitations.
 
 ### Phase 6 — Window tracking
-- [ ] Implement window tracker interface independent of compositor.
-- [ ] Implement Hyprland adapter and active-window/focus tracking.
-- [ ] Connect focused application/window to menu provider selection.
+- [x] Implement window tracker interface independent of compositor. **Evidence:** `globalmenu-core::identity::WindowTracker` is backend-independent and covered by core tests.
+- [x] Implement Hyprland adapter and active-window/focus tracking. **Evidence:** `crates/globalmenu-daemon/src/hyprland.rs` queries `j/activewindow` and `j/clients`, maps window address/class/PID/title, filters unmapped windows, and marks focus; fixture tests cover focus and invalid JSON. CI run 46828338463 passed format, Clippy, tests, and docs. Live Hyprland session validation pending.
+- [/] Connect focused application/window to menu provider selection. **Progress:** daemon dispatcher resolves requested window IDs through the registered tracker and passes associations to providers; automatic endpoint discovery and focus-change event fan-out remain pending.
 - [ ] Investigate niri and Sway adapters; implement only verified capabilities.
-- [ ] Test focus changes, stale IDs, application exits, and recovery.
-- [ ] Document compositor compatibility and limitations.
+- [ ] Test focus changes, stale IDs, application exits, and recovery in a live compositor session.
+- [/] Document compositor compatibility and limitations. **Progress:** research matrix and `docs/research/compositor-ipc-survey.md` document protocol limitations; update matrix after runtime tests.
 
 ### Phase 7 — Noctalia frontend integration
 - [ ] Implement IPC client using documented protocol.
@@ -167,16 +167,16 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 ## Active work / blockers
 - **Active tasks:** automatic DBusMenu registrar discovery/endpoint registration; concrete GTK provider adapter and compositor tracker; event broadcast; D-Bus fixture tests and live GTK/DBusMenu validation; connect DBusMenu property deltas and layout invalidations to a cache coordinator; implement registrar/service discovery and safe activation routing; wire GTK menu/actions discovery; native AT-SPI role/action/state extraction and events; structured logging/resource cleanup; compositor window tracking, provider arbitration, and Noctalia frontend.
 - **Blockers:** No Linux Wayland/AT-SPI desktop session is available in this implementation environment, so live application, compositor, registrar, and Noctalia integration tests cannot yet be claimed. Mock D-Bus fixtures are also not implemented.
-- **Next recommended task:** Implement automatic DBusMenu/GTK endpoint discovery and a real compositor WindowTracker, then connect Changed/LayoutUpdated signals to caches. Add D-Bus fixtures and event fan-out before claiming runtime support. GTK and DBusMenu transports remain CI-verified only; do not claim runtime support until tested against real applications on Linux.
+- **Next recommended task:** implement D-Bus mock fixtures and automatic endpoint discovery (starting with a verified registrar path where supported), then wire Changed/LayoutUpdated signals into live caches. Add event fan-out and Noctalia IPC client/UI only after the backend discovery path is real. GTK/DBusMenu transports and Hyprland parsing are CI-verified only; do not claim desktop runtime support until tested against real applications on Linux.
 
 ## Handoff note (update before pausing)
-- **Completed:** Core menu/identity/IPC schemas; GTK and DBusMenu normalization/transports; DBusMenu cache and revision refresh model; manually bound DBusMenu and GTK daemon provider adapters; Unix socket IPC transport; bootstrap daemon/provider dispatcher; bounded AT-SPI diagnostic traversal.
-- **In progress:** Automatic DBusMenu/GTK endpoint discovery; compositor registration/event fan-out; signal-driven provider cache updates; live GTK/DBusMenu fixtures; live AT-SPI menu/action mapping; compositor focus tracking; Noctalia frontend.
+- **Completed:** Core menu/identity/IPC schemas; GTK and DBusMenu normalization/transports; DBusMenu cache and revision refresh model; GTK/DBusMenu daemon provider adapters; Unix socket IPC transport; daemon provider dispatcher; Hyprland tracker implementation and startup registration; bounded AT-SPI diagnostic traversal.
+- **In progress:** Automatic DBusMenu/GTK endpoint discovery; event fan-out and live signal-to-cache wiring; D-Bus fixtures; live GTK/DBusMenu/Hyprland validation; live AT-SPI menu/action mapping; Noctalia frontend.
 - **Files changed (latest):** workspace Cargo.toml; crates/globalmenu-daemon/; crates/globalmenu-ipc/; crates/globalmenu-dbusmenu-provider/; README, TASKS, and IPC contract documentation.
 - **Commands/tests and results:** GitHub Actions run 46826165103 PASS for bounded blocking-safe IPC and provider dispatch: format, Clippy, workspace tests, and docs. DBusMenu cache code CI run 46823110267 PASS. No local cargo/rust toolchain or Linux desktop runtime was used.
 - **Blockers:** Live GTK/DBusMenu/AT-SPI, compositor, and Noctalia integration tests require a Linux desktop session; mock D-Bus fixtures and daemon event broadcasting remain unimplemented.
-- **Next step:** Implement concrete DBusMenu/GTK adapters for MenuProvider, register a real compositor WindowTracker, and wire cache updates/event fan-out.
-- **Latest milestone:** DBusMenu and GTK MenuProvider adapters now bind verified endpoints per tracked window. GTK resolves linked groups and action metadata and safely activates only no-parameter actions; parameterized actions remain unsupported. Endpoint registration remains manual; the executable does not yet discover registrars or register a compositor tracker.
+- **Next step:** Implement mock D-Bus services/fixtures and automatic endpoint discovery, then connect provider update signals to cache/event fan-out.
+- **Latest milestone:** Daemon startup registers GTK and DBusMenu provider adapters and optionally attaches a Hyprland tracker. Hyprland reports window address, class, PID, title, and focus. Endpoint registration remains manual; automatic discovery is still absent. GTK only activates no-parameter actions.
 ## Update policy
 Whenever a task changes status, update its checkbox and append a row to the Work log. For completed tasks, add a short evidence note or link to a research/test document. Keep task status truthful and synchronized with the repository. This file must be the first project-progress document every incoming agent reads.
 
@@ -215,3 +215,6 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 | 2026-12-02 | ChatGPT-assisted implementation | Added DBusMenu MenuProvider adapter with per-window verified endpoint registry, native layout normalization, clicked-event activation, and AboutToShow submenu refresh | CI run 46826764557 PASS: format, Clippy, workspace tests, docs; endpoint registry unit test only, no live D-Bus/registrar test | `dbfb91b`, `99e4e84`, `b070be4`, `4c2f95e`, `cbb06e3`, `b84dbb7` | Adapter CI verified; registrar/runtime integration pending |
 
 | 2026-12-02 | ChatGPT-assisted implementation | Added GTK MenuProvider adapter with linked-group Start/End lifecycle, app/window DescribeAll metadata merge, conservative partial snapshots when window-action metadata is unavailable, no-parameter action routing, and full-graph submenu refresh | CI run 46827716594 PASS: format, Clippy, workspace tests, docs; no live GTK/D-Bus fixture or automatic discovery | `0fbadef`, `1abee98`, `eef651b`, `9c312b9`, `c227969`, `d478d3f`, `0799744` | Adapter CI verified; discovery/runtime integration pending |
+
+
+| 2026-12-02 | ChatGPT-assisted implementation | Added Hyprland IPC window tracker, registered GTK/DBusMenu adapters at daemon startup, and made Hyprland tracker initialization optional from session environment; fixed rustfmt and added the missing serde dependency | CI run 46828338463 PASS: format, Clippy, workspace tests, docs. Follow-up duplicate-dependency cleanup run pending; no live Hyprland/GTK/DBusMenu session test | `e1062065`, `a88788c`, `50907d4`, `fa2281a`, `50c3c96` | Code CI verified; live runtime and endpoint discovery pending |
