@@ -215,7 +215,6 @@ fn decode_wire_node(value: OwnedValue) -> TransportResult<WireNode> {
     let id = i32::try_from(OwnedValue::try_from(fields.remove(0))?)?;
     let properties =
         BTreeMap::<String, OwnedValue>::try_from(OwnedValue::try_from(fields.remove(0))?)?;
-    let children =
-        Vec::<OwnedValue>::try_from(OwnedValue::try_from(fields.remove(0))?)?;
+    let children = Vec::<OwnedValue>::try_from(OwnedValue::try_from(fields.remove(0))?)?;
     Ok((id, properties, children))
 }
