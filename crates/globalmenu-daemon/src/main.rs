@@ -239,7 +239,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let Ok(Some(focused)) = tracker.focused_window() else { return; };
             let Ok(windows) = tracker.windows() else { return; };
             if let Some(window) = windows.into_iter().find(|window| window.window == focused) {
-                if let Err(error) = handler.refresh_provider_window(&window, "atspi") {
+                if let Err(error) = handler.refresh_atspi_fallback_window(&window) {
                     eprintln!("AT-SPI event refresh failed: {error:?}");
                 }
             }
