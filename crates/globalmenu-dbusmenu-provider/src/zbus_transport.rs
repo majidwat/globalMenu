@@ -257,7 +257,6 @@ fn decode_wire_node(value: OwnedValue) -> TransportResult<WireNode> {
     Ok((id, properties, children))
 }
 
-
 #[cfg(test)]
 mod registrar_tests {
     use super::ZbusDbusMenuTransport;
