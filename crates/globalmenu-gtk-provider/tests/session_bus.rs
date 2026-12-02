@@ -91,7 +91,7 @@ struct MockGtkActions {
 #[zbus::interface(name = "org.gtk.Actions")]
 impl MockGtkActions {
     fn list(&self) -> Vec<String> {
-        vec!["quit".to_owned(), "toggle".to_owned()]
+        vec!["quit".to_owned(), "toggle".to_owned(), "open".to_owned()]
     }
 
     fn describe(&self, name: String) -> (bool, String, Vec<OwnedValue>) {
@@ -102,6 +102,7 @@ impl MockGtkActions {
                 String::new(),
                 vec![Value::new(false).try_into_owned().unwrap()],
             ),
+            "open" => (true, "s".to_owned(), Vec::new()),
             _ => (false, String::new(), Vec::new()),
         }
     }
@@ -110,6 +111,7 @@ impl MockGtkActions {
         BTreeMap::from([
             ("quit".to_owned(), self.describe("quit".to_owned())),
             ("toggle".to_owned(), self.describe("toggle".to_owned())),
+            ("open".to_owned(), self.describe("open".to_owned())),
         ])
     }
 
@@ -119,7 +121,11 @@ impl MockGtkActions {
         _parameters: Vec<OwnedValue>,
         _platform_data: BTreeMap<String, OwnedValue>,
     ) {
-        self.calls.activated.lock().unwrap().push(name);
+        let call = match parameters.into_iter().next() {
+            Some(value) => format!("{name}:{}", String::try_from(value).unwrap()),
+            None => name,
+        };
+        self.calls.activated.lock().unwrap().push(call);
     }
 
     fn set_state(
@@ -154,7 +160,7 @@ fn gtk_actions_transport_lists_describes_activates_and_sets_state() {
         "/org/example/Actions",
     )
     .unwrap();
-    assert_eq!(transport.list().unwrap(), vec!["quit", "toggle"]);
+    assert_eq!(transport.list().unwrap(), vec!["quit", "toggle", "open"]);
     let quit = transport.describe("quit").unwrap();
     assert!(quit.enabled);
     assert_eq!(quit.parameter_type, None);
@@ -162,13 +168,23 @@ fn gtk_actions_transport_lists_describes_activates_and_sets_state() {
 
     transport.activate("quit", None, BTreeMap::new()).unwrap();
     transport
+        .activate(
+            "open",
+            Some(Value::new("document".to_owned()).try_into_owned().unwrap()),
+            BTreeMap::new(),
+        )
+        .unwrap();
+    transport
         .set_state(
             "toggle",
             Value::new(true).try_into_owned().unwrap(),
             BTreeMap::new(),
         )
         .unwrap();
-    assert_eq!(*calls.activated.lock().unwrap(), vec!["quit"]);
+    assert_eq!(
+        *calls.activated.lock().unwrap(),
+        vec!["quit", "open:document"]
+    );
     assert_eq!(*calls.changed.lock().unwrap(), vec!["toggle"]);
     drop(service);
 }
