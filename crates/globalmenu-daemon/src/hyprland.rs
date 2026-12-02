@@ -13,13 +13,13 @@ use std::{
     io::{Read, Write},
     os::unix::{fs::FileTypeExt, net::UnixStream},
     path::{Component, Path, PathBuf},
-    process::Command,
+    process::{Command, Output, Stdio},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const TRACKER_ID: &str = "hyprland";
@@ -48,6 +48,34 @@ impl Drop for HyprlandEventMonitor {
         if let Some(thread) = self.thread.take() {
             thread.thread().unpark();
             let _ = thread.join();
+        }
+    }
+}
+
+fn run_command_with_timeout(
+    program: &str,
+    args: &[&str],
+    timeout: Duration,
+) -> Option<Output> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return child.wait_with_output().ok(),
+            Ok(Some(_)) => return None,
+            Ok(None) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(10));
+            }
+            Ok(None) | Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
         }
     }
 }
@@ -170,24 +198,24 @@ impl HyprlandWindowTracker {
             return Ok(None);
         }
 
-        let active = match Command::new("xprop")
-            .args(["-root", "_NET_ACTIVE_WINDOW"])
-            .output()
-        {
-            Ok(output) if output.status.success() => output,
-            _ => return Ok(None),
+        let Some(active) = run_command_with_timeout(
+            "xprop",
+            &["-root", "_NET_ACTIVE_WINDOW"],
+            Duration::from_millis(750),
+        ) else {
+            return Ok(None);
         };
         let Some(window_id) = parse_xprop_window_id(&String::from_utf8_lossy(&active.stdout))
         else {
             return Ok(None);
         };
         let window_arg = format!("0x{window_id:x}");
-        let pid_output = match Command::new("xprop")
-            .args(["-id", &window_arg, "_NET_WM_PID"])
-            .output()
-        {
-            Ok(output) if output.status.success() => output,
-            _ => return Ok(None),
+        let Some(pid_output) = run_command_with_timeout(
+            "xprop",
+            &["-id", &window_arg, "_NET_WM_PID"],
+            Duration::from_millis(750),
+        ) else {
+            return Ok(None);
         };
         let pid = parse_xprop_pid(&String::from_utf8_lossy(&pid_output.stdout));
         Ok((pid == Some(client.pid)).then_some(window_id))
@@ -405,6 +433,20 @@ mod tests {
             Some(12345)
         );
         assert_eq!(parse_xprop_pid("_NET_WM_PID(CARDINAL) = not found"), None);
+    }
+
+    #[test]
+    fn command_timeout_kills_a_stalled_helper_process() {
+        let started = Instant::now();
+        assert!(
+            run_command_with_timeout(
+                "/bin/sh",
+                &["-c", "sleep 2"],
+                Duration::from_millis(50)
+            )
+            .is_none()
+        );
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]
