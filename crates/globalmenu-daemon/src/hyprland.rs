@@ -1,7 +1,9 @@
 //! Hyprland compositor window tracker using the documented IPC command socket.
 //!
-//! This adapter only reports compositor-owned identity/focus metadata. It does
-//! not infer application menu endpoints from class names or process IDs.
+//! This adapter reports compositor-owned identity/focus metadata and can resolve
+//! the active XWayland XID when the X11 active-window PID matches the focused
+//! Hyprland client. D-Bus service/object paths still come only from the canonical
+//! AppMenu Registrar, never from guessed class-name conventions.
 
 use globalmenu_core::identity::{
     ApplicationKey, WindowAssociation, WindowKey, WindowTracker, WindowTrackerError,
