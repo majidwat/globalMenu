@@ -3,6 +3,7 @@
 use crate::DbusMenuNode;
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::io::{Error as IoError, ErrorKind};
 use zbus::blocking::proxy::SignalIterator;
 use zbus::blocking::{Connection, Proxy};
 use zbus::message::Message;
@@ -190,12 +191,7 @@ fn decode_node((id, properties, children): WireNode) -> TransportResult<DbusMenu
 
     let children = children
         .into_iter()
-        .map(|child| {
-            let value: Value<'static> = child.into();
-            let structure = Structure::try_from(value)?;
-            let child: WireNode = structure.try_into()?;
-            decode_node(child)
-        })
+        .map(|child| decode_node(decode_wire_node(child)?))
         .collect::<TransportResult<Vec<_>>>()?;
 
     Ok(DbusMenuNode {
@@ -203,4 +199,23 @@ fn decode_node((id, properties, children): WireNode) -> TransportResult<DbusMenu
         properties: decoded,
         children,
     })
+}
+
+fn decode_wire_node(value: OwnedValue) -> TransportResult<WireNode> {
+    let value: Value<'static> = value.into();
+    let structure = Structure::try_from(value)?;
+    let mut fields = structure.into_fields();
+    if fields.len() != 3 {
+        return Err(Box::new(IoError::new(
+            ErrorKind::InvalidData,
+            "DBusMenu child node must contain exactly three fields",
+        )));
+    }
+
+    let id = i32::try_from(OwnedValue::try_from(fields.remove(0))?)?;
+    let properties =
+        BTreeMap::<String, OwnedValue>::try_from(OwnedValue::try_from(fields.remove(0))?)?;
+    let children =
+        Vec::<OwnedValue>::try_from(OwnedValue::try_from(fields.remove(0))?)?;
+    Ok((id, properties, children))
 }
