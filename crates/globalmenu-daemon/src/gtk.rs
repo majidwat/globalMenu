@@ -361,24 +361,33 @@ fn gtk_action_target(signature: &str, target: &Value) -> Result<OwnedValue, Prov
                     "GTK action target must be an unsigned 32-bit integer",
                 ))
             }),
-        "x" => target.as_i64().map(|value| convert!(value)).unwrap_or_else(|| {
-            Err(GtkProvider::error(
-                ProviderErrorKind::InvalidData,
-                "GTK action target must be a signed 64-bit integer",
-            ))
-        }),
-        "t" => target.as_u64().map(|value| convert!(value)).unwrap_or_else(|| {
-            Err(GtkProvider::error(
-                ProviderErrorKind::InvalidData,
-                "GTK action target must be an unsigned 64-bit integer",
-            ))
-        }),
-        "d" => target.as_f64().map(|value| convert!(value)).unwrap_or_else(|| {
-            Err(GtkProvider::error(
-                ProviderErrorKind::InvalidData,
-                "GTK action target must be a floating-point number",
-            ))
-        }),
+        "x" => target
+            .as_i64()
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be a signed 64-bit integer",
+                ))
+            }),
+        "t" => target
+            .as_u64()
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be an unsigned 64-bit integer",
+                ))
+            }),
+        "d" => target
+            .as_f64()
+            .map(|value| convert!(value))
+            .unwrap_or_else(|| {
+                Err(GtkProvider::error(
+                    ProviderErrorKind::InvalidData,
+                    "GTK action target must be a floating-point number",
+                ))
+            }),
         other => Err(GtkProvider::error(
             ProviderErrorKind::Unsupported,
             format!("GTK action parameter type '{other}' is not supported"),
