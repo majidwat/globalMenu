@@ -11,7 +11,7 @@ use globalmenu_core::{
 };
 use globalmenu_gtk_provider::{
     GtkActionMetadata, GtkMenuEntry, apply_action_metadata, normalize_menu,
-    protocol::{GtkAttribute, GtkMenuTransport, GtkWireMenu},
+    protocol::{GtkAttribute, GtkMenuTransport, GtkWireItem, GtkWireMenu},
     zbus_actions::{ZbusConnection, ZbusGtkActionsTransport, decode_changed},
     zbus_transport::{ZbusGtkMenuTransport, apply_menu_changes, decode_menu_changed},
 };
