@@ -362,7 +362,7 @@ async fn snapshot_for_pid(
     })?;
     let mut stack = Vec::new();
     let mut budget = TraversalBudget::default();
-    for object_ref in root_children.into_iter().rev() {
+    for object_ref in root_children.into_iter().take(MAX_NODES).rev() {
         if object_ref.is_null() {
             continue;
         }
