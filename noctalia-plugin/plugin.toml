@@ -4,10 +4,9 @@ version = "0.1.0"
 plugin_api = 54
 author = "majidwat"
 license = "GPL-3.0-or-later"
-dependencies = ["globalmenu-daemon", "globalmenuctl"]
 tags = ["desktop", "menu"]
 icon = "menu"
-description = "Displays native application menus from the Global Menu daemon."
+description = "Displays native application menus from the Global Menu daemon. Requires globalmenu-daemon running and globalmenuctl on PATH."
 
 [[widget]]
 id = "menubar"
