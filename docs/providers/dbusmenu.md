@@ -66,4 +66,4 @@ cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
-Session Bus fixtures validate protocol and daemon cache behavior against mock services; the Qt integration job additionally exercises the production transport against the real `libdbusmenu-qt5` exporter. CI run 46918439025 passed that Qt integration, the separate LibreOffice GTK VCL smoke test, formatting, Clippy, workspace tests, and docs. Only XWayland registrar discovery is currently automated; native Wayland discovery and interactive compositor acceptance remain open.
+Session Bus fixtures validate protocol and daemon cache behavior against mock services; the Qt integration job additionally exercises the production transport against the real `libdbusmenu-qt5` exporter. CI run 46919102006 passed that Qt integration, the separate LibreOffice GTK VCL smoke test, formatting, Clippy, workspace tests, and docs. Only XWayland registrar discovery is currently automated; native Wayland discovery and interactive compositor acceptance remain open.
