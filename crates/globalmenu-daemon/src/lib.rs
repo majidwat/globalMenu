@@ -250,9 +250,9 @@ impl DaemonHandler {
         };
         let windows = match tracker.windows() {
             Ok(windows) => windows,
-            Err(error) => return Self::error(
-                "window_tracker_error", error.to_string(), error.recoverable,
-            ),
+            Err(error) => {
+                return Self::error("window_tracker_error", error.to_string(), error.recoverable);
+            }
         };
         match windows.into_iter().find(|window| window.window == focused) {
             Some(window) => match serde_json::to_value(window) {
