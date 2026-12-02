@@ -1,6 +1,6 @@
 # Global Menu IPC Contract
 
-Status: **schema v1, Unix socket transport, GTK/DBusMenu adapter registration, and optional Hyprland tracker implemented; automatic endpoint discovery and event broadcasting pending**
+Status: **schema v1, Unix socket transport, opt-in event subscriptions, daemon focus/menu event publication, GTK/DBusMenu adapter registration, and optional Hyprland tracker implemented; provider-signal fan-out and automatic endpoint discovery pending**
 
 This document describes the typed request/event contract in `globalmenu-core::ipc`.
 The backend must not expose provider-specific action IDs as UI-generated strings; the
@@ -31,6 +31,7 @@ silently interpreting the payload.
 - `get_menu { window_id }`: current menu snapshot for a window.
 - `activate_item { window_id, item_id }`: request activation of a menu item.
 - `open_submenu { window_id, item_id }`: request provider-specific expansion of a dynamic submenu.
+- `subscribe_events`: opt in to an event stream on the current socket connection.
 
 Activation/open-submenu responses indicate request acceptance, not proof that the
 application completed the operation. Providers should return structured errors
@@ -40,7 +41,7 @@ timeouts.
 ## Responses
 
 Typed response variants currently cover status, focused window, menu snapshot,
-action acceptance, and structured errors (`code`, `message`, `retryable`).
+action acceptance, `events_subscribed`, and structured errors (`code`, `message`, `retryable`).
 Snapshot/window payloads are currently represented as JSON values to keep the IPC
 contract decoupled from model evolution.
 
@@ -52,9 +53,14 @@ contract decoupled from model evolution.
 - `provider_status`: provider availability changed.
 
 Events are notifications; clients should tolerate missed events and re-query state
-after reconnect. The current Unix socket server does not yet broadcast these event
-envelopes; event subscriptions, ordering, reconnect behavior, and sequence numbers
-remain to be designed.
+after reconnect. After a successful `subscribe_events` response, the server writes
+event envelopes to the same connection. The daemon currently publishes
+`focus_changed` when focus is queried and `menu_updated` when a snapshot is cached;
+`window_closed` and `provider_status` are reserved event variants. D-Bus provider
+signals are not yet connected to this event bus. Event delivery uses Tokio broadcast
+ordering; if a subscriber falls behind the bounded queue, the server closes that
+connection so the client can reconnect and refresh state. Sequence numbers are not
+yet part of schema v1.
 
 ## Unix-domain socket transport
 
@@ -71,9 +77,11 @@ around this contract:
   same socket inode it created.
 - Each accepted connection is handled independently. Synchronous provider dispatch runs on Tokio's blocking pool so blocking D-Bus calls do not stall socket tasks. Graceful shutdown stops accepting clients, aborts active connection tasks, and removes the socket inode it created. Unsupported schema versions,
   malformed JSON, and non-request client messages receive structured errors.
+- Event delivery is opt-in via `subscribe_events`; handlers without an event receiver return `event_stream_unavailable`. Event envelopes share the 1 MiB frame limit; an oversized event or a lagged subscriber closes that stream connection.
 
-The server accepts request envelopes and returns one response per request. It does
-not yet push event envelopes to connected clients.
+The server accepts request envelopes and returns one response per request. After a
+client subscribes, it also pushes event envelopes until the client disconnects,
+the event source closes, or the bounded broadcast receiver falls behind.
 
 Example integration:
 
@@ -85,4 +93,4 @@ let server = UnixIpcServer::bind("/run/user/1000/globalmenu.sock")?;
 server.run(Arc::new(handler)).await?;
 ```
 
-The shipped executable registers GTK and DBusMenu adapters, loads optional per-application endpoint mappings from the XDG JSON configuration, and attempts to register the Hyprland tracker from session environment variables. Without a matching configuration entry, provider endpoint registries remain empty; automatic registrar/GTK discovery is not yet implemented. The Hyprland tracker reports compositor window identity/focus metadata only; it does not infer D-Bus endpoints from app IDs or PIDs. The globalmenuctl CLI uses the same bounded/versioned protocol and a request timeout. The Noctalia API 54 plugin uses this CLI and refreshes on Hyprland focus events, but the server still does not broadcast event envelopes or stream provider changes. The GitHub Actions workflow checks Rust format/Clippy/tests/docs, builds release binaries and uploads them as an artifact, validates plugin/config files, and compiles Luau scripts; none of those checks substitutes for a live desktop runtime test. Peer-credential policy remains future work.
+The shipped executable registers GTK and DBusMenu adapters, loads optional per-application endpoint mappings from the XDG JSON configuration, and attempts to register the Hyprland tracker from session environment variables. Without a matching configuration entry, provider endpoint registries remain empty; automatic registrar/GTK discovery is not yet implemented. The Hyprland tracker reports compositor window identity/focus metadata only; it does not infer D-Bus endpoints from app IDs or PIDs. The globalmenuctl CLI uses the same bounded/versioned protocol and a request timeout; `globalmenuctl events` subscribes and prints event envelopes until the connection closes. The Noctalia API 54 plugin still refreshes on Hyprland compositor focus events and does not yet consume this IPC event stream. Provider signal-to-daemon fan-out and live application change propagation remain pending. The GitHub Actions workflow checks Rust format/Clippy/tests/docs, builds release binaries and uploads them as an artifact, validates plugin/config files, and compiles Luau scripts; none of those checks substitutes for a live desktop runtime test. Peer-credential policy remains future work.
