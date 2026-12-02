@@ -50,10 +50,10 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     let provider = AtspiProvider;
     let deadline = Instant::now() + Duration::from_secs(12);
     let snapshot = loop {
-        if let Ok(Some(snapshot)) = provider.menu_for_window(&window) {
-            if find_action(&snapshot.items, "Activate Marker").is_some() {
-                break snapshot;
-            }
+        if let Ok(Some(snapshot)) = provider.menu_for_window(&window)
+            && find_action(&snapshot.items, "Activate Marker").is_some()
+        {
+            break snapshot;
         }
         assert!(
             Instant::now() < deadline,
