@@ -17,8 +17,9 @@ Discovery uses two verified paths:
 2. **Native Wayland fallback:** when no verified X11 properties are available,
    the daemon tries the compositor application ID as a GApplication session-bus
    name, resolves its current unique owner, derives the documented application
-   object path, and probes the standard `/menus/menubar` and
-   `/menus/appmenu` exports. This fallback can discover application-wide
+   object path, and probes the standard `/menus/MenuBar` and
+   `/menus/AppMenu` exports. The application ID is converted to an object path
+   by replacing dots with slashes and hyphens with underscores, matching GLib. This fallback can discover application-wide
    actions and menus. It does not guess a window-action object path; snapshots
    remain partial when window-specific action metadata is unavailable.
 
