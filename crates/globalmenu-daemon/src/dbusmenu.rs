@@ -858,17 +858,13 @@ mod tests {
             .unwrap()
             .build()
             .unwrap();
-        let (provider, window) =
-            provider_with_submenu("com.example.GlobalMenuOpenSubmenuTest");
+        let (provider, window) = provider_with_submenu("com.example.GlobalMenuOpenSubmenuTest");
         provider
             .open_submenu(&window, "dbusmenu:7")
             .unwrap()
             .unwrap();
         assert_eq!(*calls.about_to_show.lock().unwrap(), vec![7]);
-        assert_eq!(
-            *calls.events.lock().unwrap(),
-            vec![(7, "opened".into(), 0)]
-        );
+        assert_eq!(*calls.events.lock().unwrap(), vec![(7, "opened".into(), 0)]);
     }
 
     #[test]
@@ -887,16 +883,12 @@ mod tests {
             .unwrap()
             .build()
             .unwrap();
-        let (provider, window) =
-            provider_with_submenu("com.example.GlobalMenuCloseSubmenuTest");
+        let (provider, window) = provider_with_submenu("com.example.GlobalMenuCloseSubmenuTest");
         provider
             .close_submenu(&window, "dbusmenu:7")
             .unwrap()
             .unwrap();
-        assert_eq!(
-            *calls.events.lock().unwrap(),
-            vec![(7, "closed".into(), 0)]
-        );
+        assert_eq!(*calls.events.lock().unwrap(), vec![(7, "closed".into(), 0)]);
     }
 
     #[test]
