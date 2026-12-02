@@ -277,3 +277,10 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - Commits: `8b51a6f2fb82385c9ee7acbd649155a135c11b1a` (DBusMenu), `7668e48e13472011142cd9f206d18ffea3745d0d` (GTK).
 - CI: [DBusMenu endpoint validation](https://github.com/majidwat/globalMenu/actions/runs/46838369941), [GTK endpoint validation](https://github.com/majidwat/globalMenu/actions/runs/46838377084).
 - Remaining major work is unchanged: live DBusMenu signal subscription/cache fan-out, mock D-Bus protocol fixtures, automatic X11 registrar integration, Wayland-native discovery, full AT-SPI provider, and live desktop acceptance tests.
+
+
+### AT-SPI diagnostic role normalization
+- [x] Include normalized menu-oriented AT-SPI role categories in every bounded traversal record while retaining the provider's original role string. Menu bar, menu, menu item, check item, radio item, separator, and other roles remain distinguishable in JSON diagnostics.
+- [x] Extend traversal fixture assertions to verify role categories alongside stable paths/order.
+- [ ] This remains a diagnostic-probe improvement, not a production AT-SPI provider: native action/state interfaces, accessible-event subscriptions, mutation handling, and live desktop tests are still open.
+- Commit: `9656ceb37ccd2deb5fd4dd65dd215b1e3d43627e`.
