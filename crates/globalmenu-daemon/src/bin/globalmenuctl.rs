@@ -225,7 +225,8 @@ mod tests {
 
     #[tokio::test]
     async fn event_client_receives_streamed_events_after_subscription_acknowledgement() {
-        let path = env::temp_dir().join(format!("globalmenuctl-events-{}.sock", std::process::id()));
+        let path =
+            env::temp_dir().join(format!("globalmenuctl-events-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path).unwrap();
         let server = tokio::spawn(async move {
