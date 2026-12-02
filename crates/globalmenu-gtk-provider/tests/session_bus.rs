@@ -1,8 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use globalmenu_gtk_provider::{
     protocol::{GtkAttribute, GtkMenuTransport},
+    zbus_actions::ZbusGtkActionsTransport,
     zbus_transport::ZbusGtkMenuTransport,
 };
 use zbus::blocking::connection::Builder;
@@ -74,5 +75,100 @@ fn gtk_menu_transport_calls_start_and_end_on_session_bus() {
 
     transport.end(&[3]).unwrap();
     assert_eq!(*calls.ended.lock().unwrap(), vec![vec![3]]);
+    drop(service);
+}
+
+#[derive(Clone, Default)]
+struct ActionCalls {
+    activated: Arc<Mutex<Vec<String>>>,
+    changed: Arc<Mutex<Vec<String>>>,
+}
+
+struct MockGtkActions {
+    calls: ActionCalls,
+}
+
+#[zbus::interface(name = "org.gtk.Actions")]
+impl MockGtkActions {
+    fn list(&self) -> Vec<String> {
+        vec!["quit".to_owned(), "toggle".to_owned()]
+    }
+
+    fn describe(&self, name: String) -> (bool, String, Vec<OwnedValue>) {
+        match name.as_str() {
+            "quit" => (true, String::new(), Vec::new()),
+            "toggle" => (
+                true,
+                String::new(),
+                vec![Value::new(false).try_into_owned().unwrap()],
+            ),
+            _ => (false, String::new(), Vec::new()),
+        }
+    }
+
+    fn describe_all(&self) -> BTreeMap<String, (bool, String, Vec<OwnedValue>)> {
+        BTreeMap::from([
+            ("quit".to_owned(), self.describe("quit".to_owned())),
+            ("toggle".to_owned(), self.describe("toggle".to_owned())),
+        ])
+    }
+
+    fn activate(
+        &self,
+        name: String,
+        _parameters: Vec<OwnedValue>,
+        _platform_data: BTreeMap<String, OwnedValue>,
+    ) {
+        self.calls.activated.lock().unwrap().push(name);
+    }
+
+    fn set_state(
+        &self,
+        name: String,
+        _state: OwnedValue,
+        _platform_data: BTreeMap<String, OwnedValue>,
+    ) {
+        self.calls.changed.lock().unwrap().push(name);
+    }
+}
+
+#[test]
+fn gtk_actions_transport_lists_describes_activates_and_sets_state() {
+    let calls = ActionCalls::default();
+    let service = Builder::session()
+        .unwrap()
+        .name("org.example.GlobalMenuGtkActionsTest")
+        .unwrap()
+        .serve_at(
+            "/org/example/Actions",
+            MockGtkActions {
+                calls: calls.clone(),
+            },
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+
+    let transport =
+        ZbusGtkActionsTransport::session("org.example.GlobalMenuGtkActionsTest", "/org/example/Actions")
+            .unwrap();
+    assert_eq!(transport.list().unwrap(), vec!["quit", "toggle"]);
+    let quit = transport.describe("quit").unwrap();
+    assert!(quit.enabled);
+    assert_eq!(quit.parameter_type, None);
+    assert!(quit.state.is_empty());
+
+    transport
+        .activate("quit", None, BTreeMap::new())
+        .unwrap();
+    transport
+        .set_state(
+            "toggle",
+            Value::new(true).try_into_owned().unwrap(),
+            BTreeMap::new(),
+        )
+        .unwrap();
+    assert_eq!(*calls.activated.lock().unwrap(), vec!["quit"]);
+    assert_eq!(*calls.changed.lock().unwrap(), vec!["toggle"]);
     drop(service);
 }
