@@ -56,7 +56,35 @@ attempts to attach the Hyprland tracker from `XDG_RUNTIME_DIR` and
 mappings; without a matching verified entry they remain empty. Automatic discovery is currently limited to PID-verified XWayland AppMenu Registrar and GTK `_GTK_*` window-property exports, plus the documented GTK GApplication application-wide fallback. Native-Wayland DBusMenu has no standardized registrar; applications on that path require explicit per-application endpoint configuration. Thus the daemon can report provider capabilities and focus metadata when Hyprland is available, but it does not yet support niri/Sway trackers or generic Wayland-native DBusMenu discovery.
 It remains an integration-stage backend, not a complete global-menu experience.
 
-### Build and install the daemon
+### Install (Linux x86_64)
+
+The recommended installation is a single command from the logged-in desktop session:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/majidwat/globalMenu/main/install.sh | bash
+```
+
+The installer downloads the latest unexpired Linux x86_64 CI artifact, installs
+both executables under `~/.local/bin`, installs the user systemd unit, imports
+the current Hyprland instance signature when available, and enables the daemon.
+It does not require root privileges. It requires `curl`, `python3`, `unzip`,
+and `systemctl`.
+
+To verify the installation:
+
+```bash
+~/.local/bin/globalmenuctl status
+~/.local/bin/globalmenuctl focused
+~/.local/bin/globalmenuctl snapshot
+systemctl --user status globalmenu-daemon.service --no-pager
+```
+
+The binaries are also available directly from the **Artifacts** section of the
+latest successful [GitHub Actions run](https://github.com/majidwat/globalMenu/actions).
+Artifacts expire after 14 days. The installer always selects the latest
+unexpired artifact named `globalmenu-linux-x86_64`.
+
+To build from source instead, run:
 
 ```bash
 cargo build --locked --release -p globalmenu-daemon
@@ -66,29 +94,6 @@ install -Dm644 packaging/systemd/user/globalmenu-daemon.service ~/.config/system
 systemctl --user daemon-reload
 systemctl --user enable --now globalmenu-daemon.service
 ```
-
-Run the daemon from the same graphical session environment. If the user systemd
-manager does not inherit `HYPRLAND_INSTANCE_SIGNATURE`, import it from the compositor
-session before starting the service:
-
-```bash
-systemctl --user import-environment HYPRLAND_INSTANCE_SIGNATURE
-systemctl --user restart globalmenu-daemon.service
-```
-
-Check the daemon and focused-window bridge:
-
-```bash
-globalmenuctl status
-globalmenuctl focused
-globalmenuctl snapshot
-```
-
-Every successful main-branch CI run publishes a `globalmenu-linux-x86_64`
-artifact containing both binaries and the resolved Cargo.lock for 14 days. Open the corresponding
-[GitHub Actions run](https://github.com/majidwat/globalMenu/actions) and download
-the artifact from its **Artifacts** section. This is a Linux x86_64 build, not a
-multi-distribution package.
 
 ### DBusMenu registrar lookup
 
