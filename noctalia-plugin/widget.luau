@@ -18,7 +18,9 @@ end
 
 local function menuFromResponse(response)
   if response and response.result == "menu_snapshot" and response.data then
-    return response.data.snapshot
+    -- The daemon currently returns the menu snapshot directly in data.
+    -- Accept the older nested data.snapshot envelope as well.
+    return response.data.snapshot or response.data
   end
   return nil
 end
