@@ -19,6 +19,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
+        mpsc,
     },
     thread::{self, JoinHandle},
     time::Duration,
@@ -144,12 +145,23 @@ fn run_atspi_bounded<T>(
 pub struct AtspiEventMonitor {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    callback_thread: Option<JoinHandle<()>>,
 }
 
 impl AtspiEventMonitor {
     pub fn start(on_change: Arc<dyn Fn() + Send + Sync + 'static>) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
+        // Synchronous daemon callbacks may create their own Tokio runtimes.
+        // Dispatch them on a plain worker thread, never inside this runtime.
+        let (change_tx, change_rx) = mpsc::sync_channel::<()>(1);
+        let callback_thread = thread::Builder::new()
+            .name("globalmenu-atspi-callback".into())
+            .spawn(move || {
+                while change_rx.recv().is_ok() {
+                    on_change();
+                }
+            })?;
         let thread = thread::Builder::new()
             .name("globalmenu-atspi-events".into())
             .spawn(move || {
@@ -197,7 +209,7 @@ impl AtspiEventMonitor {
                         // snapshot just as surely as an Object/Cache event does. Notify the
                         // daemon after every successful (re)subscription so it re-discovers
                         // the focused application's current tree after registry restarts.
-                        on_change();
+                        let _ = change_tx.try_send(());
                         let mut events = Box::pin(connection.event_stream());
                         while !thread_stop.load(Ordering::Acquire) {
                             tokio::select! {
@@ -236,7 +248,7 @@ impl AtspiEventMonitor {
                                             }
                                         }
                                         if !thread_stop.load(Ordering::Acquire) {
-                                            on_change();
+                                            let _ = change_tx.try_send(());
                                         }
                                         if stream_failed {
                                             break;
@@ -273,6 +285,7 @@ impl AtspiEventMonitor {
         Ok(Self {
             stop,
             thread: Some(thread),
+            callback_thread: Some(callback_thread),
         })
     }
 }
@@ -281,6 +294,9 @@ impl Drop for AtspiEventMonitor {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        if let Some(thread) = self.callback_thread.take() {
             let _ = thread.join();
         }
     }
