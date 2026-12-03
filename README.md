@@ -128,7 +128,7 @@ The plugin lives in [noctalia-plugin/](noctalia-plugin/) and declares
 `plugin_api = 54` because it subscribes to compositor focus events. Install
 `globalmenuctl` in the shell's `PATH`, add the `noctalia-plugin` directory as
 a local Noctalia plugin source, and enable `majidwat/globalmenu` from the plugin
-manager. The bar widget renders the focused application's native top-level menu
+manager. After updating the local plugin source, reload the plugin (or restart Noctalia) so the new widget script is loaded. The bar widget renders the focused application's native top-level menu
 items directly inside the Noctalia bar using `barWidget.render()`. Selecting a
 submenu drills into its children in the same bar row, with an inline back control;
 actions are sent to the daemon through the CLI. It does not open a separate menu
