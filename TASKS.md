@@ -394,3 +394,12 @@ Whenever a task changes status, update its checkbox and append a row to the Work
 - [x] Execute the real LibreOffice Writer smoke test locally with LibreOffice 25.2.3.2, GTK3 VCL, Xvfb, and a session D-Bus. Discovered X11 window `0x400075`; verified `_GTK_APPLICATION_ID=org.libreoffice`, the unique D-Bus destination, per-window menu/action paths, and successful `org.gtk.Menus.Start`, `org.gtk.Actions.List`, and `org.gtk.Actions.DescribeAll` replies.
 - **CI evidence:** Rust/GTK implementation validation run 46887801044 PASS — Format, Clippy, workspace tests under a session bus, and docs. The latest GTK Provider Validation workflow also runs the real LibreOffice smoke script under Debian Trixie; its result is pending. Earlier full workflow run 46878358274 passed the locked Release build, Linux artifact upload, Noctalia manifest/config validation, and Luau compilation.
 - **Runtime limitation:** actual Noctalia/Hyprland focus switching and interactive desktop acceptance still require a real user X11/XWayland session. The LibreOffice GTK VCL runtime itself has been exercised under Xvfb.
+
+
+## Noctalia bar-native menu milestone — 2026-12-03
+- [x] Replace the fixed Global Menu icon/label with a declarative `barWidget.render()` row containing the focused application's actual native top-level menu entries.
+- [x] Navigate nested menus in-place in the bar with a breadcrumb/back control; invoke only daemon-provided native actions and submenu IDs.
+- [x] Clear navigation on focused-window changes and hide the widget when there is no focused native menu, preventing stale menus from another application.
+- [x] Remove the separate menu panel entry and stop opening it for DBusMenu activation requests.
+- [/] Validate the new widget against Noctalia v5.6.0 + Hyprland + LibreOffice on a live desktop. CI/Luau validation is required before installation; interactive acceptance remains user-session dependent.
+- **Implementation note:** Noctalia v5.6 declarative bar widgets support inline controls and are clipped to one control tall. Its documented `panel.openContextMenu()` is available only in panel entries, not bar widgets. This implementation therefore keeps top-level menus and submenu navigation inside the bar row rather than claiming a native dropdown popup.

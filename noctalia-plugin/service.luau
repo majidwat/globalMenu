@@ -64,11 +64,7 @@ local function handleDaemonEvent(event)
     refresh()
   elseif event.event == "menu_activation_requested" then
     noctalia.state.set("globalmenu.activationRequest", event.data)
-    if noctalia.state.get("globalmenu.panelOpen") == true then
-      refresh()
-    else
-      noctalia.togglePanel("majidwat/globalmenu:menu")
-    end
+    refresh()
   end
 end
 

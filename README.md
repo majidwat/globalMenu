@@ -128,14 +128,21 @@ The plugin lives in [noctalia-plugin/](noctalia-plugin/) and declares
 `plugin_api = 54` because it subscribes to compositor focus events. Install
 `globalmenuctl` in the shell's `PATH`, add the `noctalia-plugin` directory as
 a local Noctalia plugin source, and enable `majidwat/globalmenu` from the plugin
-manager. The bar widget opens the menu panel; the panel displays only provider
-snapshots returned by the daemon and sends item activation/submenu requests back
-through the CLI. The plugin API version is cumulative; API 54 is supported by Noctalia v5.6.0
-and newer. See the [official plugin API history](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/plugin-api/) and [entry lifecycle docs](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/entries/).
+manager. The bar widget renders the focused application's native top-level menu
+items directly inside the Noctalia bar using `barWidget.render()`. Selecting a
+submenu drills into its children in the same bar row, with an inline back control;
+actions are sent to the daemon through the CLI. It does not open a separate menu
+panel. This in-bar navigation is used because Noctalia clips bar widgets to the
+bar's one-control cross-axis; the documented native context-menu API is scoped to
+panel entries, not bar widgets. The plugin API version is cumulative; API 54 is
+supported by Noctalia v5.6.0 and newer. See the [official declarative UI docs](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/declarative-ui/) and [entry lifecycle docs](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/entries/).
 
 The end-to-end UI is an integration preview, not a claim of broad app support:
-without correct endpoint mappings the panel reports that no native menu is
-available. GTK supports common scalar/composite parameterized action targets; unsupported GVariant signatures are rejected explicitly. Live testing against a running Noctalia/Hyprland desktop has not yet been performed.
+when the focused application has no native menu, the bar widget hides itself
+rather than retaining the previous application's menu. GTK supports common
+scalar/composite parameterized action targets; unsupported GVariant signatures
+are rejected explicitly. Live testing against a running Noctalia/Hyprland desktop
+is still required.
 
 ### Troubleshooting
 

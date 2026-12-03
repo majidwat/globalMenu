@@ -12,14 +12,6 @@ description = "Displays native application menus from the Global Menu daemon. Re
 id = "menubar"
 entry = "widget.luau"
 
-[[panel]]
-id = "menu"
-entry = "panel.luau"
-width = 460
-height = 640
-placement = "floating"
-position = "center"
-
 [[service]]
 id = "service"
 entry = "service.luau"
