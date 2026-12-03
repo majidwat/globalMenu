@@ -35,9 +35,29 @@ local function currentMenu()
   return menuFromResponse(snapshot and snapshot.menu)
 end
 
+local function findItem(items, wantedId)
+  for _, item in ipairs(items or {}) do
+    if item.id == wantedId then
+      return item
+    end
+    local found = findItem(item.children, wantedId)
+    if found ~= nil then
+      return found
+    end
+  end
+  return nil
+end
+
 local function currentItems()
   local menu = currentMenu()
-  return menu and menu.items or {}
+  if menu == nil then
+    return {}
+  end
+  if #navigation > 0 then
+    local parent = findItem(menu.items, navigation[#navigation].itemId)
+    return parent and parent.children or {}
+  end
+  return menu.items or {}
 end
 
 local function runClient(args, onSuccess)
@@ -131,7 +151,11 @@ local function openSubmenu(item)
       return
     end
     if menuFromResponse(response) ~= nil then
-      table.insert(navigation, { menu = previousMenu, label = item.label or "Menu" })
+      table.insert(navigation, {
+        menu = previousMenu,
+        itemId = item.id,
+        label = item.label or "Menu",
+      })
       snapshot.menu = response
       noctalia.state.set("globalmenu.snapshot", snapshot)
     end
