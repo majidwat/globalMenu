@@ -31,6 +31,12 @@ Build a production-quality, independent Linux Global Menu engine primarily for W
 - Active agent: **ChatGPT-assisted implementation/documentation**
 - Last updated: **2026-12-02**
 
+## December 2026 — Installation/runtime fixes
+- [/] Fix AT-SPI event callback runtime nesting: event notifications are now coalesced through a bounded channel and executed on a dedicated standard thread, outside the AT-SPI Tokio runtime. **Commit:** `8df9ea3`; CI verification pending.
+- [/] Fix the user systemd sandbox rejecting daemon writes by removing the incompatible `ProtectHome=read-only` restriction while retaining the other hardening directives. **Commit:** `94aa2a0`; live service verification pending.
+- [/] Add a one-command Linux x86_64 installer (`install.sh`) that fetches the latest unexpired CI artifact, installs both binaries and the user unit, imports the active Hyprland signature, and enables the service. Update README installation instructions. **Commits:** `9bc91b4`, `a8c4c2f`; installer/CI verification pending.
+- [ ] Verify a clean install from the installer on a real Arch/Hyprland session, including daemon stability, IPC commands, and Noctalia integration. This requires desktop-session acceptance and cannot be certified by CI alone.
+
 ## Acceptance criteria
 - [/] Real application menu contents are acquired; no silently fabricated replacement menus. **Verified fixtures:** GTK3 AT-SPI and Qt5 DBusMenu exporter; LibreOffice GTK VCL export presence only. Full application acceptance remains open.
 - [x] Menu model preserves nested structure, sections, labels, stable IDs, action targets, enabled/visible states, toggle/radio state, shortcuts, and provider/source metadata as available. **Evidence:** model/provider fixtures and CI; unsupported provider metadata remains explicitly partial.
