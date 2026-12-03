@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 REPO="majidwat/globalMenu"
-ARTIFACT="globalmenu-linux-x86_64"
+ASSET="globalmenu-linux-x86_64.zip"
 BIN_DIR="${HOME}/.local/bin"
 UNIT_DIR="${HOME}/.config/systemd/user"
 TMP_DIR="$(mktemp -d)"
@@ -20,22 +20,20 @@ done
 [[ "$(uname -m)" == "x86_64" ]] || fail "This build currently supports x86_64 only."
 [[ -n "${XDG_RUNTIME_DIR:-}" ]] || fail "XDG_RUNTIME_DIR is missing. Run this from your logged-in desktop session."
 
-printf 'Finding the latest GlobalMenu build...\n'
-ARTIFACT_ID="$(
-  curl -fsSL "https://api.github.com/repos/$REPO/actions/artifacts?name=$ARTIFACT&per_page=1" |
-    python3 -c 'import json,sys; d=json.load(sys.stdin); a=[x for x in d.get("artifacts",[]) if not x.get("expired")]; print(a[0]["id"] if a else "")'
+printf 'Finding the latest public GlobalMenu release...\n'
+ASSET_URL="$(
+  curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" |
+    python3 -c 'import json,sys; d=json.load(sys.stdin); a=[x for x in d.get("assets",[]) if x.get("name")=="globalmenu-linux-x86_64.zip"]; print(a[0]["browser_download_url"] if a else "")'
 )"
-[[ -n "$ARTIFACT_ID" ]] || fail "No unexpired build artifact found. Check the GitHub Actions page."
+[[ -n "$ASSET_URL" ]] || fail "No public Linux release asset found. Please retry after the latest GitHub build finishes."
 
 printf 'Downloading GlobalMenu...\n'
-curl -fLsS -H "Accept: application/vnd.github+json" \
-  "https://api.github.com/repos/$REPO/actions/artifacts/$ARTIFACT_ID/zip" \
-  -o "$TMP_DIR/globalmenu.zip"
+curl -fL --retry 3 --retry-delay 2 "$ASSET_URL" -o "$TMP_DIR/globalmenu.zip"
 unzip -q "$TMP_DIR/globalmenu.zip" -d "$TMP_DIR/unpacked"
 
 DAEMON="$(find "$TMP_DIR/unpacked" -type f -name globalmenu-daemon -print -quit)"
 CTL="$(find "$TMP_DIR/unpacked" -type f -name globalmenuctl -print -quit)"
-[[ -n "$DAEMON" && -n "$CTL" ]] || fail "The downloaded build does not contain both executables."
+[[ -n "$DAEMON" && -n "$CTL" ]] || fail "The downloaded release does not contain both executables."
 
 mkdir -p "$BIN_DIR" "$UNIT_DIR"
 cp "$DAEMON" "$BIN_DIR/globalmenu-daemon"
