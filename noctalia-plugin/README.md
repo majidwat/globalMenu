@@ -19,14 +19,11 @@ go through the Global Menu daemon using the `globalmenuctl` executable.
 4. Enable `majidwat/globalmenu`.
 
 The service refreshes the focused-window snapshot on startup and after resume.
-The daemon's Hyprland event-socket monitor publishes focus/window-close events to
-IPC, which the Noctalia service consumes through a persistent reconnecting stream. It also consumes daemon IPC events through a
-persistent `globalmenuctl events` stream with automatic reconnect after daemon
-disconnect: focus/menu/provider updates refresh the shared snapshot, and an
-application `menu_activation_requested` event opens the panel unless it is already
-open. The bar widget opens the menu
-panel. The panel supports native actions and submenu expansion where the
-configured provider supports them.
+It consumes daemon IPC events through a persistent `globalmenuctl events` stream:
+focus/menu/provider updates refresh the shared snapshot, and window changes clear
+stale menu navigation. The bar widget renders the focused application's native
+top-level menu labels directly in the bar. Selecting a submenu drills into its
+children in the same bar row; no separate menu panel is used.
 
 ## Current limitations
 
