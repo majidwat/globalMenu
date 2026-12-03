@@ -7,6 +7,7 @@ local snapshot = noctalia.state.get("globalmenu.snapshot")
 local errorMessage = noctalia.state.get("globalmenu.error")
 local navigation = {}
 local pending = false
+local refreshInFlight = false
 local requestGeneration = 0
 
 local function responseError(response)
@@ -74,6 +75,7 @@ end
 local function runClient(args, onSuccess)
   local accepted = noctalia.runAsync(args, function(result)
     if result.exitCode ~= 0 then
+      refreshInFlight = false
       errorMessage = result.stderr ~= "" and result.stderr or "Global Menu command failed."
       noctalia.state.set("globalmenu.error", errorMessage)
       pending = false
@@ -81,6 +83,7 @@ local function runClient(args, onSuccess)
       return
     end
     if result.stdoutTruncated then
+      refreshInFlight = false
       errorMessage = "Global Menu response was truncated."
       noctalia.state.set("globalmenu.error", errorMessage)
       pending = false
@@ -89,6 +92,7 @@ local function runClient(args, onSuccess)
     end
     local value, decodeError = noctalia.json.decode(result.stdout)
     if value == nil then
+      refreshInFlight = false
       errorMessage = decodeError or "Invalid Global Menu response."
       noctalia.state.set("globalmenu.error", errorMessage)
       pending = false
@@ -97,6 +101,7 @@ local function runClient(args, onSuccess)
     end
     local message = responseError(value)
     if message then
+      refreshInFlight = false
       errorMessage = message
       noctalia.state.set("globalmenu.error", message)
       pending = false
@@ -108,6 +113,7 @@ local function runClient(args, onSuccess)
     onSuccess(value)
   end, 6000)
   if not accepted then
+    refreshInFlight = false
     errorMessage = "Could not start globalmenuctl. Check the daemon and PATH."
     noctalia.state.set("globalmenu.error", errorMessage)
     pending = false
@@ -116,9 +122,14 @@ local function runClient(args, onSuccess)
 end
 
 local function refresh()
+  if refreshInFlight then
+    return
+  end
+  refreshInFlight = true
   requestGeneration += 1
   local generation = requestGeneration
   runClient({ "globalmenuctl", "snapshot" }, function(value)
+    refreshInFlight = false
     if generation ~= requestGeneration then
       return
     end
@@ -128,7 +139,6 @@ local function refresh()
       navigation = {}
     end
     pending = false
-    noctalia.state.set("globalmenu.snapshot", value)
     render()
   end)
 end
@@ -168,7 +178,6 @@ local function openSubmenu(item)
         label = item.label or "Menu",
       })
       snapshot.menu = response
-      noctalia.state.set("globalmenu.snapshot", snapshot)
     end
     pending = false
     render()
@@ -182,7 +191,6 @@ local function goBack()
   local previous = table.remove(navigation)
   if previous and previous.menu then
     snapshot.menu = previous.menu
-    noctalia.state.set("globalmenu.snapshot", snapshot)
   end
   render()
 end
@@ -262,28 +270,18 @@ function render()
   end
 end
 
-noctalia.state.watch("globalmenu.snapshot", function(value)
-  local oldWindow = snapshot and snapshot.window_id
-  snapshot = value
-  if oldWindow ~= nil and value ~= nil and oldWindow ~= value.window_id then
-    navigation = {}
-    pending = false
-    requestGeneration += 1
-  elseif value == nil then
-    navigation = {}
-    pending = false
-  end
-  render()
-end)
-
 noctalia.state.watch("globalmenu.error", function(value)
   errorMessage = value
   render()
 end)
 
 function update()
-  render()
+  refresh()
 end
+
+noctalia.setUpdateInterval(1000)
+render()
+refresh()
 
 function onClick()
   -- The menu is rendered inline; the widget background has no panel action.
