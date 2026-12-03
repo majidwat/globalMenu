@@ -25,8 +25,17 @@ end
 
 local function focusedWindow()
   local response = snapshot and snapshot.window
-  if response and response.result == "focused_window" and response.data then
+  if response == nil then
+    return nil
+  end
+
+  -- globalmenuctl snapshot returns the focused window as a plain object.
+  -- Older focused-window IPC responses wrapped it in data.window.
+  if response.result == "focused_window" and response.data then
     return response.data.window
+  end
+  if response.focused == true or response.id ~= nil or response.title ~= nil then
+    return response
   end
   return nil
 end
@@ -208,7 +217,7 @@ local function makeButton(item, depth)
     variant = "ghost",
     enabled = item.enabled ~= false and not pending,
     selected = false,
-    tooltip = item.accelerator and (item.label .. " (" .. item.accelerator .. ")") or item.label,
+    tooltip = item.accelerator and (label .. " (" .. item.accelerator .. ")") or label,
     onClick = function()
       if item.kind == "submenu" then
         openSubmenu(item)
