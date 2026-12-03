@@ -15,6 +15,7 @@ use globalmenu_core::{
 };
 use serde_json::Value;
 use std::{
+    collections::HashSet,
     future::Future,
     sync::{
         Arc,
@@ -194,11 +195,13 @@ impl AtspiEventMonitor {
                             _ = wait_for_stop(&thread_stop) => break,
                             result = connection.register_event::<::atspi::events::ObjectEvents>() => result,
                         };
-                        let cache_events = tokio::select! {
-                            _ = wait_for_stop(&thread_stop) => break,
-                            result = connection.register_event::<::atspi::events::CacheEvents>() => result,
-                        };
-                        if let Err(error) = object_events.and(cache_events) {
+                        // Cache::Ready is only available in newer at-spi2-core
+                        // releases (2.61.90+). Registering CacheEvents through the
+                        // atspi crate also subscribes to that signal and fails against
+                        // older, still-common registries. ObjectEvents provides the
+                        // portable invalidation path; snapshots are re-read on those
+                        // events and after every successful reconnection.
+                        if let Err(error) = object_events {
                             eprintln!("AT-SPI event registration failed: {error}");
                             wait_retry(&thread_stop, retry).await;
                             retry = next_retry_delay(retry);
@@ -425,6 +428,7 @@ async fn snapshot_for_pid(
         )
     })?;
     let mut stack = Vec::new();
+    let mut visited_objects = HashSet::<(String, String)>::new();
     let mut budget = TraversalBudget::default();
     for object_ref in root_children.into_iter().take(MAX_NODES).rev() {
         if object_ref.is_null() {
@@ -435,6 +439,9 @@ async fn snapshot_for_pid(
         };
         let bus_name = bus_name.to_owned();
         let object_path = object_ref.path_as_str().to_owned();
+        if !visited_objects.insert((bus_name.clone(), object_path.clone())) {
+            continue;
+        }
         if let Ok(proxy) = object_ref
             .into_accessible_proxy(connection.connection())
             .await
@@ -502,6 +509,9 @@ async fn snapshot_for_pid(
             };
             let child_bus = child_bus.to_owned();
             let child_path = child.path_as_str().to_owned();
+            if !visited_objects.insert((child_bus.clone(), child_path.clone())) {
+                continue;
+            }
             if let Ok(proxy) = child.into_accessible_proxy(connection.connection()).await {
                 stack.push((proxy, Some(index), child_bus, child_path, depth + 1));
             }
