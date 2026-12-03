@@ -179,8 +179,14 @@ end
 local function visibleItems(items)
   local result = {}
   for _, item in ipairs(items or {}) do
-    if item.visible ~= false and item.kind ~= "separator" and item.kind ~= "section" then
-      table.insert(result, item)
+    if item.visible ~= false then
+      if item.kind == "section" then
+        for _, child in ipairs(visibleItems(item.children)) do
+          table.insert(result, child)
+        end
+      elseif item.kind ~= "separator" then
+        table.insert(result, item)
+      end
     end
   end
   return result
