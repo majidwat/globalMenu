@@ -9,6 +9,8 @@ local focusedDepth = 1
 local focusedItemId = nil
 local pending = false
 local isOpen = false
+local panelRect = nil
+local outputGeometry = nil
 local CLI = noctalia.expandPath("~/.local/bin/globalmenuctl")
 
 local function palette()
@@ -178,6 +180,158 @@ local function closeRemovedSubmenus(previousPath, nextPath, targetWindowId)
   end
 end
 
+local function closeCascadeFrom(firstDepth)
+  for depth = firstDepth, 3 do
+    local itemId = noctalia.state.get("globalmenu.opened." .. tostring(depth))
+    if itemId ~= nil and windowId ~= nil then
+      noctalia.runAsync({ CLI, "close-submenu", tostring(windowId), tostring(itemId) }, function(_result) end)
+      noctalia.state.set("globalmenu.opened." .. tostring(depth), nil)
+    end
+    noctalia.layer.hide("submenu" .. tostring(depth))
+    noctalia.state.set("globalmenu.cascade." .. tostring(depth), nil)
+  end
+end
+
+local function rowOffset(items, index)
+  local offset = 0
+  for i = 1, index - 1 do
+    offset = offset + (items[i].kind == "separator" and 8 or 30) + 1
+  end
+  return offset
+end
+
+local function menuHeight(items)
+  local height = 16
+  for _, item in ipairs(items or {}) do
+    height = height + (item.kind == "separator" and 8 or 30) + 1
+  end
+  return math.clamp(height, 34, 320)
+end
+
+local function popupRect(parentRect, output, index, items, childItems)
+  local width = 240
+  local height = menuHeight(childItems)
+  local x = parentRect.x + parentRect.w
+  if x + width > output.x + output.width then
+    x = parentRect.x - width
+  end
+  x = math.clamp(x, output.x, math.max(output.x, output.x + output.width - width))
+  local y = parentRect.y + 8 + rowOffset(items, index)
+  y = math.clamp(y, output.y, math.max(output.y, output.y + output.height - height))
+  return { x = x, y = y, w = width, h = height }
+end
+
+local function readPanelGeometry(callback)
+  local accepted = noctalia.runAsync({ "hyprctl", "-j", "layers" }, function(result)
+    if result == nil or result.exitCode ~= 0 then
+      callback(nil, nil)
+      return
+    end
+
+    local data = noctalia.json.decode(result.stdout or "")
+    if type(data) ~= "table" then
+      callback(nil, nil)
+      return
+    end
+
+    local found = nil
+    local foundOutput = nil
+    for outputName, outputData in pairs(data) do
+      for _, level in pairs(outputData.levels or {}) do
+        for _, surface in ipairs(level) do
+          if surface.namespace == "noctalia-attached-panel" then
+            found = surface
+            foundOutput = outputName
+            break
+          end
+        end
+        if found ~= nil then break end
+      end
+      if found ~= nil then break end
+    end
+
+    if found == nil then
+      callback(nil, nil)
+      return
+    end
+
+    local output = nil
+    for _, candidate in ipairs(noctalia.outputs()) do
+      if candidate.name == foundOutput then
+        output = candidate
+        break
+      end
+    end
+    if output == nil then
+      callback(nil, nil)
+      return
+    end
+
+    callback({
+      x = found.x,
+      y = found.y,
+      w = found.w,
+      h = found.h,
+    }, output)
+  end)
+
+  if not accepted then callback(nil, nil) end
+end
+
+local function configureSubmenuLayer(depth, items, rect, output, path)
+  local layerState = {
+    items = visibleItems(items),
+    rect = rect,
+    output = output,
+    windowId = windowId,
+    path = path,
+    depth = depth + 1,
+  }
+  noctalia.state.set("globalmenu.cascade." .. tostring(depth), layerState)
+  noctalia.layer.configure("submenu" .. tostring(depth), {
+    layer = "overlay",
+    anchors = { "top", "left" },
+    width = rect.w,
+    height = rect.h,
+    margins = {
+      left = math.floor(rect.x - output.x),
+      top = math.floor(rect.y - output.y),
+    },
+    exclusiveZone = 0,
+    keyboard = "none",
+    clickThrough = false,
+    output = output.name,
+  })
+  noctalia.layer.show("submenu" .. tostring(depth))
+end
+
+local function openRootSubmenu(item, index, rootItems)
+  if item == nil or not isSubmenu(item) then
+    closeCascadeFrom(1)
+    return
+  end
+
+  setOpenPath(1, item, false)
+  closeCascadeFrom(1)
+
+  requestDynamicSubmenu(item, function(updated)
+    if not isOpen or updated == nil or not hasChildren(updated)
+      or openPath[1] ~= item.id then
+      return
+    end
+
+    readPanelGeometry(function(rect, output)
+      if not isOpen or openPath[1] ~= item.id or rect == nil or output == nil then return end
+      panelRect = rect
+      outputGeometry = output
+      local children = visibleItems(updated.children)
+      local popup = popupRect(rect, output, index, rootItems, children)
+      noctalia.state.set("globalmenu.opened.1", item.id)
+      configureSubmenuLayer(1, children, popup, output, { item.id })
+    end)
+  end)
+end
+
 local function setOpenPath(depth, item, focusChild)
   if item == nil or item.id == nil then return end
 
@@ -211,28 +365,50 @@ local function setOpenPath(depth, item, focusChild)
   if render then render() end
 end
 
-local function requestDynamicSubmenu(item)
-  if item == nil or item.kind ~= "submenu" or hasChildren(item)
-    or type(item.id) ~= "string"
+local function requestDynamicSubmenu(item, onReady)
+  if item == nil or item.kind ~= "submenu" or type(item.id) ~= "string"
     or not (string.sub(item.id, 1, 4) == "gtk:" or string.sub(item.id, 1, 6) == "atspi:")
-    or windowId == nil or pendingSubmenus[item.id] or openedSubmenus[item.id] then
+    or windowId == nil then
+    if onReady then onReady(item) end
     return
   end
+
+  if hasChildren(item) then
+    if onReady then onReady(item) end
+    return
+  end
+  if openedSubmenus[item.id] then
+    if onReady then onReady(item) end
+    return
+  end
+  if pendingSubmenus[item.id] then return end
 
   local requestWindowId = windowId
   pendingSubmenus[item.id] = true
   local accepted = noctalia.runAsync(
-    { CLI, "submenu", tostring(windowId), tostring(item.id) },
+    { CLI, "submenu", requestWindowId, item.id },
     function(result)
       pendingSubmenus[item.id] = nil
       if windowId ~= requestWindowId then return end
       if result ~= nil and result.exitCode == 0 then
         openedSubmenus[item.id] = true
+        local response = noctalia.json.decode(result.stdout or "")
+        local updated = nil
+        if type(response) == "table" and response.result == "menu_snapshot"
+          and type(response.data) == "table" and type(response.data.snapshot) == "table" then
+          local current = snapshot or {}
+          current.menu = response
+          snapshot = current
+          noctalia.state.set("globalmenu.snapshot", current)
+          updated = findItem(response.data.snapshot.items, item.id)
+        end
+        if onReady then onReady(updated or item) end
         if not isOpen or (item.id ~= selectedMenuId and not pathContains(openPath, item.id)) then
           closeDynamicSubmenu(item.id, requestWindowId)
         end
       else
         openedSubmenus[item.id] = nil
+        if onReady then onReady(nil) end
       end
       if render then render() end
     end
@@ -241,6 +417,7 @@ local function requestDynamicSubmenu(item)
   if not accepted then
     pendingSubmenus[item.id] = nil
     openedSubmenus[item.id] = nil
+    if onReady then onReady(nil) end
     if render then render() end
   end
 end
