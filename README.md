@@ -132,7 +132,7 @@ manager. After updating the local plugin source, reload the plugin (or restart N
 labels using `barWidget.render()`. Selecting a label opens a compact attached
 menu panel. Hovering a submenu opens a separate plugin-owned layer surface beside
 the hovered row; deeper submenus open further independent surfaces, with edge
-flipping and vertical clamping against the active output. Nested popup heights are content-sized up to the scroll limit; the attached root
+flipping and vertical clamping against the active output. Nested popup heights are content-sized up to the scroll limit; AT-SPI menu-container nodes are flattened into their owning menu item, and collapsed submenus are expanded before rendering. The attached root
 dropdown is capped at 280 logical pixels and scrolls longer menus. The renderer preserves enabled/disabled,
 check/radio, separator, and accelerator metadata, supports keyboard navigation,
 and requests lazy GTK, DBusMenu, and AT-SPI submenus from the daemon. All panel and popup surfaces
