@@ -350,7 +350,7 @@ local function renderItem(depth, item, index, items, state, colors, rowHeight)
       if isSubmenu(item) then
         openChild(depth, item, index, items, state)
       else
-        closeFrom(layerIndex + 1, state.windowId)
+        closeFrom(depth, state.windowId)
       end
     end,
     onClick = function()
