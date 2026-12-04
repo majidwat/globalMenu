@@ -289,8 +289,8 @@ local function readPanelGeometry(callback)
     end
 
     callback({
-      x = found.x,
-      y = found.y,
+      x = output.x + found.x,
+      y = output.y + found.y,
       w = found.w,
       h = found.h,
     }, output)
