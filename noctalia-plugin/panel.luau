@@ -459,7 +459,14 @@ local function activateOrOpen(depth, item, index, items)
   end
   if isSubmenu(item) then
     if depth == 1 then
-      openRootSubmenu(item, index, items)
+      local rootItems = items or getColumns()[1] or {}
+      local itemIndex = index
+      if itemIndex == nil then
+        for i, candidate in ipairs(rootItems) do
+          if candidate.id == item.id then itemIndex = i break end
+        end
+      end
+      openRootSubmenu(item, itemIndex or 1, rootItems)
     else
       noctalia.state.set("globalmenu.openRequest", { depth = depth, itemId = item.id })
     end
@@ -616,6 +623,7 @@ local function sync()
   if nextWindowId ~= windowId then
     closeDynamicSubmenu(selectedMenuId, windowId)
     closeRemovedSubmenus(openPath, {}, windowId)
+    closeCascadeFrom(1)
     pendingSubmenus = {}
     openedSubmenus = {}
     openPath = {}
@@ -636,7 +644,11 @@ local function pruneOpenPath()
   end
 
   closeRemovedSubmenus(openPath, validPath, windowId)
+  if #validPath < #openPath then
+    closeCascadeFrom(#validPath + 1)
+  end
   openPath = validPath
+  noctalia.state.set("globalmenu.openPath", openPath)
 end
 
 function onOpen(_context)
@@ -650,7 +662,12 @@ function onOpen(_context)
   local root = selectedRoot()
   local first = firstActionable(visibleItems(root and root.children or {}))
   if first ~= nil then focusedItemId = first.id end
-  requestDynamicSubmenu(root)
+  noctalia.state.set("globalmenu.openPath", openPath)
+  noctalia.state.set("globalmenu.focus", { depth = focusedDepth, itemId = focusedItemId })
+  requestDynamicSubmenu(root, function(_updated)
+    sync()
+    render()
+  end)
 
   noctalia.state.set("globalmenu.panelOpen", true)
   render()
@@ -659,11 +676,14 @@ end
 function onClose()
   closeDynamicSubmenu(selectedMenuId, windowId)
   closeRemovedSubmenus(openPath, {}, windowId)
+  closeCascadeFrom(1)
   isOpen = false
   pending = false
   openPath = {}
   focusedDepth = 1
   focusedItemId = nil
+  noctalia.state.set("globalmenu.openPath", {})
+  noctalia.state.set("globalmenu.focus", nil)
   noctalia.state.set("globalmenu.panelOpen", false)
 end
 
@@ -683,12 +703,31 @@ noctalia.state.watch("globalmenu.selectedMenuId", function(_value)
     closeDynamicSubmenu(previousMenuId, previousWindowId)
   end
   closeRemovedSubmenus(openPath, {}, windowId)
+  closeCascadeFrom(1)
   openPath = {}
   focusedDepth = 1
   local root = selectedRoot()
   local first = firstActionable(visibleItems(root and root.children or {}))
   focusedItemId = first and first.id or nil
-  requestDynamicSubmenu(root)
+  noctalia.state.set("globalmenu.openPath", openPath)
+  noctalia.state.set("globalmenu.focus", { depth = focusedDepth, itemId = focusedItemId })
+  requestDynamicSubmenu(root, function(_updated)
+    sync()
+    render()
+  end)
+  render()
+end)
+
+noctalia.state.watch("globalmenu.openPath", function(value)
+  if not isOpen or type(value) ~= "table" then return end
+  openPath = value
+  render()
+end)
+
+noctalia.state.watch("globalmenu.focus", function(value)
+  if not isOpen or type(value) ~= "table" then return end
+  focusedDepth = value.depth or 1
+  focusedItemId = value.itemId
   render()
 end)
 
@@ -730,8 +769,9 @@ function onKey(chord, pressed)
   elseif chord == "Up" then
     moveFocus(-1)
   elseif chord == "Right" then
-    if focused ~= nil and hasChildren(focused) then
+    if focused ~= nil and isSubmenu(focused) then
       setOpenPath(focusedDepth, focused, true)
+      activateOrOpen(focusedDepth, focused, nil, currentItems)
     end
   elseif chord == "Left" then
     if focusedDepth > 1 then
@@ -741,16 +781,23 @@ function onKey(chord, pressed)
         nextPath[index] = openPath[index]
       end
       closeRemovedSubmenus(openPath, nextPath, windowId)
+      closeCascadeFrom(focusedDepth - 1)
       openPath = nextPath
       focusedDepth = focusedDepth - 1
       focusedItemId = parentId
+      noctalia.state.set("globalmenu.openPath", openPath)
+      noctalia.state.set("globalmenu.focus", { depth = focusedDepth, itemId = focusedItemId })
       render()
     else
       panel.close()
     end
   elseif chord == "Return" then
     if focused ~= nil then
-      activateOrOpen(focusedDepth, focused)
+      local index = nil
+      for i, candidate in ipairs(currentItems) do
+        if candidate.id == focused.id then index = i break end
+      end
+      activateOrOpen(focusedDepth, focused, index, currentItems)
     end
   end
 end
