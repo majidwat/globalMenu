@@ -327,8 +327,9 @@ local function renderItem(depth, item, index, items, state, colors, rowHeight)
   local focus = noctalia.state.get("globalmenu.focus")
   local isFocused = focus ~= nil and focus.depth == depth and focus.itemId == item.id
   local isOpen = noctalia.state.get("globalmenu.opened." .. tostring(depth)) == item.id
+  local expandable = isSubmenu(item) and depth < 4
   local enabled = item.enabled ~= false
-    and (isSubmenu(item) or (item.kind == "action" and item.action ~= nil))
+    and (expandable or (item.kind == "action" and item.action ~= nil))
   local labelColor = enabled and colors.text or colors.muted
   local marker = ""
 
@@ -362,7 +363,7 @@ local function renderItem(depth, item, index, items, state, colors, rowHeight)
     }))
   end
 
-  if isSubmenu(item) then
+  if expandable then
     table.insert(children, ui.glyph({
       name = "chevron-right",
       size = 14,
@@ -386,11 +387,11 @@ local function renderItem(depth, item, index, items, state, colors, rowHeight)
       noctalia.state.set("globalmenu.focus", { depth = depth, itemId = item.id })
       local path = {}
       for _, id in ipairs(state.path or {}) do table.insert(path, id) end
-      if isSubmenu(item) then
+      if expandable then
         table.insert(path, item.id)
       end
       noctalia.state.set("globalmenu.openPath", path)
-      if isSubmenu(item) then
+      if expandable then
         openChild(depth, item, index, items, state)
       else
         closeFrom(depth, state.windowId)
@@ -398,7 +399,7 @@ local function renderItem(depth, item, index, items, state, colors, rowHeight)
     end,
     onClick = function()
       noctalia.state.set("globalmenu.focus", { depth = depth, itemId = item.id })
-      if isSubmenu(item) then
+      if expandable then
         local path = {}
         for _, id in ipairs(state.path or {}) do table.insert(path, id) end
         table.insert(path, item.id)
