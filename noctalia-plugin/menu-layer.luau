@@ -193,7 +193,10 @@ local function requestChildren(item, state, callback)
     callback(item)
     return
   end
-  if type(item.id) ~= "string" or type(state.windowId) ~= "string" then return end
+  if type(item.id) ~= "string" or type(state.windowId) ~= "string" then
+    callback(nil)
+    return
+  end
 
   local accepted = noctalia.runAsync({ CLI, "submenu", state.windowId, item.id }, function(result)
     if result == nil or result.exitCode ~= 0 then
