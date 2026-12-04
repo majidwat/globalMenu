@@ -45,21 +45,6 @@ fn find_visible_action<'a>(
     None
 }
 
-fn find_action<'a>(
-    items: &'a [globalmenu_core::MenuItem],
-    label: &str,
-) -> Option<&'a globalmenu_core::MenuItem> {
-    for item in items {
-        if item.label == label && item.action.is_some() {
-            return Some(item);
-        }
-        if let Some(found) = find_action(&item.children, label) {
-            return Some(found);
-        }
-    }
-    None
-}
-
 #[test]
 fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     let Ok(pid) = env::var("GLOBALMENU_ATSPI_FIXTURE_PID") else {
