@@ -195,17 +195,22 @@ local function requestChildren(item, state, callback)
   end
   if type(item.id) ~= "string" or type(state.windowId) ~= "string" then return end
 
-  noctalia.runAsync({ CLI, "submenu", state.windowId, item.id }, function(result)
-    if result == nil or result.exitCode ~= 0 then return end
+  local accepted = noctalia.runAsync({ CLI, "submenu", state.windowId, item.id }, function(result)
+    if result == nil or result.exitCode ~= 0 then
+      callback(nil)
+      return
+    end
     local ok, response = pcall(noctalia.json.decode, result.stdout or "")
     if not ok or type(response) ~= "table" or response.result ~= "menu_snapshot"
       or type(response.data) ~= "table" or type(response.data.snapshot) ~= "table" then
+      callback(nil)
       return
     end
     publishSnapshot(response)
     local updated = findItem(response.data.snapshot.items, item.id)
-    if updated ~= nil then callback(updated) end
+    callback(updated)
   end)
+  if not accepted then callback(nil) end
 end
 
 local function firstActionable(items)
