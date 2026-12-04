@@ -391,9 +391,15 @@ local function renderItem(depth, item, index, items, state, colors, rowHeight)
       end
     end,
     onClick = function()
+      noctalia.state.set("globalmenu.focus", { depth = depth, itemId = item.id })
       if isSubmenu(item) then
+        local path = {}
+        for _, id in ipairs(state.path or {}) do table.insert(path, id) end
+        table.insert(path, item.id)
+        noctalia.state.set("globalmenu.openPath", path)
         openChild(depth, item, index, items, state)
       else
+        closeFrom(depth)
         activate(item, state)
       end
     end,
