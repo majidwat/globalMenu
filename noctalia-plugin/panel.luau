@@ -188,9 +188,16 @@ end
 local function closeCascadeFrom(firstDepth)
   for depth = firstDepth, 3 do
     local itemId = noctalia.state.get("globalmenu.opened." .. tostring(depth))
+    local pendingId = noctalia.state.get("globalmenu.pending." .. tostring(depth))
     if itemId ~= nil and windowId ~= nil then
       noctalia.runAsync({ CLI, "close-submenu", tostring(windowId), tostring(itemId) }, function(_result) end)
       noctalia.state.set("globalmenu.opened." .. tostring(depth), nil)
+    end
+    if pendingId ~= nil then
+      if pendingId ~= itemId and windowId ~= nil then
+        noctalia.runAsync({ CLI, "close-submenu", tostring(windowId), tostring(pendingId) }, function(_result) end)
+      end
+      noctalia.state.set("globalmenu.pending." .. tostring(depth), nil)
     end
     noctalia.layer.hide("submenu" .. tostring(depth))
     noctalia.state.set("globalmenu.cascade." .. tostring(depth), nil)
