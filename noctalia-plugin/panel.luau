@@ -400,10 +400,6 @@ requestDynamicSubmenu = function(item, onReady)
     if onReady then onReady(item) end
     return
   end
-  if openedSubmenus[item.id] then
-    if onReady then onReady(item) end
-    return
-  end
   if pendingSubmenus[item.id] then return end
 
   local requestWindowId = windowId
