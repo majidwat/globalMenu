@@ -136,6 +136,8 @@ local function firstActionable(items)
 end
 
 local render
+local requestDynamicSubmenu
+local setOpenPath
 
 local function pathContains(path, itemId)
   for _, value in ipairs(path or {}) do
@@ -332,7 +334,7 @@ local function openRootSubmenu(item, index, rootItems)
   end)
 end
 
-local function setOpenPath(depth, item, focusChild)
+setOpenPath = function(depth, item, focusChild)
   if item == nil or item.id == nil then return end
 
   local nextPath = {}
@@ -362,10 +364,12 @@ local function setOpenPath(depth, item, focusChild)
     focusedItemId = item.id
   end
 
+  noctalia.state.set("globalmenu.openPath", openPath)
+  noctalia.state.set("globalmenu.focus", { depth = focusedDepth, itemId = focusedItemId })
   if render then render() end
 end
 
-local function requestDynamicSubmenu(item, onReady)
+requestDynamicSubmenu(item, onReady)
   if item == nil or item.kind ~= "submenu" or type(item.id) ~= "string"
     or not (string.sub(item.id, 1, 4) == "gtk:" or string.sub(item.id, 1, 6) == "atspi:")
     or windowId == nil then
