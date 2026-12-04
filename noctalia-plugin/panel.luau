@@ -135,6 +135,49 @@ end
 
 local render
 
+local function pathContains(path, itemId)
+  for _, value in ipairs(path or {}) do
+    if value == itemId then return true end
+  end
+  return false
+end
+
+local function closeDynamicSubmenu(itemId, targetWindowId)
+  if itemId == nil or targetWindowId == nil or not openedSubmenus[itemId]
+    or pendingSubmenus[itemId] then
+    return
+  end
+
+  pendingSubmenus[itemId] = true
+  local accepted = noctalia.runAsync(
+    { CLI, "close-submenu", tostring(targetWindowId), tostring(itemId) },
+    function(result)
+      pendingSubmenus[itemId] = nil
+      if windowId ~= targetWindowId then return end
+      if result ~= nil and result.exitCode == 0 then
+        openedSubmenus[itemId] = nil
+      else
+        openedSubmenus[itemId] = nil
+      end
+      if render then render() end
+    end
+  )
+
+  if not accepted then
+    pendingSubmenus[itemId] = nil
+    openedSubmenus[itemId] = nil
+  end
+end
+
+local function closeRemovedSubmenus(previousPath, nextPath, targetWindowId)
+  for index = #(previousPath or {}), 1, -1 do
+    local itemId = previousPath[index]
+    if nextPath[index] ~= itemId then
+      closeDynamicSubmenu(itemId, targetWindowId)
+    end
+  end
+end
+
 local function setOpenPath(depth, item, focusChild)
   if item == nil or item.id == nil then return end
 
@@ -148,6 +191,7 @@ local function setOpenPath(depth, item, focusChild)
   if isSubmenu(item) then
     nextPath[depth] = item.id
   end
+  closeRemovedSubmenus(openPath, nextPath, windowId)
   openPath = nextPath
 
   if focusChild and hasChildren(item) then
@@ -175,13 +219,18 @@ local function requestDynamicSubmenu(item)
     return
   end
 
+  local requestWindowId = windowId
   pendingSubmenus[item.id] = true
   local accepted = noctalia.runAsync(
     { CLI, "submenu", tostring(windowId), tostring(item.id) },
     function(result)
       pendingSubmenus[item.id] = nil
+      if windowId ~= requestWindowId then return end
       if result ~= nil and result.exitCode == 0 then
         openedSubmenus[item.id] = true
+        if not pathContains(openPath, item.id) then
+          closeDynamicSubmenu(item.id, requestWindowId)
+        end
       else
         openedSubmenus[item.id] = nil
       end
@@ -197,7 +246,8 @@ local function requestDynamicSubmenu(item)
 end
 
 local function activate(item)
-  if pending or item == nil or item.id == nil or item.enabled == false or windowId == nil then
+  if pending or item == nil or item.kind ~= "action" or item.action == nil
+    or item.id == nil or item.enabled == false or windowId == nil then
     return
   end
 
@@ -259,6 +309,7 @@ local function renderItem(item, depth, index, colors, rowHeight)
   local isFocused = focusedDepth == depth and focusedItemId == item.id
   local isOpenParent = openPath[depth] == item.id
   local enabled = item.enabled ~= false
+    and (isSubmenu(item) or (item.kind == "action" and item.action ~= nil))
   local labelColor = enabled and colors.text or colors.muted
   local marker = ""
 
@@ -358,8 +409,8 @@ render = function()
       end
 
       table.insert(children, ui.column({
-        width = 220,
-        minWidth = 210,
+        width = 210,
+        minWidth = 200,
         gap = 1,
         padding = 3,
       }, rows))
@@ -392,7 +443,13 @@ end
 local function sync()
   snapshot = noctalia.state.get("globalmenu.snapshot")
   selectedMenuId = noctalia.state.get("globalmenu.selectedMenuId")
-  windowId = snapshot and snapshot.window_id
+  local nextWindowId = snapshot and snapshot.window_id
+  if nextWindowId ~= windowId then
+    pendingSubmenus = {}
+    openedSubmenus = {}
+    openPath = {}
+  end
+  windowId = nextWindowId
 end
 
 local function pruneOpenPath()
@@ -428,6 +485,7 @@ function onOpen(_context)
 end
 
 function onClose()
+  closeRemovedSubmenus(openPath, {}, windowId)
   isOpen = false
   pending = false
   openPath = {}
@@ -499,11 +557,11 @@ function onKey(chord, pressed)
   elseif chord == "Left" then
     if focusedDepth > 1 then
       local parentId = openPath[focusedDepth - 1]
-      local parent = findItem(selectedRoot() and selectedRoot().children or {}, parentId)
       local nextPath = {}
       for index = 1, focusedDepth - 2 do
         nextPath[index] = openPath[index]
       end
+      closeRemovedSubmenus(openPath, nextPath, windowId)
       openPath = nextPath
       focusedDepth = focusedDepth - 1
       focusedItemId = parentId
