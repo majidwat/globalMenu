@@ -445,6 +445,7 @@ local function sync()
   selectedMenuId = noctalia.state.get("globalmenu.selectedMenuId")
   local nextWindowId = snapshot and snapshot.window_id
   if nextWindowId ~= windowId then
+    closeRemovedSubmenus(openPath, {}, windowId)
     pendingSubmenus = {}
     openedSubmenus = {}
     openPath = {}
