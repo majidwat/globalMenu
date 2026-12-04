@@ -180,7 +180,11 @@ local function closeRemovedSubmenus(previousPath, nextPath, targetWindowId)
   for index = #(previousPath or {}), 1, -1 do
     local itemId = previousPath[index]
     if nextPath[index] ~= itemId then
-      closeDynamicSubmenu(itemId, targetWindowId)
+      local openedId = noctalia.state.get("globalmenu.opened." .. tostring(index))
+      local pendingId = noctalia.state.get("globalmenu.pending." .. tostring(index))
+      if openedId ~= itemId and pendingId ~= itemId then
+        closeDynamicSubmenu(itemId, targetWindowId)
+      end
     end
   end
 end
