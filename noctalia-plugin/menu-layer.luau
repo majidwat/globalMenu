@@ -202,6 +202,13 @@ local function requestChildren(item, state, callback)
   end)
 end
 
+local function firstActionable(items)
+  for _, item in ipairs(items or {}) do
+    if item.kind ~= "separator" and item.enabled ~= false then return item end
+  end
+  return nil
+end
+
 local function itemToggle(item)
   local toggle = item and item.toggle
   if type(toggle) ~= "table" then return nil, nil end
@@ -226,7 +233,7 @@ local function activate(item, state)
   end)
 end
 
-local function openChild(depth, item, index, items, state)
+local function openChild(depth, item, index, items, state, focusChild)
   if not isSubmenu(item) or depth >= 4 then
     closeFrom(depth, state.windowId)
     return
@@ -263,6 +270,12 @@ local function openChild(depth, item, index, items, state)
       local path = {}
       for _, id in ipairs(state.path or {}) do table.insert(path, id) end
       table.insert(path, item.id)
+      if focusChild then
+        local first = firstActionable(children)
+        if first ~= nil then
+          noctalia.state.set("globalmenu.focus", { depth = childDepth, itemId = first.id })
+        end
+      end
 
       local childState = {
         items = children,
@@ -435,7 +448,7 @@ function M.start(layerIndex)
     local items = visibleItems(state.items)
     for index, item in ipairs(items) do
       if item.id == request.itemId then
-        openChild(depth, item, index, items, state)
+        openChild(depth, item, index, items, state, request.focusChild == true)
         return
       end
     end
