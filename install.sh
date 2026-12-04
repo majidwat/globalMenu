@@ -13,7 +13,7 @@ fail() {
   exit 1
 }
 
-for cmd in curl python3 unzip systemctl; do
+for cmd in curl python3 systemctl; do
   command -v "$cmd" >/dev/null 2>&1 || fail "Missing dependency: $cmd"
 done
 
@@ -29,7 +29,7 @@ ASSET_URL="$(
 
 printf 'Downloading GlobalMenu...\n'
 curl -fL --retry 3 --retry-delay 2 "$ASSET_URL" -o "$TMP_DIR/globalmenu.zip"
-unzip -q "$TMP_DIR/globalmenu.zip" -d "$TMP_DIR/unpacked"
+python3 -m zipfile -e "$TMP_DIR/globalmenu.zip" "$TMP_DIR/unpacked"
 
 DAEMON="$(find "$TMP_DIR/unpacked" -type f -name globalmenu-daemon -print -quit)"
 CTL="$(find "$TMP_DIR/unpacked" -type f -name globalmenuctl -print -quit)"
