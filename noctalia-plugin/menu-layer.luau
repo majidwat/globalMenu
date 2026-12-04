@@ -478,6 +478,7 @@ function M.start(layerIndex)
   noctalia.state.watch("globalmenu.opened." .. tostring(depth), render)
   noctalia.state.watch("globalmenu.openRequest", function(request)
     if type(request) ~= "table" or request.depth ~= depth then return end
+    noctalia.state.set("globalmenu.openRequest", nil)
     local state = noctalia.state.get(stateKey)
     if type(state) ~= "table" then return end
     local items = visibleItems(state.items)
