@@ -133,8 +133,8 @@ local function readCursorPosition(callback)
       callback(nil)
       return
     end
-    local position = noctalia.json.decode(result.stdout or "")
-    if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number" then
+    local ok, position = pcall(noctalia.json.decode, result.stdout or "")
+    if ok and type(position) == "table" and type(position.x) == "number" and type(position.y) == "number" then
       callback(position)
     else
       callback(nil)
@@ -192,8 +192,8 @@ local function requestChildren(item, state, callback)
 
   noctalia.runAsync({ CLI, "submenu", state.windowId, item.id }, function(result)
     if result == nil or result.exitCode ~= 0 then return end
-    local response = noctalia.json.decode(result.stdout or "")
-    if type(response) ~= "table" or response.result ~= "menu_snapshot"
+    local ok, response = pcall(noctalia.json.decode, result.stdout or "")
+    if not ok or type(response) ~= "table" or response.result ~= "menu_snapshot"
       or type(response.data) ~= "table" or type(response.data.snapshot) ~= "table" then
       return
     end
