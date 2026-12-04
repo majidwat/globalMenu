@@ -602,8 +602,26 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
     {
         let kind = atspi_role_kind(&record.role);
         let children = build_menu_items(records, Some(index));
+        let menu_container_belongs_to_item = parent
+            .and_then(|parent_index| records.get(parent_index))
+            .is_some_and(|parent_record| {
+                matches!(
+                    atspi_role_kind(&parent_record.role),
+                    AtspiRoleKind::MenuItem
+                        | AtspiRoleKind::CheckMenuItem
+                        | AtspiRoleKind::RadioMenuItem
+                )
+            });
         let item = match kind {
             AtspiRoleKind::MenuBar => {
+                result.extend(children);
+                continue;
+            }
+            // GTK/LibreOffice commonly exposes MenuItem("File") -> Menu("File")
+            // -> MenuItem("Open"). The Menu node is only the popup container;
+            // render its children under the clickable MenuItem instead of
+            // displaying a duplicate title-only row.
+            AtspiRoleKind::Menu if menu_container_belongs_to_item => {
                 result.extend(children);
                 continue;
             }
@@ -991,6 +1009,25 @@ mod tests {
         assert_eq!(
             items[0].children[2].action.as_ref().unwrap().provider,
             "atspi"
+        );
+    }
+
+    #[test]
+    fn menu_container_under_menu_item_is_flattened_into_its_parent() {
+        let records = vec![
+            record("MenuBar", "Main", None),
+            record("MenuItem", "File", Some(0)),
+            record("Menu", "File", Some(1)),
+            record("MenuItem", "Open", Some(2)),
+            record("MenuItem", "Save", Some(2)),
+        ];
+        let items = build_menu_items(&records, None);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].label, "File");
+        assert_eq!(items[0].kind, MenuItemKind::Submenu);
+        assert_eq!(
+            items[0].children.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(),
+            vec!["Open", "Save"]
         );
     }
 
