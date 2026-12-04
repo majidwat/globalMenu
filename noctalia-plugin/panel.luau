@@ -93,6 +93,13 @@ local function hasChildren(item)
   return item ~= nil and type(item.children) == "table" and #item.children > 0
 end
 
+local function isSubmenu(item)
+  return item ~= nil and (item.kind == "submenu" or hasChildren(item))
+end
+
+local pendingSubmenus = {}
+local openedSubmenus = {}
+
 local function findInColumn(items, wantedId)
   for _, item in ipairs(items or {}) do
     if item.id == wantedId then return item end
@@ -138,7 +145,7 @@ local function setOpenPath(depth, item, focusChild)
     end
   end
 
-  if hasChildren(item) then
+  if isSubmenu(item) then
     nextPath[depth] = item.id
   end
   openPath = nextPath
@@ -158,6 +165,34 @@ local function setOpenPath(depth, item, focusChild)
   end
 
   if render then render() end
+end
+
+local function requestDynamicSubmenu(item)
+  if item == nil or item.kind ~= "submenu" or hasChildren(item)
+    or type(item.id) ~= "string" or string.sub(item.id, 1, 4) ~= "gtk:"
+    or windowId == nil or pendingSubmenus[item.id] or openedSubmenus[item.id] then
+    return
+  end
+
+  pendingSubmenus[item.id] = true
+  local accepted = noctalia.runAsync(
+    { CLI, "submenu", tostring(windowId), tostring(item.id) },
+    function(result)
+      pendingSubmenus[item.id] = nil
+      if result ~= nil and result.exitCode == 0 then
+        openedSubmenus[item.id] = true
+      else
+        openedSubmenus[item.id] = nil
+      end
+      if render then render() end
+    end
+  )
+
+  if not accepted then
+    pendingSubmenus[item.id] = nil
+    openedSubmenus[item.id] = nil
+    if render then render() end
+  end
 end
 
 local function activate(item)
@@ -190,8 +225,9 @@ local function activateOrOpen(depth, item)
   if pending or item == nil or item.kind == "separator" or item.enabled == false then
     return
   end
-  if hasChildren(item) then
+  if isSubmenu(item) then
     setOpenPath(depth, item, false)
+    requestDynamicSubmenu(item)
   else
     activate(item)
   end
@@ -225,8 +261,8 @@ local function renderItem(item, depth, index, colors, rowHeight)
   local labelColor = enabled and colors.text or colors.muted
   local marker = ""
 
-  if toggleKind == "check" and checked then
-    marker = "✓"
+  if toggleKind == "check" then
+    marker = checked and "☑" or "☐"
   elseif toggleKind == "radio" then
     marker = checked and "●" or "○"
   end
@@ -256,7 +292,7 @@ local function renderItem(item, depth, index, colors, rowHeight)
     }))
   end
 
-  if hasChildren(item) then
+  if isSubmenu(item) then
     table.insert(children, ui.glyph({
       name = "chevron-right",
       size = 14,
@@ -278,6 +314,7 @@ local function renderItem(item, depth, index, colors, rowHeight)
     onHover = function(state)
       if state == "true" and not pending then
         setOpenPath(depth, item, false)
+        requestDynamicSubmenu(item)
       end
     end,
     onClick = function()
