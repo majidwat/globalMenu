@@ -39,9 +39,9 @@ hover_highlight = false
 [[panel]]
 id = "menu"
 entry = "panel.luau"
-width = 820
+width = 340
 height = "content"
-max_height = 440
+max_height = 360
 placement = "attached"
 open_near_click = true
 keyboard_focus = "exclusive"
