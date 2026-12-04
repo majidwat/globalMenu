@@ -355,7 +355,7 @@ local function openRootSubmenu(item, index, rootItems, focusChild)
 
   requestDynamicSubmenu(item, function(updated)
     if not isOpen or openPath[1] ~= item.id then return end
-    if updated == nil or not hasChildren(updated) then
+    if updated == nil or not hasVisibleChildren(updated) then
       openPath = {}
       focusedDepth = 1
       focusedItemId = item.id
