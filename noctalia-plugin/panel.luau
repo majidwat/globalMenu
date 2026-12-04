@@ -6,6 +6,7 @@ local selectedMenuId = nil
 local windowId = nil
 local navigation = {}
 local pending = false
+local CLI = noctalia.expandPath("~/.local/bin/globalmenuctl")
 
 local ROW_HEIGHT = 34
 
@@ -64,14 +65,14 @@ local function activate(item)
   if pending or item == nil or item.id == nil or item.enabled == false then return end
   pending = true
   render()
-  local accepted = noctalia.runAsync({ "globalmenuctl", "activate", tostring(windowId), tostring(item.id) }, function(result)
+  local accepted = noctalia.runAsync({ CLI, "activate", tostring(windowId), tostring(item.id) }, function(result)
     pending = false
     if result.exitCode == 0 then
       panel.close()
     else
       render()
     end
-  end, 6000)
+  end)
   if not accepted then
     pending = false
     render()
