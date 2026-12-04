@@ -95,6 +95,10 @@ local function hasChildren(item)
   return item ~= nil and type(item.children) == "table" and #item.children > 0
 end
 
+local function hasVisibleChildren(item)
+  return item ~= nil and #visibleItems(item.children) > 0
+end
+
 local function isSubmenu(item)
   return item ~= nil and (item.kind == "submenu" or hasChildren(item))
 end
