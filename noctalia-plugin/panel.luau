@@ -118,7 +118,10 @@ local function getColumns()
 
   for _, itemId in ipairs(openPath) do
     local parent = findInColumn(visibleItems(sourceItems), itemId)
-    if parent == nil or not hasChildren(parent) then break end
+    if parent == nil or (not hasChildren(parent)
+      and not pendingSubmenus[itemId] and not openedSubmenus[itemId]) then
+      break
+    end
     sourceItems = parent.children
     table.insert(columns, visibleItems(sourceItems))
   end
