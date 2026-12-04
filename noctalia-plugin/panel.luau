@@ -406,7 +406,6 @@ end
 
 requestDynamicSubmenu = function(item, onReady)
   if item == nil or item.kind ~= "submenu" or type(item.id) ~= "string"
-    or not (string.sub(item.id, 1, 4) == "gtk:" or string.sub(item.id, 1, 6) == "atspi:")
     or windowId == nil then
     if onReady then onReady(item) end
     return
