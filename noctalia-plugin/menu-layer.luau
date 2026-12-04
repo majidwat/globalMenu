@@ -406,6 +406,7 @@ local function renderItem(depth, item, index, items, state, colors, rowHeight)
         noctalia.state.set("globalmenu.openPath", path)
         openChild(depth, item, index, items, state)
       else
+        noctalia.state.set("globalmenu.openPath", state.path or {})
         closeFrom(depth)
         activate(item, state)
       end
