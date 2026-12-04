@@ -35,15 +35,16 @@ local function palette()
     }
   end
 
+  local dark = noctalia.isDarkMode()
   return {
-    surface = noctalia.getColor("surface") or "#FFFFFF",
-    text = noctalia.getColor("on_surface") or "#202534",
-    muted = noctalia.getColor("on_surface_variant") or "#697386",
-    hover = noctalia.getColor("surface_container_high") or "#F0F3F8",
-    active = noctalia.getColor("primary_container") or "#E6EDFA",
-    border = noctalia.getColor("outline_variant") or "#DCE2EC",
-    separator = noctalia.getColor("outline_variant") or "#E3E7EE",
-    accent = noctalia.getColor("primary") or "#315EA8",
+    surface = noctalia.getColor("surface") or (dark and "#20242D" or "#FFFFFF"),
+    text = noctalia.getColor("on_surface") or (dark and "#EEF1F7" or "#202534"),
+    muted = noctalia.getColor("on_surface_variant") or (dark and "#A5ADBC" or "#697386"),
+    hover = noctalia.getColor("surface_container_high") or (dark and "#2B313D" or "#F0F3F8"),
+    active = noctalia.getColor("primary_container") or (dark and "#35445D" or "#E6EDFA"),
+    border = noctalia.getColor("outline_variant") or (dark and "#3A414F" or "#DCE2EC"),
+    separator = noctalia.getColor("outline_variant") or (dark and "#3A414F" or "#E3E7EE"),
+    accent = noctalia.getColor("primary") or (dark and "#A9C7FF" or "#315EA8"),
   }
 end
 
