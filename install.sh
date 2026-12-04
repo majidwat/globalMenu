@@ -50,6 +50,10 @@ curl -fsSL "https://raw.githubusercontent.com/$REPO/main/packaging/systemd/user/
   -o "$UNIT_DIR/globalmenu-daemon.service"
 
 systemctl --user daemon-reload
+systemctl --user import-environment XDG_RUNTIME_DIR
+if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+  systemctl --user import-environment WAYLAND_DISPLAY
+fi
 if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
   systemctl --user import-environment HYPRLAND_INSTANCE_SIGNATURE
 fi
