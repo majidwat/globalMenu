@@ -265,18 +265,21 @@ local function readPanelGeometry(callback)
 
     local found = nil
     local foundOutput = nil
+    local preferredOutput = noctalia.focusedOutputName()
     for outputName, outputData in pairs(data) do
       for _, level in pairs(outputData.levels or {}) do
         for _, surface in ipairs(level) do
           if surface.namespace == "noctalia-attached-panel" then
-            found = surface
-            foundOutput = outputName
-            break
+            if found == nil or outputName == preferredOutput then
+              found = surface
+              foundOutput = outputName
+            end
+            if outputName == preferredOutput then break end
           end
         end
-        if found ~= nil then break end
+        if foundOutput == preferredOutput then break end
       end
-      if found ~= nil then break end
+      if foundOutput == preferredOutput then break end
     end
 
     if found == nil then
