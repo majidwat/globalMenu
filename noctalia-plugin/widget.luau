@@ -7,6 +7,8 @@ local snapshot = noctalia.state.get("globalmenu.snapshot")
 local errorMessage = noctalia.state.get("globalmenu.error")
 local selectedMenuId = noctalia.state.get("globalmenu.selectedMenuId")
 local panelOpen = noctalia.state.get("globalmenu.panelOpen") == true
+local pendingReopenSince = nil
+local REOPEN_GRACE_MS = 800
 
 local function menuSnapshot()
   local response = snapshot and snapshot.menu
@@ -42,6 +44,7 @@ local function selectMenu(item)
   noctalia.state.set("globalmenu.selectedMenuId", item.id)
   if isOpen then
     -- Close and reopen so the attached panel is anchored to the newly clicked label.
+    pendingReopenSince = noctalia.nowMs()
     noctalia.togglePanel(PANEL_ID)
     noctalia.togglePanel(PANEL_ID)
   else
@@ -113,12 +116,22 @@ end)
 
 noctalia.state.watch("globalmenu.panelOpen", function(value)
   panelOpen = value == true
+  if panelOpen then pendingReopenSince = nil end
   render()
 end)
 
 function update()
-  -- Snapshot updates are event-driven by the companion service.
+  -- Recover once if the shell drops the close+reopen request while re-anchoring.
+  if pendingReopenSince == nil then return end
+  if noctalia.state.get("globalmenu.panelOpen") == true then
+    pendingReopenSince = nil
+    return
+  end
+  if noctalia.nowMs() - pendingReopenSince > REOPEN_GRACE_MS then
+    pendingReopenSince = nil
+    noctalia.togglePanel(PANEL_ID)
+  end
 end
 
-noctalia.setUpdateInterval(1000)
+noctalia.setUpdateInterval(250)
 render()
