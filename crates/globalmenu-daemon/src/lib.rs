@@ -372,6 +372,21 @@ impl DaemonHandler {
         None
     }
 
+    fn menu_richness(items: &[MenuItem], depth: usize) -> (usize, usize) {
+        let mut count = 0usize;
+        let mut max_depth = depth;
+        for item in items {
+            if item.visible {
+                count += usize::from(!item.label.trim().is_empty());
+                max_depth = max_depth.max(depth);
+                let (child_count, child_depth) = Self::menu_richness(&item.children, depth + 1);
+                count += child_count;
+                max_depth = max_depth.max(child_depth);
+            }
+        }
+        (count, max_depth)
+    }
+
     fn get_menu(&self, window_id: &str) -> IpcResponse {
         let window = match self.window(window_id) {
             Ok(window) => window,
@@ -382,26 +397,28 @@ impl DaemonHandler {
             Err(response) => return response,
         };
         let mut last_error = None;
-        let mut best_partial = None;
+        let mut best_candidate: Option<((bool, usize, usize), MenuSnapshot)> = None;
         for provider in providers {
             match provider.menu_for_window(&window) {
-                Ok(Some(snapshot))
-                    if snapshot.source.completeness == MenuCompleteness::Complete =>
-                {
-                    return match self.cache_snapshot(window_id, snapshot) {
-                        Ok(response) | Err(response) => response,
-                    };
-                }
                 Ok(Some(snapshot)) => {
-                    if best_partial.is_none() {
-                        best_partial = Some(snapshot);
+                    let (item_count, depth) = Self::menu_richness(&snapshot.items, 1);
+                    let rank = (
+                        snapshot.source.completeness == MenuCompleteness::Complete,
+                        item_count,
+                        depth,
+                    );
+                    if best_candidate
+                        .as_ref()
+                        .is_none_or(|(best_rank, _)| rank > *best_rank)
+                    {
+                        best_candidate = Some((rank, snapshot));
                     }
                 }
                 Ok(None) => {}
                 Err(error) => last_error = Some(error),
             }
         }
-        if let Some(snapshot) = best_partial {
+        if let Some((_, snapshot)) = best_candidate {
             return match self.cache_snapshot(window_id, snapshot) {
                 Ok(response) | Err(response) => response,
             };
