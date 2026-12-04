@@ -648,17 +648,23 @@ render = function()
 end
 
 local function sync()
-  snapshot = noctalia.state.get("globalmenu.snapshot")
-  selectedMenuId = noctalia.state.get("globalmenu.selectedMenuId")
-  local nextWindowId = snapshot and snapshot.window_id
-  if nextWindowId ~= windowId then
-    closeDynamicSubmenu(selectedMenuId, windowId)
-    closeRemovedSubmenus(openPath, {}, windowId)
+  local previousMenuId = selectedMenuId
+  local previousWindowId = windowId
+  local nextSnapshot = noctalia.state.get("globalmenu.snapshot")
+  local nextMenuId = noctalia.state.get("globalmenu.selectedMenuId")
+  local nextWindowId = nextSnapshot and nextSnapshot.window_id
+
+  if nextWindowId ~= previousWindowId then
+    closeDynamicSubmenu(previousMenuId, previousWindowId)
+    closeRemovedSubmenus(openPath, {}, previousWindowId)
     closeCascadeFrom(1)
     pendingSubmenus = {}
     openedSubmenus = {}
     openPath = {}
   end
+
+  snapshot = nextSnapshot
+  selectedMenuId = nextMenuId
   windowId = nextWindowId
 end
 
