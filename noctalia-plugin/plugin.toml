@@ -1,26 +1,51 @@
 id = "majidwat/globalmenu"
 name = "Global Menu"
-version = "0.2.0"
+version = "0.3.0"
 plugin_api = 54
 author = "majidwat"
 license = "GPL-3.0-or-later"
 tags = ["desktop", "menu"]
 icon = "menu"
-description = "Displays native application menus from the Global Menu daemon in an attached dropdown."
+description = "Displays native application menus from the Global Menu daemon in an attached cascading dropdown."
+
+[[setting]]
+key = "appearance"
+type = "select"
+label_key = "settings.appearance.label"
+description_key = "settings.appearance.description"
+default = "system"
+options = [
+  { value = "system", label_key = "settings.appearance.system" },
+  { value = "light", label_key = "settings.appearance.light" },
+  { value = "dark", label_key = "settings.appearance.dark" },
+]
+
+[[setting]]
+key = "density"
+type = "select"
+label_key = "settings.density.label"
+description_key = "settings.density.description"
+default = "comfortable"
+options = [
+  { value = "comfortable", label_key = "settings.density.comfortable" },
+  { value = "compact", label_key = "settings.density.compact" },
+]
 
 [[widget]]
 id = "menubar"
 entry = "widget.luau"
+hover_highlight = false
 
 [[panel]]
 id = "menu"
 entry = "panel.luau"
-width = 320
-height = 480
+width = 820
+height = "content"
+max_height = 720
 placement = "attached"
 open_near_click = true
 keyboard_focus = "exclusive"
-capture_keys = ["Left", "Right", "Escape"]
+capture_keys = ["Left", "Right", "Up", "Down", "Return"]
 
 [[service]]
 id = "service"

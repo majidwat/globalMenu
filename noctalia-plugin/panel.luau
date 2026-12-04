@@ -1,14 +1,53 @@
 --!nonstrict
--- Attached dropdown for the focused application's real native menu tree.
+-- Modern cascading menu surface for the focused application's native menu tree.
 
 local snapshot = nil
 local selectedMenuId = nil
 local windowId = nil
-local navigation = {}
+local openPath = {}
+local focusedDepth = 1
+local focusedItemId = nil
 local pending = false
+local isOpen = false
 local CLI = noctalia.expandPath("~/.local/bin/globalmenuctl")
 
-local ROW_HEIGHT = 34
+local function palette()
+  local appearance = noctalia.getConfig("appearance") or "system"
+  if appearance == "light" then
+    return {
+      surface = "#FFFFFF",
+      text = "#202534",
+      muted = "#697386",
+      hover = "#F0F3F8",
+      active = "#E6EDFA",
+      border = "#DCE2EC",
+      separator = "#E3E7EE",
+      accent = "#315EA8",
+    }
+  elseif appearance == "dark" then
+    return {
+      surface = "#20242D",
+      text = "#EEF1F7",
+      muted = "#A5ADBC",
+      hover = "#2B313D",
+      active = "#35445D",
+      border = "#3A414F",
+      separator = "#3A414F",
+      accent = "#A9C7FF",
+    }
+  end
+
+  return {
+    surface = "surface",
+    text = "on_surface",
+    muted = "on_surface/0.58",
+    hover = "on_surface/0.07",
+    active = "primary/0.16",
+    border = "on_surface/0.14",
+    separator = "on_surface/0.13",
+    accent = "primary",
+  }
+end
 
 local function getMenuSnapshot()
   local response = snapshot and snapshot.menu
@@ -19,6 +58,7 @@ local function getMenuSnapshot()
 end
 
 local function findItem(items, wantedId)
+  if wantedId == nil then return nil end
   for _, item in ipairs(items or {}) do
     if item.id == wantedId then return item end
     local found = findItem(item.children, wantedId)
@@ -49,145 +89,268 @@ local function visibleItems(items)
   return result
 end
 
-local function currentItems()
+local function hasChildren(item)
+  return item ~= nil and type(item.children) == "table" and #item.children > 0
+end
+
+local function findInColumn(items, wantedId)
+  for _, item in ipairs(items or {}) do
+    if item.id == wantedId then return item end
+  end
+  return nil
+end
+
+local function getColumns()
   local root = selectedRoot()
   if root == nil then return {} end
-  local items = root.children or {}
-  for _, itemId in ipairs(navigation) do
-    local parent = findItem(items, itemId)
-    if parent == nil then return {} end
-    items = parent.children or {}
+
+  local columns = { visibleItems(root.children) }
+  local sourceItems = root.children or {}
+
+  for _, itemId in ipairs(openPath) do
+    local parent = findInColumn(visibleItems(sourceItems), itemId)
+    if parent == nil or not hasChildren(parent) then break end
+    sourceItems = parent.children
+    table.insert(columns, visibleItems(sourceItems))
   end
-  return visibleItems(items)
+
+  return columns
+end
+
+local function firstActionable(items)
+  for _, item in ipairs(items or {}) do
+    if item.kind ~= "separator" and item.enabled ~= false then
+      return item
+    end
+  end
+  return nil
+end
+
+local render
+
+local function setOpenPath(depth, item, focusChild)
+  if item == nil or item.id == nil then return end
+
+  local nextPath = {}
+  for index = 1, depth - 1 do
+    if openPath[index] ~= nil then
+      nextPath[index] = openPath[index]
+    end
+  end
+
+  if hasChildren(item) then
+    nextPath[depth] = item.id
+  end
+  openPath = nextPath
+
+  if focusChild and hasChildren(item) then
+    local child = firstActionable(visibleItems(item.children))
+    if child ~= nil then
+      focusedDepth = depth + 1
+      focusedItemId = child.id
+    else
+      focusedDepth = depth
+      focusedItemId = item.id
+    end
+  else
+    focusedDepth = depth
+    focusedItemId = item.id
+  end
+
+  if render then render() end
 end
 
 local function activate(item)
-  if pending or item == nil or item.id == nil or item.enabled == false then return end
+  if pending or item == nil or item.id == nil or item.enabled == false or windowId == nil then
+    return
+  end
+
   pending = true
-  render()
-  local accepted = noctalia.runAsync({ CLI, "activate", tostring(windowId), tostring(item.id) }, function(result)
-    pending = false
-    if result.exitCode == 0 then
-      panel.close()
-    else
-      render()
+  if render then render() end
+
+  local accepted = noctalia.runAsync(
+    { CLI, "activate", tostring(windowId), tostring(item.id) },
+    function(result)
+      pending = false
+      if result ~= nil and result.exitCode == 0 then
+        panel.close()
+      elseif render then
+        render()
+      end
     end
-  end)
+  )
+
   if not accepted then
     pending = false
-    render()
+    if render then render() end
   end
 end
 
-local function enterSubmenu(item)
-  if pending or item == nil then return end
-  if item.children ~= nil and #item.children > 0 then
-    table.insert(navigation, item.id)
-    render()
-  elseif item.kind ~= "separator" then
-    -- Provider kinds may be "unknown" for accessible menu items; the daemon
-    -- still owns activation by stable item ID, so every enabled leaf is actionable.
+local function activateOrOpen(depth, item)
+  if pending or item == nil or item.kind == "separator" or item.enabled == false then
+    return
+  end
+  if hasChildren(item) then
+    setOpenPath(depth, item, false)
+  else
     activate(item)
   end
 end
 
-local function goBack()
-  if pending or #navigation == 0 then return end
-  table.remove(navigation)
-  render()
-end
-
-local function itemLabel(item)
-  local label = item.label or ""
-  if item.toggle and item.toggle.check then
-    label = (item.toggle.check.checked and "✓  " or "    ") .. label
-  elseif item.toggle and item.toggle.radio then
-    label = (item.toggle.radio.checked and "●  " or "○  ") .. label
+local function itemToggle(item)
+  local toggle = item and item.toggle
+  if type(toggle) ~= "table" then return nil, nil end
+  if type(toggle.check) == "table" then
+    return "check", toggle.check.checked == true
+  elseif type(toggle.radio) == "table" then
+    return "radio", toggle.radio.checked == true
   end
-  return label
+  return nil, nil
 end
 
-local function renderItem(item, index)
+local function renderItem(item, depth, index, colors, rowHeight)
   if item.kind == "separator" then
-    return ui.separator({ thickness = 1, spacing = 4, color = "on_surface/0.12" })
+    return ui.separator({
+      key = "globalmenu-separator-" .. tostring(depth) .. "-" .. tostring(index),
+      thickness = 1,
+      spacing = 5,
+      color = colors.separator,
+    })
   end
 
-  local hasChildren = item.children ~= nil and #item.children > 0
-  local label = itemLabel(item)
-  local accelerator = item.accelerator
-  local row = {
+  local toggleKind, checked = itemToggle(item)
+  local isFocused = focusedDepth == depth and focusedItemId == item.id
+  local isOpenParent = openPath[depth] == item.id
+  local enabled = item.enabled ~= false
+  local labelColor = enabled and colors.text or colors.muted
+  local marker = ""
+
+  if toggleKind == "check" and checked then
+    marker = "✓"
+  elseif toggleKind == "radio" then
+    marker = checked and "●" or "○"
+  end
+
+  local children = {
     ui.label({
-      text = label,
-      color = item.enabled == false and "on_surface/0.4" or "on_surface",
+      text = marker,
+      width = 18,
+      fontSize = 13,
+      color = isFocused and colors.accent or labelColor,
+      textAlign = "center",
+    }),
+    ui.label({
+      text = item.label or "",
+      flexGrow = 1,
       maxLines = 1,
-      maxWidth = 320,
+      color = labelColor,
     }),
   }
 
-  if accelerator ~= nil and accelerator ~= "" then
-    table.insert(row, ui.box({ flexGrow = 1 }))
-    table.insert(row, ui.label({ text = accelerator, color = "on_surface/0.45", fontSize = 11 }))
+  local accelerator = item.accelerator
+  if type(accelerator) == "string" and accelerator ~= "" then
+    table.insert(children, ui.label({
+      text = accelerator,
+      fontSize = 11,
+      color = colors.muted,
+    }))
   end
-  if hasChildren then
-    if accelerator == nil or accelerator == "" then
-      table.insert(row, ui.box({ flexGrow = 1 }))
-    end
-    table.insert(row, ui.glyph({ name = "chevron-right", size = 13, color = "on_surface/0.55" }))
+
+  if hasChildren(item) then
+    table.insert(children, ui.glyph({
+      name = "chevron-right",
+      size = 14,
+      color = colors.muted,
+    }))
   end
 
   return ui.row({
-    key = "globalmenu-item-" .. tostring(#navigation) .. "-" .. tostring(item.id or index),
-    height = ROW_HEIGHT,
-    gap = 10,
+    key = "globalmenu-item-" .. tostring(depth) .. "-" .. tostring(item.id or index),
+    width = "fill",
+    height = rowHeight,
+    gap = 9,
     align = "center",
-    paddingH = 10,
-    radius = 6,
-    fill = "on_surface/0.04",
-    onClick = function() enterSubmenu(item) end,
-  }, row)
+    paddingH = 9,
+    paddingV = 3,
+    radius = 7,
+    fill = (isFocused or isOpenParent) and colors.active or nil,
+    opacity = enabled and 1 or 0.62,
+    onHover = function(state)
+      if state == "true" and not pending then
+        setOpenPath(depth, item, false)
+      end
+    end,
+    onClick = function()
+      activateOrOpen(depth, item)
+    end,
+    tooltip = item.label,
+  }, children)
 end
 
-function render()
-  local root = selectedRoot()
-  local items = currentItems()
-  local title = root and root.label or "Application Menu"
+render = function()
+  if not isOpen then return end
+
+  local colors = palette()
+  local density = noctalia.getConfig("density") or "comfortable"
+  local rowHeight = density == "compact" and 30 or 36
+  local columns = getColumns()
   local children = {}
 
-  if #navigation > 0 then
-    local parent = root
-    for _, itemId in ipairs(navigation) do
-      parent = findItem(parent and parent.children or {}, itemId) or parent
-    end
-    table.insert(children, ui.row({
-      key = "globalmenu-back",
-      height = ROW_HEIGHT,
-      align = "center",
-      gap = 8,
-      paddingH = 10,
-      radius = 6,
-      fill = "primary/0.10",
-      onClick = goBack,
-    }, {
-      ui.glyph({ name = "chevron-left", size = 14, color = "primary" }),
-      ui.label({ text = parent and parent.label or title, color = "primary", fontWeight = "semibold" }),
-      ui.box({ flexGrow = 1 }),
-      ui.label({ text = "Back", color = "on_surface/0.45", fontSize = 11 }),
+  if #columns == 0 then
+    table.insert(children, ui.column({ width = "fill", padding = 18, gap = 8 }, {
+      ui.glyph({ name = "menu", size = 20, color = colors.muted }),
+      ui.label({ text = "No items in this menu", color = colors.muted }),
     }))
-    table.insert(children, ui.separator({ thickness = 1, spacing = 4, color = "on_surface/0.12" }))
   else
-    table.insert(children, ui.label({ text = title, fontWeight = "semibold", color = "on_surface", maxLines = 1 }))
-    table.insert(children, ui.separator({ thickness = 1, spacing = 4, color = "on_surface/0.12" }))
+    -- Keep the most recent three levels visible so deeply nested application
+    -- menus never push the surface beyond its horizontal viewport.
+    local firstColumn = math.max(1, #columns - 2)
+    for depth = firstColumn, #columns do
+      local rows = {}
+      for index, item in ipairs(columns[depth]) do
+        table.insert(rows, renderItem(item, depth, index, colors, rowHeight))
+      end
+
+      if #rows == 0 then
+        table.insert(rows, ui.label({
+          text = "No items",
+          color = colors.muted,
+          fontSize = 12,
+        }))
+      end
+
+      table.insert(children, ui.column({
+        width = 250,
+        flexGrow = 1,
+        minWidth = 240,
+        gap = 2,
+        padding = 5,
+      }, rows))
+    end
   end
 
-  for index, item in ipairs(items) do
-    table.insert(children, renderItem(item, index))
-  end
-
-  if #items == 0 then
-    table.insert(children, ui.label({ text = "No items in this menu", color = "on_surface/0.55" }))
-  end
-
-  panel.render(ui.scroll({ width = "fill", height = "fill", padding = 8, gap = 3 }, children))
+  panel.render(ui.column({
+    width = "fill",
+    flexGrow = 1,
+    fill = colors.surface,
+    radius = 12,
+    border = colors.border,
+    borderWidth = 1,
+    padding = 7,
+    gap = 0,
+  }, {
+    ui.scroll({
+      width = "fill",
+      flexGrow = 1,
+      padding = 2,
+    }, {
+      ui.row({
+        width = "fill",
+        gap = 7,
+        align = "start",
+      }, children),
+    }),
+  }))
 end
 
 local function sync()
@@ -196,40 +359,127 @@ local function sync()
   windowId = snapshot and snapshot.window_id
 end
 
+local function pruneOpenPath()
+  local root = selectedRoot()
+  local sourceItems = root and root.children or {}
+  local validPath = {}
+
+  for _, itemId in ipairs(openPath) do
+    local parent = findInColumn(visibleItems(sourceItems), itemId)
+    if parent == nil or not hasChildren(parent) then break end
+    table.insert(validPath, itemId)
+    sourceItems = parent.children
+  end
+
+  openPath = validPath
+end
+
 function onOpen(_context)
-  noctalia.state.set("globalmenu.panelOpen", true)
-  navigation = {}
+  isOpen = true
   pending = false
+  openPath = {}
+  focusedDepth = 1
+  focusedItemId = nil
   sync()
+
+  local first = firstActionable(visibleItems(selectedRoot() and selectedRoot().children or {}))
+  if first ~= nil then focusedItemId = first.id end
+
+  noctalia.state.set("globalmenu.panelOpen", true)
   render()
 end
 
 function onClose()
-  noctalia.state.set("globalmenu.panelOpen", false)
-  navigation = {}
+  isOpen = false
   pending = false
+  openPath = {}
+  focusedDepth = 1
+  focusedItemId = nil
+  noctalia.state.set("globalmenu.panelOpen", false)
 end
 
 noctalia.state.watch("globalmenu.snapshot", function(_value)
-  if snapshot ~= nil then
-    sync()
-    render()
-  end
-end)
-
-noctalia.state.watch("globalmenu.selectedMenuId", function(_value)
+  if not isOpen then return end
   sync()
-  navigation = {}
+  pruneOpenPath()
   render()
 end)
 
+noctalia.state.watch("globalmenu.selectedMenuId", function(_value)
+  if not isOpen then return end
+  sync()
+  openPath = {}
+  focusedDepth = 1
+  local first = firstActionable(visibleItems(selectedRoot() and selectedRoot().children or {}))
+  focusedItemId = first and first.id or nil
+  render()
+end)
+
+local function moveFocus(delta)
+  local columns = getColumns()
+  local items = columns[focusedDepth] or columns[1] or {}
+  local selectable = {}
+
+  for _, item in ipairs(items) do
+    if item.kind ~= "separator" then
+      table.insert(selectable, item)
+    end
+  end
+  if #selectable == 0 then return end
+
+  local currentIndex = 0
+  for index, item in ipairs(selectable) do
+    if item.id == focusedItemId then
+      currentIndex = index
+      break
+    end
+  end
+
+  local nextIndex = currentIndex + delta
+  if nextIndex < 1 then nextIndex = #selectable end
+  if nextIndex > #selectable then nextIndex = 1 end
+  setOpenPath(focusedDepth, selectable[nextIndex], false)
+end
+
 function onKey(chord, pressed)
-  if not pressed then return end
-  if chord == "Left" or chord == "Escape" then
-    if #navigation > 0 then goBack() else panel.close() end
+  if not pressed or not isOpen or pending then return end
+
+  local columns = getColumns()
+  local currentItems = columns[focusedDepth] or columns[1] or {}
+  local focused = findInColumn(currentItems, focusedItemId)
+
+  if chord == "Down" then
+    moveFocus(1)
+  elseif chord == "Up" then
+    moveFocus(-1)
   elseif chord == "Right" then
-    local items = currentItems()
-    local first = items[1]
-    if first and first.kind == "submenu" then enterSubmenu(first) end
+    if focused ~= nil and hasChildren(focused) then
+      setOpenPath(focusedDepth, focused, true)
+    end
+  elseif chord == "Left" then
+    if focusedDepth > 1 then
+      local parentId = openPath[focusedDepth - 1]
+      local parent = findItem(selectedRoot() and selectedRoot().children or {}, parentId)
+      local nextPath = {}
+      for index = 1, focusedDepth - 2 do
+        nextPath[index] = openPath[index]
+      end
+      openPath = nextPath
+      focusedDepth = focusedDepth - 1
+      focusedItemId = parentId
+      render()
+    else
+      panel.close()
+    end
+  elseif chord == "Return" then
+    if focused ~= nil then
+      activateOrOpen(focusedDepth, focused)
+    end
   end
 end
+
+function update()
+  -- State is event-driven; no polling is needed for menu navigation.
+end
+
+sync()

@@ -1,0 +1,11 @@
+{
+  "settings.appearance.label": "Menu appearance",
+  "settings.appearance.description": "Choose whether the menu follows Noctalia or uses a fixed color scheme.",
+  "settings.appearance.system": "System",
+  "settings.appearance.light": "Light",
+  "settings.appearance.dark": "Dark",
+  "settings.density.label": "Menu density",
+  "settings.density.description": "Choose the vertical spacing of menu items.",
+  "settings.density.comfortable": "Comfortable",
+  "settings.density.compact": "Compact"
+}

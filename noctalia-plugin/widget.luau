@@ -1,14 +1,12 @@
 --!nonstrict
 -- Native application menu labels in the Noctalia bar.
--- Clicking a top-level label opens its attached dropdown panel.
+-- Click to open; hover across top-level labels while open to switch menus.
 
 local PANEL_ID = "majidwat/globalmenu:menu"
 local snapshot = noctalia.state.get("globalmenu.snapshot")
 local errorMessage = noctalia.state.get("globalmenu.error")
 local selectedMenuId = noctalia.state.get("globalmenu.selectedMenuId")
 local panelOpen = noctalia.state.get("globalmenu.panelOpen") == true
-local pendingReopenSince = nil
-local REOPEN_GRACE_MS = 800
 
 local function menuSnapshot()
   local response = snapshot and snapshot.menu
@@ -31,45 +29,57 @@ local function topLevelItems()
   return result
 end
 
+local function setSelected(item)
+  if item == nil or item.id == nil then return end
+  if selectedMenuId == item.id then return end
+  selectedMenuId = item.id
+  noctalia.state.set("globalmenu.selectedMenuId", item.id)
+end
+
 local function selectMenu(item)
   if item == nil or item.id == nil then return end
+
   local isOpen = noctalia.state.get("globalmenu.panelOpen") == true
   local current = noctalia.state.get("globalmenu.selectedMenuId")
+
   if isOpen and current == item.id then
     noctalia.togglePanel(PANEL_ID)
     return
   end
 
-  selectedMenuId = item.id
-  noctalia.state.set("globalmenu.selectedMenuId", item.id)
-  if isOpen then
-    -- Close once; update() reopens after onClose has completed so the panel can re-anchor.
-    pendingReopenSince = noctalia.nowMs()
+  setSelected(item)
+  if not isOpen then
     noctalia.togglePanel(PANEL_ID)
-  else
-    noctalia.togglePanel(PANEL_ID)
+  end
+end
+
+local function hoverMenu(item, state)
+  if state == "true" and noctalia.state.get("globalmenu.panelOpen") == true then
+    setSelected(item)
   end
 end
 
 local function render()
   local items = topLevelItems()
   local children = {}
-  for index, item in ipairs(items) do
+
+  for _, item in ipairs(items) do
     local active = panelOpen and selectedMenuId == item.id
     table.insert(children, ui.row({
       key = "globalmenu-top-" .. tostring(item.id),
       align = "center",
-      paddingH = 4,
+      paddingH = 7,
       paddingV = 5,
-      radius = 6,
+      radius = 7,
       fill = active and "primary/0.16" or nil,
       onClick = function() selectMenu(item) end,
+      onHover = function(state) hoverMenu(item, state) end,
       tooltip = item.label,
     }, {
       ui.label({
         text = item.label,
         color = active and "primary" or nil,
-        fontWeight = active and "semibold" or "normal",
+        fontWeight = active and "semibold" or "medium",
       }),
     }))
   end
@@ -84,7 +94,7 @@ local function render()
   barWidget.setVisible(#children > 0)
   if #children > 0 then
     local container = barWidget.isVertical() and ui.column or ui.row
-    barWidget.render(container({ gap = 1, align = "center" }, children))
+    barWidget.render(container({ gap = 2, align = "center" }, children))
   end
 
   if errorMessage then
@@ -122,22 +132,7 @@ end)
 
 noctalia.state.watch("globalmenu.panelOpen", function(value)
   panelOpen = value == true
-  if panelOpen then pendingReopenSince = nil end
   render()
 end)
 
-function update()
-  -- Recover once if the shell drops the close+reopen request while re-anchoring.
-  if pendingReopenSince == nil then return end
-  if noctalia.state.get("globalmenu.panelOpen") == true then
-    pendingReopenSince = nil
-    return
-  end
-  if noctalia.nowMs() - pendingReopenSince > REOPEN_GRACE_MS then
-    pendingReopenSince = nil
-    noctalia.togglePanel(PANEL_ID)
-  end
-end
-
-noctalia.setUpdateInterval(250)
 render()
