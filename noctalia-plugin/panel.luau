@@ -64,7 +64,7 @@ local function activate(item)
   if pending or item == nil or item.id == nil or item.enabled == false then return end
   pending = true
   render()
-  noctalia.runAsync({ "globalmenuctl", "activate", tostring(windowId), tostring(item.id) }, function(result)
+  local accepted = noctalia.runAsync({ "globalmenuctl", "activate", tostring(windowId), tostring(item.id) }, function(result)
     pending = false
     if result.exitCode == 0 then
       panel.close()
@@ -72,14 +72,20 @@ local function activate(item)
       render()
     end
   end, 6000)
+  if not accepted then
+    pending = false
+    render()
+  end
 end
 
 local function enterSubmenu(item)
   if pending or item == nil then return end
-  if item.kind == "submenu" and item.children ~= nil and #item.children > 0 then
+  if item.children ~= nil and #item.children > 0 then
     table.insert(navigation, item.id)
     render()
-  elseif item.kind == "action" then
+  elseif item.kind ~= "separator" then
+    -- Provider kinds may be "unknown" for accessible menu items; the daemon
+    -- still owns activation by stable item ID, so every enabled leaf is actionable.
     activate(item)
   end
 end
@@ -105,7 +111,7 @@ local function renderItem(item, index)
     return ui.separator({ thickness = 1, spacing = 4, color = "on_surface/0.12" })
   end
 
-  local hasChildren = item.kind == "submenu" and item.children ~= nil and #item.children > 0
+  local hasChildren = item.children ~= nil and #item.children > 0
   local label = itemLabel(item)
   local accelerator = item.accelerator
   local row = {
