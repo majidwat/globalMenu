@@ -691,6 +691,13 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
     result
 }
 
+fn has_visible_menu_children(item: &MenuItem) -> bool {
+    item.children.iter().any(|child| {
+        child.visible
+            && (child.kind != MenuItemKind::Section || has_visible_menu_children(child))
+    })
+}
+
 fn find_item<'a>(items: &'a [MenuItem], id: &str) -> Option<&'a MenuItem> {
     for item in items {
         if item.id == id {
@@ -867,7 +874,27 @@ impl MenuProvider for AtspiProvider {
         if let Some(action) = &item.action {
             self.activate(window, action)?;
         }
-        self.menu_for_window(window)
+
+        // GTK/LibreOffice accessibility bridges may publish the menu children
+        // only after the native submenu-open action has been processed by the
+        // application's event loop. Re-read the live tree briefly instead of
+        // returning the pre-expansion tree (which contains only the menu title).
+        let mut latest = None;
+        for attempt in 0..6 {
+            if attempt > 0 {
+                thread::sleep(Duration::from_millis(60));
+            }
+            let Some(updated) = self.menu_for_window(window)? else {
+                continue;
+            };
+            let expanded = find_item(&updated.items, item_id)
+                .is_some_and(has_visible_menu_children);
+            latest = Some(updated);
+            if expanded {
+                break;
+            }
+        }
+        Ok(latest)
     }
 
     fn close_submenu(
