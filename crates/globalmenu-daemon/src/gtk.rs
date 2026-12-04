@@ -852,7 +852,7 @@ impl GtkProvider {
             endpoint.application_id.clone(),
             endpoint.application_name.clone(),
             &entries,
-            endpoint.window_actions_object_path.is_some(),
+            false,
         );
         snapshot.window = Some(WindowIdentity {
             tracker: window.window.tracker.clone(),
