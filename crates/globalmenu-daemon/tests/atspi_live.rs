@@ -79,7 +79,7 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     let deadline = Instant::now() + Duration::from_secs(12);
     let snapshot = loop {
         if let Ok(Some(snapshot)) = provider.menu_for_window(&window)
-            && find_action(&snapshot.items, "Activate Marker").is_some()
+            && find_submenu(&snapshot.items, "File").is_some()
         {
             break snapshot;
         }
