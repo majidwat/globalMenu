@@ -228,7 +228,7 @@ local function requestDynamicSubmenu(item)
       if windowId ~= requestWindowId then return end
       if result ~= nil and result.exitCode == 0 then
         openedSubmenus[item.id] = true
-        if not pathContains(openPath, item.id) then
+        if item.id ~= selectedMenuId and not pathContains(openPath, item.id) then
           closeDynamicSubmenu(item.id, requestWindowId)
         end
       else
@@ -445,6 +445,7 @@ local function sync()
   selectedMenuId = noctalia.state.get("globalmenu.selectedMenuId")
   local nextWindowId = snapshot and snapshot.window_id
   if nextWindowId ~= windowId then
+    closeDynamicSubmenu(selectedMenuId, windowId)
     closeRemovedSubmenus(openPath, {}, windowId)
     pendingSubmenus = {}
     openedSubmenus = {}
@@ -487,6 +488,7 @@ function onOpen(_context)
 end
 
 function onClose()
+  closeDynamicSubmenu(selectedMenuId, windowId)
   closeRemovedSubmenus(openPath, {}, windowId)
   isOpen = false
   pending = false
@@ -505,7 +507,12 @@ end)
 
 noctalia.state.watch("globalmenu.selectedMenuId", function(_value)
   if not isOpen then return end
+  local previousMenuId = selectedMenuId
+  local previousWindowId = windowId
   sync()
+  if previousWindowId == windowId and previousMenuId ~= selectedMenuId then
+    closeDynamicSubmenu(previousMenuId, previousWindowId)
+  end
   closeRemovedSubmenus(openPath, {}, windowId)
   openPath = {}
   focusedDepth = 1
