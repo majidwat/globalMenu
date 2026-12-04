@@ -13,7 +13,7 @@ globalmenu-ipc = { path = "../globalmenu-ipc" }
 globalmenu-gtk-provider = { path = "../globalmenu-gtk-provider" }
 serde.workspace = true
 serde_json.workspace = true
-zbus = { version = "5", features = ["blocking"] }
+zbus = { version = "5", features = ["blocking", "tokio"] }
 atspi = "0.30"
 futures-util = "0.3"
 tokio.workspace = true
