@@ -897,9 +897,9 @@ impl MenuProvider for AtspiProvider {
         // application's event loop. Re-read the live tree briefly instead of
         // returning the pre-expansion tree (which contains only the menu title).
         let mut latest = None;
-        for attempt in 0..6 {
+        for attempt in 0..3 {
             if attempt > 0 {
-                thread::sleep(Duration::from_millis(60));
+                thread::sleep(Duration::from_millis(100));
             }
             let Some(updated) = self.menu_for_window(window)? else {
                 continue;
