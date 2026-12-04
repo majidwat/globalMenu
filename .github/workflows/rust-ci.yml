@@ -64,12 +64,15 @@ jobs:
           done
           [[ -S "$socket" ]] || { cat "$log" >&2; exit 1; }
           target/release/globalmenuctl --socket "$socket" status >/tmp/globalmenu-status.json
-          target/release/globalmenuctl --socket "$socket" focused >/tmp/globalmenu-focused.json
+          if target/release/globalmenuctl --socket "$socket" focused >/tmp/globalmenu-focused.json 2>/tmp/globalmenu-focused.err; then
+            echo "focused unexpectedly succeeded without a registered window tracker" >&2
+            exit 1
+          fi
+          grep -q "window_tracker_unavailable" /tmp/globalmenu-focused.err
           python3 - <<'PY'
           import json
-          for path in ("/tmp/globalmenu-status.json", "/tmp/globalmenu-focused.json"):
-              value = json.load(open(path, encoding="utf-8"))
-              assert isinstance(value, dict), (path, value)
+          value = json.load(open("/tmp/globalmenu-status.json", encoding="utf-8"))
+          assert isinstance(value, dict), value
           PY
       - name: Package public release archive
         if: github.event_name == 'push'
