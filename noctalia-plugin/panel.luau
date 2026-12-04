@@ -359,7 +359,6 @@ render = function()
 
       table.insert(children, ui.column({
         width = 220,
-        flexGrow = 1,
         minWidth = 210,
         gap = 1,
         padding = 3,
