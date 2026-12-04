@@ -1015,8 +1015,10 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_ne!(items[0].id, items[1].id);
         assert!(items[1].id.ends_with("#1"));
-        assert_eq!(items[0].action.as_ref().unwrap().action_id,
-                   items[1].action.as_ref().unwrap().action_id);
+        assert_eq!(
+            items[0].action.as_ref().unwrap().action_id,
+            items[1].action.as_ref().unwrap().action_id
+        );
     }
 
     #[test]
