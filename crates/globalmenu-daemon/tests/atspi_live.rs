@@ -15,6 +15,21 @@ use std::{
     time::{Duration, Instant},
 };
 
+fn find_submenu<'a>(
+    items: &'a [globalmenu_core::MenuItem],
+    label: &str,
+) -> Option<&'a globalmenu_core::MenuItem> {
+    for item in items {
+        if item.label == label && item.kind == globalmenu_core::MenuItemKind::Submenu {
+            return Some(item);
+        }
+        if let Some(found) = find_submenu(&item.children, label) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 fn find_action<'a>(
     items: &'a [globalmenu_core::MenuItem],
     label: &str,
@@ -75,7 +90,41 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         thread::sleep(Duration::from_millis(150));
     };
 
-    let item = find_action(&snapshot.items, "Activate Marker")
+    // Exercise actual nested GTK menu expansion. LibreOffice exposes
+    // several top-level menus whose accessibility children may be hidden
+    // until the corresponding native menu item is opened.
+    let file_menu = find_submenu(&snapshot.items, "File")
+        .expect("File must be exposed as a native submenu");
+    let file_opened = provider
+        .open_submenu(&window, &file_menu.id)
+        .expect("opening File must succeed")
+        .expect("File must return an expanded snapshot");
+    let advanced = find_submenu(&file_opened.items, "Advanced")
+        .expect("File must expose its nested Advanced submenu");
+    let advanced_opened = provider
+        .open_submenu(&window, &advanced.id)
+        .expect("opening Advanced must succeed")
+        .expect("Advanced must return an expanded snapshot");
+    assert!(
+        find_action(&advanced_opened.items, "Activate Marker").is_some(),
+        "nested submenu expansion must expose its native action"
+    );
+
+    for label in ["Window", "Tools", "Table", "Help"] {
+        let submenu = find_submenu(&snapshot.items, label)
+            .unwrap_or_else(|| panic!("{label} must be exposed as a native submenu"));
+        let expanded = provider
+            .open_submenu(&window, &submenu.id)
+            .unwrap_or_else(|error| panic!("opening {label} must succeed: {error}"))
+            .unwrap_or_else(|| panic!("{label} must return an expanded snapshot"));
+        let action_label = format!("{label} Action");
+        assert!(
+            find_action(&expanded.items, &action_label).is_some(),
+            "{label} must expose its menu actions after opening"
+        );
+    }
+
+    let item = find_action(&advanced_opened.items, "Activate Marker")
         .expect("fixture menu item must expose an AT-SPI action");
     let action = item.action.clone().expect("checked above");
     let event_count_before_activation = event_count.load(Ordering::Relaxed);
