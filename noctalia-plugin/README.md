@@ -1,6 +1,6 @@
 # Global Menu for Noctalia
 
-This plugin renders the focused application's real native menu tree in the Noctalia bar.
+This plugin renders the focused application's real native menu tree in the Noctalia bar (plugin version 0.2.0).
 
 ## Behavior
 
