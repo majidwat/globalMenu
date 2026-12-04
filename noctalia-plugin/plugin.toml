@@ -39,7 +39,7 @@ hover_highlight = false
 [[panel]]
 id = "menu"
 entry = "panel.luau"
-width = 340
+width = 700
 height = "content"
 max_height = 360
 placement = "attached"
