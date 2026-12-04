@@ -41,6 +41,13 @@ local function hasChildren(item)
   return item ~= nil and type(item.children) == "table" and #item.children > 0
 end
 
+local function pathContains(path, itemId)
+  for _, value in ipairs(path or {}) do
+    if value == itemId then return true end
+  end
+  return false
+end
+
 local function isSubmenu(item)
   return item ~= nil and (item.kind == "submenu" or hasChildren(item))
 end
@@ -211,8 +218,18 @@ local function openChild(depth, item, index, items, state)
       closeFrom(depth, state.windowId)
       return
     end
+    local currentPath = noctalia.state.get("globalmenu.openPath")
+    if noctalia.state.get("globalmenu.panelOpen") ~= true
+      or not pathContains(currentPath, item.id) then
+      return
+    end
 
     readCursorPosition(function(cursor)
+      local currentPath = noctalia.state.get("globalmenu.openPath")
+      if noctalia.state.get("globalmenu.panelOpen") ~= true
+        or not pathContains(currentPath, item.id) then
+        return
+      end
       local childDepth = depth + 1
       local children = visibleItems(updated.children)
       local rect = popupRect(state.rect, state.output, index, items, children, cursor)
