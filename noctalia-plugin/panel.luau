@@ -367,6 +367,7 @@ setOpenPath = function(depth, item, focusChild)
     nextPath[depth] = item.id
   end
   closeRemovedSubmenus(openPath, nextPath, windowId)
+  closeCascadeFrom(depth)
   openPath = nextPath
 
   if focusChild and hasChildren(item) then
