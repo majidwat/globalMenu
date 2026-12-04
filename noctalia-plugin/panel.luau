@@ -465,6 +465,7 @@ local function pruneOpenPath()
     sourceItems = parent.children
   end
 
+  closeRemovedSubmenus(openPath, validPath, windowId)
   openPath = validPath
 end
 
@@ -505,6 +506,7 @@ end)
 noctalia.state.watch("globalmenu.selectedMenuId", function(_value)
   if not isOpen then return end
   sync()
+  closeRemovedSubmenus(openPath, {}, windowId)
   openPath = {}
   focusedDepth = 1
   local root = selectedRoot()
