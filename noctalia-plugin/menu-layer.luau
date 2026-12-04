@@ -6,7 +6,7 @@ local CLI = noctalia.expandPath("~/.local/bin/globalmenuctl")
 local LAYER_WIDTH = 240
 local MAX_HEIGHT = 320
 local function getRowHeight()
-  return (noctalia.getConfig("density") or "comfortable") == "compact" and 27 or 30
+  return (noctalia.getConfig("density") or "compact") == "compact" and 27 or 30
 end
 
 local function palette()
