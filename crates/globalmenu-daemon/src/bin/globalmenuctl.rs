@@ -293,6 +293,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
         _ => return Err(format!("unknown command: {command}; run globalmenuctl help").into()),
     };
+    if let IpcResponse::Error { code, message, .. } = response {
+        return Err(format!("Global Menu request failed ({code}): {message}").into());
+    }
     print_json(&response)
 }
 
