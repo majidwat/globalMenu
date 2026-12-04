@@ -43,9 +43,8 @@ local function selectMenu(item)
   selectedMenuId = item.id
   noctalia.state.set("globalmenu.selectedMenuId", item.id)
   if isOpen then
-    -- Close and reopen so the attached panel is anchored to the newly clicked label.
+    -- Close once; update() reopens after onClose has completed so the panel can re-anchor.
     pendingReopenSince = noctalia.nowMs()
-    noctalia.togglePanel(PANEL_ID)
     noctalia.togglePanel(PANEL_ID)
   else
     noctalia.togglePanel(PANEL_ID)
@@ -72,6 +71,13 @@ local function render()
         color = active and "primary" or nil,
         fontWeight = active and "semibold" or "normal",
       }),
+    }))
+  end
+
+  if #children == 0 and errorMessage ~= nil then
+    table.insert(children, ui.row({ gap = 6, align = "center" }, {
+      ui.glyph({ name = "alert-circle", size = 14 }),
+      ui.label({ text = "Menu unavailable" }),
     }))
   end
 
