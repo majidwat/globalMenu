@@ -30,6 +30,21 @@ fn find_submenu<'a>(
     None
 }
 
+fn find_visible_action<'a>(
+    items: &'a [globalmenu_core::MenuItem],
+    label: &str,
+) -> Option<&'a globalmenu_core::MenuItem> {
+    for item in items {
+        if item.label == label && item.visible && item.action.is_some() {
+            return Some(item);
+        }
+        if let Some(found) = find_visible_action(&item.children, label) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 fn find_action<'a>(
     items: &'a [globalmenu_core::MenuItem],
     label: &str,
@@ -106,7 +121,7 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         .expect("opening Advanced must succeed")
         .expect("Advanced must return an expanded snapshot");
     assert!(
-        find_action(&advanced_opened.items, "Activate Marker").is_some(),
+        find_visible_action(&advanced_opened.items, "Activate Marker").is_some(),
         "nested submenu expansion must expose its native action"
     );
 
@@ -119,12 +134,12 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
             .unwrap_or_else(|| panic!("{label} must return an expanded snapshot"));
         let action_label = format!("{label} Action");
         assert!(
-            find_action(&expanded.items, &action_label).is_some(),
+            find_visible_action(&expanded.items, &action_label).is_some(),
             "{label} must expose its menu actions after opening"
         );
     }
 
-    let item = find_action(&advanced_opened.items, "Activate Marker")
+    let item = find_visible_action(&advanced_opened.items, "Activate Marker")
         .expect("fixture menu item must expose an AT-SPI action");
     let action = item.action.clone().expect("checked above");
     let event_count_before_activation = event_count.load(Ordering::Relaxed);
