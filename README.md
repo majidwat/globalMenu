@@ -135,7 +135,7 @@ the hovered row; deeper submenus open further independent surfaces, with edge
 flipping and vertical clamping against the active output. Menu popup height is
 content-sized up to the scroll limit. The renderer preserves enabled/disabled,
 check/radio, separator, and accelerator metadata, supports keyboard navigation,
-and requests lazy GTK/AT-SPI submenus from the daemon. All panel and popup surfaces
+and requests lazy GTK, DBusMenu, and AT-SPI submenus from the daemon. All panel and popup surfaces
 are declared by this plugin and use Noctalia's public layer API; Noctalia core
 files are never patched. Hyprland IPC is used only to read the attached panel's
 geometry and cursor position so submenu surfaces can align with the hovered row.
