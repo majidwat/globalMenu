@@ -44,7 +44,12 @@ refresh = function()
       return
     end
     noctalia.state.set("globalmenu.snapshot", snapshot)
-    noctalia.state.set("globalmenu.error", nil)
+    local menuResponse = snapshot.menu
+    if menuResponse ~= nil and menuResponse.result == "error" and menuResponse.data ~= nil then
+      publishError(menuResponse.data.message or "The focused application has no accessible native menu.")
+    else
+      noctalia.state.set("globalmenu.error", nil)
+    end
     finishRefresh()
   end)
   if not accepted then
