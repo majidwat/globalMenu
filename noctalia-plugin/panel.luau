@@ -709,6 +709,7 @@ local function sync()
     closeRemovedSubmenus(openPath, {}, previousWindowId)
     closeCascadeFrom(1)
     pendingSubmenus = {}
+    pendingSubmenuCallbacks = {}
     openedSubmenus = {}
     openPath = {}
   end
