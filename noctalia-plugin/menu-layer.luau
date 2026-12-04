@@ -274,7 +274,7 @@ local function openChild(depth, item, index, items, state, focusChild)
   closeFrom(depth + 1, state.windowId)
   noctalia.state.set(pendingKey, item.id)
   requestChildren(item, state, function(updated)
-    if not hasChildren(updated) then
+    if not hasVisibleChildren(updated) then
       if noctalia.state.get("globalmenu.pending." .. tostring(depth)) == item.id then
         noctalia.state.set("globalmenu.pending." .. tostring(depth), nil)
       end
