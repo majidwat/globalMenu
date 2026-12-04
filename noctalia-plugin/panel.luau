@@ -444,15 +444,31 @@ requestDynamicSubmenu = function(item, onReady)
     if onReady then onReady(item) end
     return
   end
-  if pendingSubmenus[item.id] then return end
+  if pendingSubmenus[item.id] then
+    if onReady then
+      pendingSubmenuCallbacks[item.id] = pendingSubmenuCallbacks[item.id] or {}
+      table.insert(pendingSubmenuCallbacks[item.id], onReady)
+    end
+    return
+  end
 
   local requestWindowId = windowId
   pendingSubmenus[item.id] = true
+  pendingSubmenuCallbacks[item.id] = {}
+  local function finish(updated)
+    local callbacks = pendingSubmenuCallbacks[item.id] or {}
+    pendingSubmenuCallbacks[item.id] = nil
+    if onReady then onReady(updated) end
+    for _, callback in ipairs(callbacks) do callback(updated) end
+  end
   local accepted = noctalia.runAsync(
     { CLI, "submenu", requestWindowId, item.id },
     function(result)
       pendingSubmenus[item.id] = nil
-      if windowId ~= requestWindowId then return end
+      if windowId ~= requestWindowId then
+        pendingSubmenuCallbacks[item.id] = nil
+        return
+      end
       if result ~= nil and result.exitCode == 0 then
         openedSubmenus[item.id] = true
         local ok, response = pcall(noctalia.json.decode, result.stdout or "")
@@ -465,22 +481,23 @@ requestDynamicSubmenu = function(item, onReady)
           noctalia.state.set("globalmenu.snapshot", current)
           updated = findItem(response.data.snapshot.items, item.id)
         end
-        if onReady then onReady(updated or item) end
-        if not isOpen or (item.id ~= selectedMenuId and not pathContains(openPath, item.id)) then
-          closeDynamicSubmenu(item.id, requestWindowId)
-        end
+        finish(updated or item)
+        if render then render() end
       else
         openedSubmenus[item.id] = nil
-        if onReady then onReady(nil) end
+        finish(nil)
+        if render then render() end
       end
-      if render then render() end
+      if not isOpen or (item.id ~= selectedMenuId and not pathContains(openPath, item.id)) then
+        closeDynamicSubmenu(item.id, requestWindowId)
+      end
     end
   )
 
   if not accepted then
     pendingSubmenus[item.id] = nil
     openedSubmenus[item.id] = nil
-    if onReady then onReady(nil) end
+    finish(nil)
     if render then render() end
   end
 end
