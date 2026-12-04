@@ -84,10 +84,10 @@ end
 
 local function closeFrom(depth, windowId)
   for layerDepth = depth, 3 do
-    local openedId = noctalia.state.get("globalmenu.opened." .. tostring(layerDepth - 1))
+    local openedId = noctalia.state.get("globalmenu.opened." .. tostring(layerDepth))
     if openedId ~= nil then
       closeNative(openedId, windowId)
-      noctalia.state.set("globalmenu.opened." .. tostring(layerDepth - 1), nil)
+      noctalia.state.set("globalmenu.opened." .. tostring(layerDepth), nil)
     end
     hideLayer(layerDepth)
   end
@@ -195,7 +195,7 @@ local function openChild(depth, item, index, items, state)
       return
     end
 
-    local childDepth = depth + 1
+      local childDepth = depth + 1
     local rect = popupRect(state.rect, state.output, index, items, visibleItems(updated.children))
     local path = {}
     for _, id in ipairs(state.path or {}) do table.insert(path, id) end
@@ -210,9 +210,9 @@ local function openChild(depth, item, index, items, state)
       depth = childDepth,
     }
     noctalia.state.set("globalmenu.opened." .. tostring(depth), item.id)
-    noctalia.state.set("globalmenu.cascade." .. tostring(childDepth), childState)
+    noctalia.state.set("globalmenu.cascade." .. tostring(depth), childState)
     noctalia.state.set("globalmenu.openPath", path)
-    noctalia.layer.configure("submenu" .. tostring(childDepth), {
+    noctalia.layer.configure("submenu" .. tostring(depth), {
       layer = "overlay",
       anchors = { "top", "left" },
       width = rect.w,
@@ -226,7 +226,7 @@ local function openChild(depth, item, index, items, state)
       clickThrough = false,
       output = state.output.name,
     })
-    noctalia.layer.show("submenu" .. tostring(childDepth))
+    noctalia.layer.show("submenu" .. tostring(depth))
   end)
 end
 
@@ -310,7 +310,7 @@ local function renderItem(depth, item, index, items, state, colors)
       if isSubmenu(item) then
         openChild(depth, item, index, items, state)
       else
-        closeFrom(depth + 1, state.windowId)
+        closeFrom(layerIndex + 1, state.windowId)
       end
     end,
     onClick = function()
@@ -324,8 +324,9 @@ local function renderItem(depth, item, index, items, state, colors)
   }, children)
 end
 
-function M.start(depth)
-  local stateKey = "globalmenu.cascade." .. tostring(depth)
+function M.start(layerIndex)
+  local depth = layerIndex + 1
+  local stateKey = "globalmenu.cascade." .. tostring(layerIndex)
   local function render()
     local state = noctalia.state.get(stateKey)
     if type(state) ~= "table" then
@@ -362,6 +363,18 @@ function M.start(depth)
   noctalia.state.watch(stateKey, render)
   noctalia.state.watch("globalmenu.focus", render)
   noctalia.state.watch("globalmenu.opened." .. tostring(depth), render)
+  noctalia.state.watch("globalmenu.openRequest", function(request)
+    if type(request) ~= "table" or request.depth ~= depth then return end
+    local state = noctalia.state.get(stateKey)
+    if type(state) ~= "table" then return end
+    local items = visibleItems(state.items)
+    for index, item in ipairs(items) do
+      if item.id == request.itemId then
+        openChild(depth, item, index, items, state)
+        return
+      end
+    end
+  end)
   render()
 end
 
