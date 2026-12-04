@@ -5,7 +5,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/globalmenu-daemon
+ExecStart=%h/.local/bin/globalmenu-start
 Restart=on-failure
 RestartSec=2
 NoNewPrivileges=true
