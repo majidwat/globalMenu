@@ -730,6 +730,12 @@ end
 function onClose()
   closeDynamicSubmenu(selectedMenuId, windowId)
   closeRemovedSubmenus(openPath, {}, windowId)
+  for itemId in pairs(pendingSubmenus) do
+    if windowId ~= nil then
+      noctalia.runAsync({ CLI, "close-submenu", tostring(windowId), tostring(itemId) }, function(_result) end)
+    end
+    pendingSubmenus[itemId] = nil
+  end
   closeCascadeFrom(1)
   isOpen = false
   pending = false
