@@ -438,7 +438,7 @@ requestDynamicSubmenu = function(item, onReady)
     return
   end
 
-  if hasChildren(item) then
+  if hasVisibleChildren(item) then
     if onReady then onReady(item) end
     return
   end
