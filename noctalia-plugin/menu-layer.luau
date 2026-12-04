@@ -194,7 +194,7 @@ local function publishSnapshot(response)
 end
 
 local function requestChildren(item, state, callback)
-  if hasChildren(item) then
+  if hasVisibleChildren(item) then
     callback(item)
     return
   end
