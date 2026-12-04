@@ -1,288 +1,124 @@
 --!nonstrict
--- Native application menus rendered directly in the Noctalia bar.
--- Submenus are navigated in-place because bar widgets are clipped to one row;
--- no launcher icon or separate menu panel is required.
+-- Native application menu labels in the Noctalia bar.
+-- Clicking a top-level label opens its attached dropdown panel.
 
+local PANEL_ID = "majidwat/globalmenu:menu"
 local snapshot = noctalia.state.get("globalmenu.snapshot")
 local errorMessage = noctalia.state.get("globalmenu.error")
-local navigation = {}
-local pending = false
-local refreshInFlight = false
-local requestGeneration = 0
+local selectedMenuId = noctalia.state.get("globalmenu.selectedMenuId")
+local panelOpen = noctalia.state.get("globalmenu.panelOpen") == true
 
-local function responseError(response)
-  if response and response.result == "error" and response.data then
-    return response.data.message or response.data.code or "Global Menu request failed."
-  end
-  return nil
-end
-
-local function menuFromResponse(response)
-  if response and response.result == "menu_snapshot" and response.data then
-    -- The daemon currently returns the menu snapshot directly in data.
-    -- Accept the older nested data.snapshot envelope as well.
-    return response.data.snapshot or response.data
-  end
-  return nil
-end
-
-local function focusedWindow()
-  local response = snapshot and snapshot.window
-  if response == nil then
+local function menuSnapshot()
+  local response = snapshot and snapshot.menu
+  if response == nil or response.result ~= "menu_snapshot" or response.data == nil then
     return nil
   end
-
-  -- globalmenuctl snapshot returns the focused window as a plain object.
-  -- Older focused-window IPC responses wrapped it in data.window.
-  if response.result == "focused_window" and response.data then
-    return response.data.window
-  end
-  if response.focused == true or response.id ~= nil or response.title ~= nil then
-    return response
-  end
-  return nil
+  return response.data.snapshot or response.data
 end
 
-local function currentMenu()
-  return menuFromResponse(snapshot and snapshot.menu)
-end
-
-local function findItem(items, wantedId)
-  for _, item in ipairs(items or {}) do
-    if item.id == wantedId then
-      return item
-    end
-    local found = findItem(item.children, wantedId)
-    if found ~= nil then
-      return found
-    end
-  end
-  return nil
-end
-
-local function currentItems()
-  local menu = currentMenu()
-  if menu == nil then
-    return {}
-  end
-  if #navigation > 0 then
-    local parent = findItem(menu.items, navigation[#navigation].itemId)
-    return parent and parent.children or {}
-  end
-  return menu.items or {}
-end
-
-local function runClient(args, onSuccess)
-  local accepted = noctalia.runAsync(args, function(result)
-    if result.exitCode ~= 0 then
-      refreshInFlight = false
-      errorMessage = result.stderr ~= "" and result.stderr or "Global Menu command failed."
-      noctalia.state.set("globalmenu.error", errorMessage)
-      pending = false
-      render()
-      return
-    end
-    if result.stdoutTruncated then
-      refreshInFlight = false
-      errorMessage = "Global Menu response was truncated."
-      noctalia.state.set("globalmenu.error", errorMessage)
-      pending = false
-      render()
-      return
-    end
-    local value, decodeError = noctalia.json.decode(result.stdout)
-    if value == nil then
-      refreshInFlight = false
-      errorMessage = decodeError or "Invalid Global Menu response."
-      noctalia.state.set("globalmenu.error", errorMessage)
-      pending = false
-      render()
-      return
-    end
-    local message = responseError(value)
-    if message then
-      refreshInFlight = false
-      errorMessage = message
-      noctalia.state.set("globalmenu.error", message)
-      pending = false
-      render()
-      return
-    end
-    errorMessage = nil
-    noctalia.state.set("globalmenu.error", nil)
-    onSuccess(value)
-  end, 6000)
-  if not accepted then
-    refreshInFlight = false
-    errorMessage = "Could not start globalmenuctl. Check the daemon and PATH."
-    noctalia.state.set("globalmenu.error", errorMessage)
-    pending = false
-    render()
-  end
-end
-
-local function refresh()
-  if refreshInFlight then
-    return
-  end
-  refreshInFlight = true
-  requestGeneration += 1
-  local generation = requestGeneration
-  runClient({ "globalmenuctl", "snapshot" }, function(value)
-    refreshInFlight = false
-    if generation ~= requestGeneration then
-      return
-    end
-    local oldWindow = snapshot and snapshot.window_id
-    snapshot = value
-    if oldWindow ~= value.window_id then
-      navigation = {}
-    end
-    pending = false
-    render()
-  end)
-end
-
-local function activate(item)
-  local windowId = snapshot and snapshot.window_id
-  if windowId == nil or item.id == nil or pending then
-    return
-  end
-  pending = true
-  render()
-  runClient({ "globalmenuctl", "activate", windowId, item.id }, function(_value)
-    pending = false
-    navigation = {}
-    refresh()
-  end)
-end
-
-local function openSubmenu(item)
-  local windowId = snapshot and snapshot.window_id
-  if windowId == nil or item.id == nil or pending then
-    return
-  end
-  local generation = requestGeneration
-  local previousMenu = snapshot.menu
-  pending = true
-  render()
-  runClient({ "globalmenuctl", "submenu", windowId, item.id }, function(response)
-    if generation ~= requestGeneration or snapshot == nil or snapshot.window_id ~= windowId then
-      pending = false
-      return
-    end
-    if menuFromResponse(response) ~= nil then
-      table.insert(navigation, {
-        menu = previousMenu,
-        itemId = item.id,
-        label = item.label or "Menu",
-      })
-      snapshot.menu = response
-    end
-    pending = false
-    render()
-  end)
-end
-
-local function goBack()
-  if pending or #navigation == 0 then
-    return
-  end
-  local previous = table.remove(navigation)
-  if previous and previous.menu then
-    snapshot.menu = previous.menu
-  end
-  render()
-end
-
-local function visibleItems(items)
+local function topLevelItems()
+  local menu = menuSnapshot()
   local result = {}
-  for _, item in ipairs(items or {}) do
-    if item.visible ~= false then
-      if item.kind == "section" then
-        for _, child in ipairs(visibleItems(item.children)) do
-          table.insert(result, child)
-        end
-      elseif item.kind ~= "separator" then
-        table.insert(result, item)
-      end
+  for _, item in ipairs(menu and menu.items or {}) do
+    if type(item) == "table" and item.visible ~= false
+      and item.kind ~= "separator" and item.kind ~= "section"
+      and item.label ~= nil and item.label ~= "" then
+      table.insert(result, item)
     end
   end
   return result
 end
 
-local function makeButton(item, depth)
-  local label = item.label or "Menu"
-  if item.toggle and item.toggle.check then
-    label = (item.toggle.check.checked and "☑ " or "☐ ") .. label
-  elseif item.toggle and item.toggle.radio then
-    label = (item.toggle.radio.checked and "◉ " or "○ ") .. label
+local function selectMenu(item)
+  if item == nil or item.id == nil then return end
+  local isOpen = noctalia.state.get("globalmenu.panelOpen") == true
+  local current = noctalia.state.get("globalmenu.selectedMenuId")
+  if isOpen and current == item.id then
+    noctalia.togglePanel(PANEL_ID)
+    return
   end
-  if item.kind == "submenu" then
-    label ..= "  ›"
+
+  selectedMenuId = item.id
+  noctalia.state.set("globalmenu.selectedMenuId", item.id)
+  if isOpen then
+    -- Close and reopen so the attached panel is anchored to the newly clicked label.
+    noctalia.togglePanel(PANEL_ID)
+    noctalia.togglePanel(PANEL_ID)
+  else
+    noctalia.togglePanel(PANEL_ID)
   end
-  return ui.button({
-    key = tostring(depth) .. "-" .. tostring(item.id or label),
-    text = label,
-    variant = "ghost",
-    enabled = item.enabled ~= false and not pending,
-    selected = false,
-    tooltip = item.accelerator and (label .. " (" .. item.accelerator .. ")") or label,
-    onClick = function()
-      if item.kind == "submenu" then
-        openSubmenu(item)
-      elseif item.kind == "action" and item.action ~= nil then
-        activate(item)
-      end
-    end,
-  })
 end
 
-function render()
-  local window = focusedWindow()
-  local items = visibleItems(currentItems())
+local function render()
+  local items = topLevelItems()
   local children = {}
-
-  if #navigation > 0 then
-    table.insert(children, ui.button({
-      key = "globalmenu-back",
-      text = "‹ " .. navigation[#navigation].label,
-      variant = "ghost",
-      enabled = not pending,
-      tooltip = "Back to the previous menu",
-      onClick = goBack,
+  for index, item in ipairs(items) do
+    local active = panelOpen and selectedMenuId == item.id
+    table.insert(children, ui.row({
+      key = "globalmenu-top-" .. tostring(item.id),
+      align = "center",
+      paddingH = 8,
+      paddingV = 5,
+      radius = 6,
+      fill = active and "primary/0.16" or nil,
+      onClick = function() selectMenu(item) end,
+      tooltip = item.label,
+    }, {
+      ui.label({
+        text = item.label,
+        color = active and "primary" or nil,
+        fontWeight = active and "semibold" or "normal",
+      }),
     }))
   end
 
-  for index, item in ipairs(items) do
-    table.insert(children, makeButton(item, index))
+  barWidget.setVisible(#children > 0)
+  if #children > 0 then
+    local container = barWidget.isVertical() and ui.column or ui.row
+    barWidget.render(container({ gap = 2, align = "center" }, children))
   end
 
-  local container = barWidget.isVertical() and ui.column or ui.row
-  barWidget.setVisible(window ~= nil and #items > 0)
-  barWidget.render(container({ gap = 2, align = "center" }, children))
   if errorMessage then
     barWidget.setTooltip(errorMessage)
-  elseif window then
-    barWidget.setTooltip(window.title or "Application menu")
+  elseif snapshot and snapshot.window and snapshot.window.title then
+    barWidget.setTooltip(snapshot.window.title)
   else
-    barWidget.setTooltip("No focused application menu")
+    barWidget.setTooltip("Application menu")
   end
 end
+
+noctalia.state.watch("globalmenu.snapshot", function(value)
+  snapshot = value
+  local items = topLevelItems()
+  local found = false
+  for _, item in ipairs(items) do
+    if item.id == selectedMenuId then found = true; break end
+  end
+  if not found and #items > 0 then
+    selectedMenuId = items[1].id
+    noctalia.state.set("globalmenu.selectedMenuId", selectedMenuId)
+  end
+  render()
+end)
 
 noctalia.state.watch("globalmenu.error", function(value)
   errorMessage = value
   render()
 end)
 
+noctalia.state.watch("globalmenu.selectedMenuId", function(value)
+  selectedMenuId = value
+  render()
+end)
+
+noctalia.state.watch("globalmenu.panelOpen", function(value)
+  panelOpen = value == true
+  render()
+end)
+
 function update()
-  refresh()
+  -- Snapshot updates are event-driven by the companion service.
 end
 
 noctalia.setUpdateInterval(1000)
 render()
-refresh()
-
-function onClick()
-  -- The menu is rendered inline; the widget background has no panel action.
-end
