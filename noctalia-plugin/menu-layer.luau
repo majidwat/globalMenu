@@ -93,15 +93,31 @@ local function closeFrom(depth, windowId)
   end
 end
 
-local function popupRect(parentRect, output, index, items, childItems)
+local function readCursorPosition(callback)
+  local accepted = noctalia.runAsync({ "hyprctl", "-j", "cursorpos" }, function(result)
+    if result == nil or result.exitCode ~= 0 then
+      callback(nil)
+      return
+    end
+    local position = noctalia.json.decode(result.stdout or "")
+    if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number" then
+      callback(position)
+    else
+      callback(nil)
+    end
+  end)
+  if not accepted then callback(nil) end
+end
+
+local function popupRect(parentRect, output, index, items, childItems, cursor)
   local height = menuHeight(childItems)
   local x = parentRect.x + parentRect.w
   if x + LAYER_WIDTH > output.x + output.width then
     x = parentRect.x - LAYER_WIDTH
   end
-  x = math.clamp(x, output.x, output.x + output.width - LAYER_WIDTH)
+  x = math.clamp(x, output.x, math.max(output.x, output.x + output.width - LAYER_WIDTH))
 
-  local y = parentRect.y + 8 + rowOffset(items, index)
+  local y = cursor and cursor.y - 15 or parentRect.y + 8 + rowOffset(items, index)
   y = math.clamp(y, output.y, math.max(output.y, output.y + output.height - height))
 
   return { x = x, y = y, w = LAYER_WIDTH, h = height }
@@ -196,38 +212,41 @@ local function openChild(depth, item, index, items, state)
       return
     end
 
-    local childDepth = depth + 1
-    local rect = popupRect(state.rect, state.output, index, items, visibleItems(updated.children))
-    local path = {}
-    for _, id in ipairs(state.path or {}) do table.insert(path, id) end
-    table.insert(path, item.id)
+    readCursorPosition(function(cursor)
+      local childDepth = depth + 1
+      local children = visibleItems(updated.children)
+      local rect = popupRect(state.rect, state.output, index, items, children, cursor)
+      local path = {}
+      for _, id in ipairs(state.path or {}) do table.insert(path, id) end
+      table.insert(path, item.id)
 
-    local childState = {
-      items = visibleItems(updated.children),
-      rect = rect,
-      output = state.output,
-      windowId = state.windowId,
-      path = path,
-      depth = childDepth,
-    }
-    noctalia.state.set("globalmenu.opened." .. tostring(depth), item.id)
-    noctalia.state.set("globalmenu.cascade." .. tostring(depth), childState)
-    noctalia.state.set("globalmenu.openPath", path)
-    noctalia.layer.configure("submenu" .. tostring(depth), {
-      layer = "overlay",
-      anchors = { "top", "left" },
-      width = rect.w,
-      height = rect.h,
-      margins = {
-        left = math.floor(rect.x - state.output.x),
-        top = math.floor(rect.y - state.output.y),
-      },
-      exclusiveZone = 0,
-      keyboard = "none",
-      clickThrough = false,
-      output = state.output.name,
-    })
-    noctalia.layer.show("submenu" .. tostring(depth))
+      local childState = {
+        items = children,
+        rect = rect,
+        output = state.output,
+        windowId = state.windowId,
+        path = path,
+        depth = childDepth,
+      }
+      noctalia.state.set("globalmenu.opened." .. tostring(depth), item.id)
+      noctalia.state.set("globalmenu.cascade." .. tostring(depth), childState)
+      noctalia.state.set("globalmenu.openPath", path)
+      noctalia.layer.configure("submenu" .. tostring(depth), {
+        layer = "overlay",
+        anchors = { "top", "left" },
+        width = rect.w,
+        height = rect.h,
+        margins = {
+          left = math.floor(rect.x - state.output.x),
+          top = math.floor(rect.y - state.output.y),
+        },
+        exclusiveZone = 0,
+        keyboard = "none",
+        clickThrough = false,
+        output = state.output.name,
+      })
+      noctalia.layer.show("submenu" .. tostring(depth))
+    end)
   end)
 end
 
