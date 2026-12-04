@@ -394,9 +394,22 @@ render = function()
     }, rows))
   end
 
+  local contentHeight = 0
+  if #columns == 0 then
+    contentHeight = 76
+  else
+    local activeItems = columns[#columns]
+    for _, item in ipairs(activeItems) do
+      contentHeight = contentHeight + (item.kind == "separator" and 8 or rowHeight)
+    end
+    if #activeItems == 0 then contentHeight = 30 end
+    if #columns > 1 then contentHeight = contentHeight + 35 end
+    contentHeight = math.max(32, contentHeight + 8)
+  end
+  local scrollHeight = math.min(344, contentHeight)
+
   panel.render(ui.column({
     width = "fill",
-    flexGrow = 1,
     fill = colors.surface,
     radius = 12,
     border = colors.border,
@@ -406,12 +419,12 @@ render = function()
   }, {
     ui.scroll({
       width = "fill",
-      flexGrow = 1,
+      height = scrollHeight,
       padding = 0,
     }, {
-      ui.row({
+      ui.column({
         width = "fill",
-        gap = 7,
+        gap = 1,
         align = "start",
       }, children),
     }),
@@ -447,8 +460,10 @@ function onOpen(_context)
   focusedItemId = nil
   sync()
 
-  local first = firstActionable(visibleItems(selectedRoot() and selectedRoot().children or {}))
+  local root = selectedRoot()
+  local first = firstActionable(visibleItems(root and root.children or {}))
   if first ~= nil then focusedItemId = first.id end
+  requestDynamicSubmenu(root)
 
   noctalia.state.set("globalmenu.panelOpen", true)
   render()
@@ -475,8 +490,10 @@ noctalia.state.watch("globalmenu.selectedMenuId", function(_value)
   sync()
   openPath = {}
   focusedDepth = 1
-  local first = firstActionable(visibleItems(selectedRoot() and selectedRoot().children or {}))
+  local root = selectedRoot()
+  local first = firstActionable(visibleItems(root and root.children or {}))
   focusedItemId = first and first.id or nil
+  requestDynamicSubmenu(root)
   render()
 end)
 
