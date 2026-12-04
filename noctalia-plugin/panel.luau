@@ -194,18 +194,18 @@ local function closeCascadeFrom(firstDepth)
   end
 end
 
-local function rowOffset(items, index)
+local function rowOffset(items, index, rowHeight)
   local offset = 0
   for i = 1, index - 1 do
-    offset = offset + (items[i].kind == "separator" and 8 or 30) + 1
+    offset = offset + (items[i].kind == "separator" and 8 or rowHeight) + 1
   end
   return offset
 end
 
-local function menuHeight(items)
+local function menuHeight(items, rowHeight)
   local height = 16
   for _, item in ipairs(items or {}) do
-    height = height + (item.kind == "separator" and 8 or 30) + 1
+    height = height + (item.kind == "separator" and 8 or rowHeight) + 1
   end
   return math.clamp(height, 34, 320)
 end
@@ -226,15 +226,15 @@ local function readCursorPosition(callback)
   if not accepted then callback(nil) end
 end
 
-local function popupRect(parentRect, output, index, items, childItems, cursor)
+local function popupRect(parentRect, output, index, items, childItems, cursor, rowHeight)
   local width = 240
-  local height = menuHeight(childItems)
+  local height = menuHeight(childItems, rowHeight)
   local x = parentRect.x + parentRect.w
   if x + width > output.x + output.width then
     x = parentRect.x - width
   end
   x = math.clamp(x, output.x, math.max(output.x, output.x + output.width - width))
-  local y = cursor and cursor.y - 15 or parentRect.y + 8 + rowOffset(items, index)
+  local y = cursor and cursor.y - 15 or parentRect.y + 8 + rowOffset(items, index, rowHeight)
   y = math.clamp(y, output.y, math.max(output.y, output.y + output.height - height))
   return { x = x, y = y, w = width, h = height }
 end
@@ -353,7 +353,9 @@ local function openRootSubmenu(item, index, rootItems, focusChild)
       readCursorPosition(function(cursor)
         if not isOpen or openPath[1] ~= item.id then return end
         local children = visibleItems(updated.children)
-        local popup = popupRect(rect, output, index, rootItems, children, cursor)
+        local density = noctalia.getConfig("density") or "comfortable"
+        local rowHeight = density == "compact" and 27 or 30
+        local popup = popupRect(rect, output, index, rootItems, children, cursor, rowHeight)
         noctalia.state.set("globalmenu.opened.1", item.id)
         configureSubmenuLayer(1, children, popup, output, { item.id })
       end)
