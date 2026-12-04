@@ -154,7 +154,7 @@ local function readCursorPosition(callback)
 end
 
 local function popupRect(parentRect, output, index, items, childItems, cursor, rowHeight)
-  local height = menuHeight(childItems, rowHeight)
+  local height = menuHeight(childItems, rowHeight, output.height - 32)
   local x = parentRect.x + parentRect.w
   if x + LAYER_WIDTH > output.x + output.width then
     x = parentRect.x - LAYER_WIDTH
