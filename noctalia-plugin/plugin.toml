@@ -1,6 +1,6 @@
 id = "majidwat/globalmenu"
 name = "Global Menu"
-version = "0.5.0"
+version = "0.6.0"
 plugin_api = 54
 author = "majidwat"
 license = "GPL-3.0-or-later"
