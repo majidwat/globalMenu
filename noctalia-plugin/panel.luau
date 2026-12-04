@@ -350,7 +350,7 @@ local function openRootSubmenu(item, index, rootItems, focusChild)
       if not isOpen or openPath[1] ~= item.id or rect == nil or output == nil then return end
       panelRect = rect
       outputGeometry = output
-      readCursorPosition(function(cursor)
+      local function placePopup(cursor)
         if not isOpen or openPath[1] ~= item.id then return end
         local children = visibleItems(updated.children)
         local density = noctalia.getConfig("density") or "comfortable"
@@ -358,7 +358,12 @@ local function openRootSubmenu(item, index, rootItems, focusChild)
         local popup = popupRect(rect, output, index, rootItems, children, cursor, rowHeight)
         noctalia.state.set("globalmenu.opened.1", item.id)
         configureSubmenuLayer(1, children, popup, output, { item.id })
-      end)
+      end
+      if focusChild then
+        placePopup(nil)
+      else
+        readCursorPosition(placePopup)
+      end
     end)
   end)
 end
