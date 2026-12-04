@@ -377,7 +377,9 @@ impl DaemonHandler {
         let mut max_depth = depth;
         for item in items {
             if item.visible {
-                count += usize::from(!item.label.trim().is_empty());
+                if !item.label.trim().is_empty() {
+                    count += 1;
+                }
                 max_depth = max_depth.max(depth);
                 let (child_count, child_depth) = Self::menu_richness(&item.children, depth + 1);
                 count += child_count;
@@ -409,7 +411,7 @@ impl DaemonHandler {
                     );
                     if best_candidate
                         .as_ref()
-                        .is_none_or(|(best_rank, _)| rank > *best_rank)
+                        .map_or(true, |(best_rank, _)| rank > *best_rank)
                     {
                         best_candidate = Some((rank, snapshot));
                     }
