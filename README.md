@@ -193,3 +193,8 @@ Every agent must read [TASKS.md](TASKS.md), inspect recent commits and current r
 ## License and changelog
 
 Global Menu is licensed under [GPL-3.0-or-later](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for the development-preview history and known limitations.
+
+
+### AT-SPI compatibility
+
+The AT-SPI provider flattens popup-container nodes under their owning menu item and assigns unique IDs when an accessibility bridge repeats the same accessible object in its tree.
