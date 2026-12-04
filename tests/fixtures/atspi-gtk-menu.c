@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
 
     GtkWidget *file_item = gtk_menu_item_new_with_label("File");
     GtkWidget *file_menu = gtk_menu_new();
-    GtkWidget *tools_item = gtk_menu_item_new_with_label("Tools");
+    GtkWidget *tools_item = gtk_menu_item_new_with_label("Advanced");
     GtkWidget *tools_menu = gtk_menu_new();
     GtkWidget *marker_item = gtk_menu_item_new_with_label("Activate Marker");
     g_signal_connect(marker_item, "activate", G_CALLBACK(on_activate), NULL);
