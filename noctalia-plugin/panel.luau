@@ -323,13 +323,13 @@ local function configureSubmenuLayer(depth, items, rect, output, path)
   noctalia.layer.show("submenu" .. tostring(depth))
 end
 
-local function openRootSubmenu(item, index, rootItems)
+local function openRootSubmenu(item, index, rootItems, focusChild)
   if item == nil or not isSubmenu(item) then
     closeCascadeFrom(1)
     return
   end
 
-  setOpenPath(1, item, false)
+  setOpenPath(1, item, focusChild == true)
   closeCascadeFrom(1)
 
   requestDynamicSubmenu(item, function(updated)
@@ -472,7 +472,7 @@ local function activate(item)
   end
 end
 
-local function activateOrOpen(depth, item, index, items)
+local function activateOrOpen(depth, item, index, items, focusChild)
   if pending or item == nil or item.kind == "separator" or item.enabled == false then
     return
   end
@@ -485,8 +485,9 @@ local function activateOrOpen(depth, item, index, items)
           if candidate.id == item.id then itemIndex = i break end
         end
       end
-      openRootSubmenu(item, itemIndex or 1, rootItems)
+      openRootSubmenu(item, itemIndex or 1, rootItems, focusChild)
     else
+      setOpenPath(depth, item, focusChild == true)
       noctalia.state.set("globalmenu.openRequest", { depth = depth, itemId = item.id })
     end
   else
@@ -789,8 +790,11 @@ function onKey(chord, pressed)
     moveFocus(-1)
   elseif chord == "Right" then
     if focused ~= nil and isSubmenu(focused) then
-      setOpenPath(focusedDepth, focused, true)
-      activateOrOpen(focusedDepth, focused, nil, currentItems)
+      local index = nil
+      for i, candidate in ipairs(currentItems) do
+        if candidate.id == focused.id then index = i break end
+      end
+      activateOrOpen(focusedDepth, focused, index, currentItems, true)
     end
   elseif chord == "Left" then
     if focusedDepth > 1 then
@@ -816,7 +820,7 @@ function onKey(chord, pressed)
       for i, candidate in ipairs(currentItems) do
         if candidate.id == focused.id then index = i break end
       end
-      activateOrOpen(focusedDepth, focused, index, currentItems)
+      activateOrOpen(focusedDepth, focused, index, currentItems, true)
     end
   end
 end
