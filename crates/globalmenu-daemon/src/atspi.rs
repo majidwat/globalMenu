@@ -15,7 +15,7 @@ use globalmenu_core::{
 };
 use serde_json::Value;
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     future::Future,
     sync::{
         Arc,
@@ -594,6 +594,15 @@ fn submenu_action_ref(record: &AccessibleRecord) -> Option<ActionRef> {
 }
 
 fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<MenuItem> {
+    let mut id_occurrences = HashMap::<String, usize>::new();
+    build_menu_items_with_ids(records, parent, &mut id_occurrences)
+}
+
+fn build_menu_items_with_ids(
+    records: &[AccessibleRecord],
+    parent: Option<usize>,
+    id_occurrences: &mut HashMap<String, usize>,
+) -> Vec<MenuItem> {
     let mut result = Vec::new();
     for (index, record) in records
         .iter()
@@ -601,7 +610,7 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
         .filter(|(_, r)| r.parent == parent)
     {
         let kind = atspi_role_kind(&record.role);
-        let children = build_menu_items(records, Some(index));
+        let children = build_menu_items_with_ids(records, Some(index), id_occurrences);
         let parent_role = parent
             .and_then(|parent_index| records.get(parent_index))
             .map(|parent_record| atspi_role_kind(&parent_record.role));
@@ -708,6 +717,17 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
                 continue;
             }
         };
+        // Some accessibility bridges expose the same Accessible object more than
+        // once in a single tree. Keep every occurrence renderable, but guarantee
+        // globally unique model IDs so snapshot validation and menu lookup remain
+        // deterministic. The action reference still targets the original AT-SPI
+        // object, so activating a disambiguated occurrence invokes the same native
+        // action safely.
+        let occurrence = id_occurrences.entry(item.id.clone()).or_insert(0);
+        if *occurrence > 0 {
+            item.id = format!("{}#{}", item.id, occurrence);
+        }
+        *occurrence += 1;
         result.push(item);
     }
     result
