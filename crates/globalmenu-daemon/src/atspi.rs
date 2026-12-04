@@ -602,16 +602,18 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
     {
         let kind = atspi_role_kind(&record.role);
         let children = build_menu_items(records, Some(index));
-        let menu_container_belongs_to_item = parent
+        let parent_role = parent
             .and_then(|parent_index| records.get(parent_index))
-            .is_some_and(|parent_record| {
-                matches!(
-                    atspi_role_kind(&parent_record.role),
-                    AtspiRoleKind::MenuItem
-                        | AtspiRoleKind::CheckMenuItem
-                        | AtspiRoleKind::RadioMenuItem
-                )
-            });
+            .map(|parent_record| atspi_role_kind(&parent_record.role));
+        let menu_container_belongs_to_item = parent_role.is_some_and(|role| {
+            matches!(
+                role,
+                AtspiRoleKind::MenuItem
+                    | AtspiRoleKind::CheckMenuItem
+                    | AtspiRoleKind::RadioMenuItem
+            )
+        });
+        let is_top_level_menu = parent_role == Some(AtspiRoleKind::MenuBar);
         let item = match kind {
             AtspiRoleKind::MenuBar => {
                 result.extend(children);
@@ -640,7 +642,9 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
             AtspiRoleKind::MenuItem
             | AtspiRoleKind::CheckMenuItem
             | AtspiRoleKind::RadioMenuItem => {
-                let submenu = !children.is_empty();
+                // A menu-bar entry is a submenu even when its popup
+                // container is omitted from the collapsed accessibility tree.
+                let submenu = !children.is_empty() || is_top_level_menu;
                 let action = if submenu {
                     submenu_action_ref(record)
                 } else {
@@ -1009,6 +1013,19 @@ mod tests {
             items[0].children[2].action.as_ref().unwrap().provider,
             "atspi"
         );
+    }
+
+    #[test]
+    fn collapsed_menu_bar_entries_remain_openable_submenus() {
+        let records = vec![
+            record("MenuBar", "Main", None),
+            record("MenuItem", "Window", Some(0)),
+        ];
+        let items = build_menu_items(&records, None);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].label, "Window");
+        assert_eq!(items[0].kind, MenuItemKind::Submenu);
+        assert!(items[0].action.is_some());
     }
 
     #[test]
