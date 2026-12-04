@@ -228,7 +228,7 @@ local function requestDynamicSubmenu(item)
       if windowId ~= requestWindowId then return end
       if result ~= nil and result.exitCode == 0 then
         openedSubmenus[item.id] = true
-        if item.id ~= selectedMenuId and not pathContains(openPath, item.id) then
+        if not isOpen or (item.id ~= selectedMenuId and not pathContains(openPath, item.id)) then
           closeDynamicSubmenu(item.id, requestWindowId)
         end
       else
