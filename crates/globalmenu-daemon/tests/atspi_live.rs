@@ -185,7 +185,7 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     let refresh_deadline = Instant::now() + Duration::from_secs(8);
     let refreshed = loop {
         if let Ok(Some(snapshot)) = provider.menu_for_window(&window)
-            && find_action(&snapshot.items, "Activate Marker").is_some()
+            && find_visible_action(&snapshot.items, "Activate Marker").is_some()
         {
             break snapshot;
         }
@@ -196,7 +196,7 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         thread::sleep(Duration::from_millis(100));
     };
     assert!(
-        find_action(&refreshed.items, "Activate Marker").is_some(),
+        find_visible_action(&refreshed.items, "Activate Marker").is_some(),
         "reconnected AT-SPI registry should expose the GTK fixture menu again"
     );
 
