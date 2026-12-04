@@ -220,12 +220,13 @@ local function rowOffset(items, index, rowHeight)
   return offset
 end
 
-local function menuHeight(items, rowHeight)
+local function menuHeight(items, rowHeight, availableHeight)
   local height = 16
   for _, item in ipairs(items or {}) do
     height = height + (item.kind == "separator" and 8 or rowHeight) + 1
   end
-  return math.clamp(height, 34, 320)
+  local limit = math.min(720, availableHeight or 720)
+  return math.clamp(height, 34, math.max(34, limit))
 end
 
 local function readCursorPosition(callback)
