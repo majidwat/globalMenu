@@ -245,6 +245,7 @@ end
 local function readPanelGeometry(callback)
   local accepted = noctalia.runAsync({ "hyprctl", "-j", "layers" }, function(result)
     if result == nil or result.exitCode ~= 0 then
+      noctalia.log("Global Menu: hyprctl layers query failed")
       callback(nil, nil)
       return
     end
@@ -272,6 +273,7 @@ local function readPanelGeometry(callback)
     end
 
     if found == nil then
+      noctalia.log("Global Menu: attached Noctalia panel surface was not found in Hyprland layers")
       callback(nil, nil)
       return
     end
@@ -284,6 +286,7 @@ local function readPanelGeometry(callback)
       end
     end
     if output == nil then
+      noctalia.log("Global Menu: panel output is not present in noctalia.outputs()")
       callback(nil, nil)
       return
     end
