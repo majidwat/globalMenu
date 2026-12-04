@@ -93,8 +93,8 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
     // Exercise actual nested GTK menu expansion. LibreOffice exposes
     // several top-level menus whose accessibility children may be hidden
     // until the corresponding native menu item is opened.
-    let file_menu = find_submenu(&snapshot.items, "File")
-        .expect("File must be exposed as a native submenu");
+    let file_menu =
+        find_submenu(&snapshot.items, "File").expect("File must be exposed as a native submenu");
     let file_opened = provider
         .open_submenu(&window, &file_menu.id)
         .expect("opening File must succeed")

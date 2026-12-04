@@ -711,8 +711,7 @@ fn build_menu_items(records: &[AccessibleRecord], parent: Option<usize>) -> Vec<
 
 fn has_visible_menu_children(item: &MenuItem) -> bool {
     item.children.iter().any(|child| {
-        child.visible
-            && (child.kind != MenuItemKind::Section || has_visible_menu_children(child))
+        child.visible && (child.kind != MenuItemKind::Section || has_visible_menu_children(child))
     })
 }
 
@@ -905,8 +904,8 @@ impl MenuProvider for AtspiProvider {
             let Some(updated) = self.menu_for_window(window)? else {
                 continue;
             };
-            let expanded = find_item(&updated.items, item_id)
-                .is_some_and(has_visible_menu_children);
+            let expanded =
+                find_item(&updated.items, item_id).is_some_and(has_visible_menu_children);
             latest = Some(updated);
             if expanded {
                 break;
@@ -1026,7 +1025,11 @@ mod tests {
         assert_eq!(items[0].label, "File");
         assert_eq!(items[0].kind, MenuItemKind::Submenu);
         assert_eq!(
-            items[0].children.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(),
+            items[0]
+                .children
+                .iter()
+                .map(|item| item.label.as_str())
+                .collect::<Vec<_>>(),
             vec!["Open", "Save"]
         );
     }
