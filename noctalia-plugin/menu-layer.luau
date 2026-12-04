@@ -266,6 +266,7 @@ local function openChild(depth, item, index, items, state, focusChild)
       noctalia.state.set("globalmenu.pending." .. tostring(depth), nil)
     end
     if not hasChildren(updated) then
+      noctalia.state.set("globalmenu.openPath", state.path or {})
       closeFrom(depth, state.windowId)
       return
     end
