@@ -216,8 +216,8 @@ local function readCursorPosition(callback)
       callback(nil)
       return
     end
-    local position = noctalia.json.decode(result.stdout or "")
-    if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number" then
+    local ok, position = pcall(noctalia.json.decode, result.stdout or "")
+    if ok and type(position) == "table" and type(position.x) == "number" and type(position.y) == "number" then
       callback(position)
     else
       callback(nil)
@@ -246,8 +246,8 @@ local function readPanelGeometry(callback)
       return
     end
 
-    local data = noctalia.json.decode(result.stdout or "")
-    if type(data) ~= "table" then
+    local ok, data = pcall(noctalia.json.decode, result.stdout or "")
+    if not ok or type(data) ~= "table" then
       callback(nil, nil)
       return
     end
@@ -426,9 +426,9 @@ requestDynamicSubmenu = function(item, onReady)
       if windowId ~= requestWindowId then return end
       if result ~= nil and result.exitCode == 0 then
         openedSubmenus[item.id] = true
-        local response = noctalia.json.decode(result.stdout or "")
+        local ok, response = pcall(noctalia.json.decode, result.stdout or "")
         local updated = nil
-        if type(response) == "table" and response.result == "menu_snapshot"
+        if ok and type(response) == "table" and response.result == "menu_snapshot"
           and type(response.data) == "table" and type(response.data.snapshot) == "table" then
           local current = snapshot or {}
           current.menu = response
