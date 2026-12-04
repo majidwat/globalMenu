@@ -104,6 +104,7 @@ local function isSubmenu(item)
 end
 
 local pendingSubmenus = {}
+local pendingSubmenuCallbacks = {}
 local openedSubmenus = {}
 
 local function findInColumn(items, wantedId)
