@@ -340,73 +340,32 @@ render = function()
       ui.label({ text = "No items in this menu", color = colors.muted }),
     }))
   else
-    local depth = #columns
-    local activeItems = columns[depth]
+    -- Keep the active menu path visible as adjacent cascading columns.
+    -- The surface is bounded to three levels; deeper levels follow the active path.
+    local firstColumn = math.max(1, #columns - 2)
+    for depth = firstColumn, #columns do
+      local rows = {}
+      for index, item in ipairs(columns[depth]) do
+        table.insert(rows, renderItem(item, depth, index, colors, rowHeight))
+      end
 
-    if depth > 1 then
-      table.insert(children, ui.row({
-        width = "fill",
-        height = 28,
-        gap = 7,
-        align = "center",
-        paddingH = 9,
-        radius = 6,
-        fill = colors.hover,
-        onClick = function()
-          local parentId = openPath[depth - 1]
-          local nextPath = {}
-          for index = 1, depth - 2 do
-            nextPath[index] = openPath[index]
-          end
-          openPath = nextPath
-          focusedDepth = depth - 1
-          focusedItemId = parentId
-          render()
-        end,
-      }, {
-        ui.glyph({ name = "chevron-left", size = 14, color = colors.accent }),
-        ui.label({ text = "Back", color = colors.accent, fontSize = 12 }),
-      }))
-      table.insert(children, ui.separator({
-        thickness = 1,
-        spacing = 3,
-        color = colors.separator,
-      }))
+      if #rows == 0 then
+        table.insert(rows, ui.label({
+          text = "No items",
+          color = colors.muted,
+          fontSize = 12,
+        }))
+      end
+
+      table.insert(children, ui.column({
+        width = 220,
+        flexGrow = 1,
+        minWidth = 210,
+        gap = 1,
+        padding = 3,
+      }, rows))
     end
-
-    local rows = {}
-    for index, item in ipairs(activeItems) do
-      table.insert(rows, renderItem(item, depth, index, colors, rowHeight))
-    end
-
-    if #rows == 0 then
-      table.insert(rows, ui.label({
-        text = "No items",
-        color = colors.muted,
-        fontSize = 12,
-      }))
-    end
-
-    table.insert(children, ui.column({
-      width = "fill",
-      gap = 1,
-      padding = 3,
-    }, rows))
   end
-
-  local contentHeight = 0
-  if #columns == 0 then
-    contentHeight = 76
-  else
-    local activeItems = columns[#columns]
-    for _, item in ipairs(activeItems) do
-      contentHeight = contentHeight + (item.kind == "separator" and 8 or rowHeight)
-    end
-    if #activeItems == 0 then contentHeight = 30 end
-    if #columns > 1 then contentHeight = contentHeight + 35 end
-    contentHeight = math.max(32, contentHeight + 8)
-  end
-  local scrollHeight = math.min(344, contentHeight)
 
   panel.render(ui.column({
     width = "fill",
@@ -419,12 +378,12 @@ render = function()
   }, {
     ui.scroll({
       width = "fill",
-      height = scrollHeight,
+      flexGrow = 1,
       padding = 0,
     }, {
-      ui.column({
+      ui.row({
         width = "fill",
-        gap = 1,
+        gap = 7,
         align = "start",
       }, children),
     }),
