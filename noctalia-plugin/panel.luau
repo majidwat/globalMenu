@@ -369,7 +369,7 @@ setOpenPath = function(depth, item, focusChild)
   if render then render() end
 end
 
-requestDynamicSubmenu(item, onReady)
+requestDynamicSubmenu = function(item, onReady)
   if item == nil or item.kind ~= "submenu" or type(item.id) ~= "string"
     or not (string.sub(item.id, 1, 4) == "gtk:" or string.sub(item.id, 1, 6) == "atspi:")
     or windowId == nil then
