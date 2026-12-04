@@ -129,13 +129,17 @@ The plugin lives in [noctalia-plugin/](noctalia-plugin/) and declares
 `globalmenuctl` in the shell's `PATH`, add the `noctalia-plugin` directory as
 a local Noctalia plugin source, and enable `majidwat/globalmenu` from the plugin
 manager. After updating the local plugin source, reload the plugin (or restart Noctalia) so the new widget script is loaded. The bar widget renders the focused application's native top-level menu
-items directly inside the Noctalia bar using `barWidget.render()`. Selecting a
-submenu drills into its children in the same bar row, with an inline back control;
-actions are sent to the daemon through the CLI. It does not open a separate menu
-panel. This in-bar navigation is used because Noctalia clips bar widgets to the
-bar's one-control cross-axis; the documented native context-menu API is scoped to
-panel entries, not bar widgets. The plugin API version is cumulative; API 54 is
-supported by Noctalia v5.6.0 and newer. See the [official declarative UI docs](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/declarative-ui/) and [entry lifecycle docs](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/entries/).
+labels using `barWidget.render()`. Selecting a label opens an attached dropdown
+panel. The panel displays the active native menu path as adjacent columns (up to
+three visible levels), requests lazy GTK/AT-SPI submenus from the daemon, closes
+native submenu state when the pointer leaves a branch, and supports keyboard
+navigation and native action activation. Menu rows preserve enabled/disabled,
+check/radio, separator, and accelerator metadata. The dropdown is a plugin-owned
+Noctalia declarative surface; it does not patch or replace Noctalia core files.
+The public plugin API's native context-menu helper only accepts flat action lists,
+so this frontend uses a custom cascading surface rather than claiming native
+toolkit popovers. The plugin API version is cumulative; API 54 is supported by
+Noctalia v5.6.0 and newer. See the [official declarative UI docs](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/declarative-ui/) and [entry lifecycle docs](https://docs.noctalia.dev/noctalia/v5.6.0/plugins/development/entries/).
 
 The end-to-end UI is an integration preview, not a claim of broad app support:
 when the focused application has no native menu, the bar widget hides itself
