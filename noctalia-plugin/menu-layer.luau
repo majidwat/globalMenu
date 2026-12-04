@@ -5,7 +5,9 @@ local M = {}
 local CLI = noctalia.expandPath("~/.local/bin/globalmenuctl")
 local LAYER_WIDTH = 240
 local MAX_HEIGHT = 320
-local ROW_HEIGHT = 30
+local function getRowHeight()
+  return (noctalia.getConfig("density") or "comfortable") == "compact" and 27 or 30
+end
 
 local function palette()
   local dark = noctalia.isDarkMode()
@@ -61,18 +63,18 @@ local function findItem(items, wantedId)
   return nil
 end
 
-local function rowOffset(items, index)
+local function rowOffset(items, index, rowHeight)
   local offset = 0
   for i = 1, index - 1 do
-    offset = offset + (items[i].kind == "separator" and 8 or ROW_HEIGHT) + 1
+    offset = offset + (items[i].kind == "separator" and 8 or rowHeight) + 1
   end
   return offset
 end
 
-local function menuHeight(items)
+local function menuHeight(items, rowHeight)
   local height = 16
   for _, item in ipairs(items or {}) do
-    height = height + (item.kind == "separator" and 8 or ROW_HEIGHT) + 1
+    height = height + (item.kind == "separator" and 8 or rowHeight) + 1
   end
   return math.clamp(height, 34, MAX_HEIGHT)
 end
@@ -116,15 +118,15 @@ local function readCursorPosition(callback)
   if not accepted then callback(nil) end
 end
 
-local function popupRect(parentRect, output, index, items, childItems, cursor)
-  local height = menuHeight(childItems)
+local function popupRect(parentRect, output, index, items, childItems, cursor, rowHeight)
+  local height = menuHeight(childItems, rowHeight)
   local x = parentRect.x + parentRect.w
   if x + LAYER_WIDTH > output.x + output.width then
     x = parentRect.x - LAYER_WIDTH
   end
   x = math.clamp(x, output.x, math.max(output.x, output.x + output.width - LAYER_WIDTH))
 
-  local y = cursor and cursor.y - 15 or parentRect.y + 8 + rowOffset(items, index)
+  local y = cursor and cursor.y - 15 or parentRect.y + 8 + rowOffset(items, index, rowHeight)
   y = math.clamp(y, output.y, math.max(output.y, output.y + output.height - height))
 
   return { x = x, y = y, w = LAYER_WIDTH, h = height }
@@ -232,7 +234,8 @@ local function openChild(depth, item, index, items, state)
       end
       local childDepth = depth + 1
       local children = visibleItems(updated.children)
-      local rect = popupRect(state.rect, state.output, index, items, children, cursor)
+      local rowHeight = getRowHeight()
+      local rect = popupRect(state.rect, state.output, index, items, children, cursor, rowHeight)
       local path = {}
       for _, id in ipairs(state.path or {}) do table.insert(path, id) end
       table.insert(path, item.id)
@@ -267,7 +270,7 @@ local function openChild(depth, item, index, items, state)
   end)
 end
 
-local function renderItem(depth, item, index, items, state, colors)
+local function renderItem(depth, item, index, items, state, colors, rowHeight)
   if item.kind == "separator" then
     return ui.separator({
       key = "cascade-separator-" .. tostring(depth) .. "-" .. tostring(index),
@@ -327,7 +330,7 @@ local function renderItem(depth, item, index, items, state, colors)
   return ui.row({
     key = "cascade-item-" .. tostring(depth) .. "-" .. tostring(item.id or index),
     width = "fill",
-    height = ROW_HEIGHT,
+    height = rowHeight,
     gap = 9,
     align = "center",
     paddingH = 9,
@@ -372,10 +375,11 @@ function M.start(layerIndex)
     end
 
     local colors = palette()
+    local rowHeight = getRowHeight()
     local items = visibleItems(state.items)
     local rows = {}
     for index, item in ipairs(items) do
-      table.insert(rows, renderItem(depth, item, index, items, state, colors))
+      table.insert(rows, renderItem(depth, item, index, items, state, colors, rowHeight))
     end
     if #rows == 0 then
       table.insert(rows, ui.label({ text = "No items", color = colors.muted, fontSize = 12 }))
