@@ -623,7 +623,7 @@ fn build_menu_items_with_ids(
             )
         });
         let is_top_level_menu = parent_role == Some(AtspiRoleKind::MenuBar);
-        let item = match kind {
+        let mut item = match kind {
             AtspiRoleKind::MenuBar => {
                 result.extend(children);
                 continue;
