@@ -169,7 +169,8 @@ end
 
 local function requestDynamicSubmenu(item)
   if item == nil or item.kind ~= "submenu" or hasChildren(item)
-    or type(item.id) ~= "string" or string.sub(item.id, 1, 4) ~= "gtk:"
+    or type(item.id) ~= "string"
+    or not (string.sub(item.id, 1, 4) == "gtk:" or string.sub(item.id, 1, 6) == "atspi:")
     or windowId == nil or pendingSubmenus[item.id] or openedSubmenus[item.id] then
     return
   end
@@ -249,7 +250,7 @@ local function renderItem(item, depth, index, colors, rowHeight)
     return ui.separator({
       key = "globalmenu-separator-" .. tostring(depth) .. "-" .. tostring(index),
       thickness = 1,
-      spacing = 5,
+      spacing = 3,
       color = colors.separator,
     })
   end
@@ -307,7 +308,7 @@ local function renderItem(item, depth, index, colors, rowHeight)
     gap = 9,
     align = "center",
     paddingH = 9,
-    paddingV = 3,
+    paddingV = 1,
     radius = 7,
     fill = (isFocused or isOpenParent) and colors.active or nil,
     opacity = enabled and 1 or 0.62,
@@ -329,7 +330,7 @@ render = function()
 
   local colors = palette()
   local density = noctalia.getConfig("density") or "comfortable"
-  local rowHeight = density == "compact" and 30 or 36
+  local rowHeight = density == "compact" and 27 or 30
   local columns = getColumns()
   local children = {}
 
@@ -360,8 +361,8 @@ render = function()
         width = 250,
         flexGrow = 1,
         minWidth = 240,
-        gap = 2,
-        padding = 5,
+        gap = 1,
+        padding = 3,
       }, rows))
     end
   end
@@ -373,13 +374,13 @@ render = function()
     radius = 12,
     border = colors.border,
     borderWidth = 1,
-    padding = 7,
+    padding = 5,
     gap = 0,
   }, {
     ui.scroll({
       width = "fill",
       flexGrow = 1,
-      padding = 2,
+      padding = 0,
     }, {
       ui.row({
         width = "fill",
