@@ -178,8 +178,8 @@ local function activate(item, state)
 end
 
 local function openChild(depth, item, index, items, state)
-  if not isSubmenu(item) or depth >= 3 then
-    closeFrom(depth + 1, state.windowId)
+  if not isSubmenu(item) or depth >= 4 then
+    closeFrom(depth, state.windowId)
     return
   end
 
@@ -189,13 +189,14 @@ local function openChild(depth, item, index, items, state)
     noctalia.state.set("globalmenu.opened." .. tostring(depth), nil)
   end
 
+  closeFrom(depth + 1, state.windowId)
   requestChildren(item, state, function(updated)
     if not hasChildren(updated) then
-      closeFrom(depth + 1, state.windowId)
+      closeFrom(depth, state.windowId)
       return
     end
 
-      local childDepth = depth + 1
+    local childDepth = depth + 1
     local rect = popupRect(state.rect, state.output, index, items, visibleItems(updated.children))
     local path = {}
     for _, id in ipairs(state.path or {}) do table.insert(path, id) end
