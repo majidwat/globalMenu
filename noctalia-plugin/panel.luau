@@ -453,13 +453,16 @@ local function activate(item)
   end
 end
 
-local function activateOrOpen(depth, item)
+local function activateOrOpen(depth, item, index, items)
   if pending or item == nil or item.kind == "separator" or item.enabled == false then
     return
   end
   if isSubmenu(item) then
-    setOpenPath(depth, item, false)
-    requestDynamicSubmenu(item)
+    if depth == 1 then
+      openRootSubmenu(item, index, items)
+    else
+      noctalia.state.set("globalmenu.openRequest", { depth = depth, itemId = item.id })
+    end
   else
     activate(item)
   end
@@ -476,7 +479,7 @@ local function itemToggle(item)
   return nil, nil
 end
 
-local function renderItem(item, depth, index, colors, rowHeight)
+local function renderItem(item, depth, index, items, colors, rowHeight)
   if item.kind == "separator" then
     return ui.separator({
       key = "globalmenu-separator-" .. tostring(depth) .. "-" .. tostring(index),
@@ -547,11 +550,15 @@ local function renderItem(item, depth, index, colors, rowHeight)
     onHover = function(state)
       if state == "true" and not pending then
         setOpenPath(depth, item, false)
-        requestDynamicSubmenu(item)
+        if isSubmenu(item) then
+          openRootSubmenu(item, index, items)
+        else
+          closeCascadeFrom(depth)
+        end
       end
     end,
     onClick = function()
-      activateOrOpen(depth, item)
+      activateOrOpen(depth, item, index, items)
     end,
     tooltip = item.label,
   }, children)
@@ -564,38 +571,19 @@ render = function()
   local density = noctalia.getConfig("density") or "comfortable"
   local rowHeight = density == "compact" and 27 or 30
   local columns = getColumns()
-  local children = {}
+  local items = columns[1] or {}
+  local rows = {}
 
-  if #columns == 0 then
-    table.insert(children, ui.column({ width = "fill", padding = 18, gap = 8 }, {
-      ui.glyph({ name = "menu", size = 20, color = colors.muted }),
-      ui.label({ text = "No items in this menu", color = colors.muted }),
+  for index, item in ipairs(items) do
+    table.insert(rows, renderItem(item, 1, index, items, colors, rowHeight))
+  end
+
+  if #rows == 0 then
+    table.insert(rows, ui.label({
+      text = "No items",
+      color = colors.muted,
+      fontSize = 12,
     }))
-  else
-    -- Keep the active menu path visible as adjacent cascading columns.
-    -- The surface is bounded to three levels; deeper levels follow the active path.
-    local firstColumn = math.max(1, #columns - 2)
-    for depth = firstColumn, #columns do
-      local rows = {}
-      for index, item in ipairs(columns[depth]) do
-        table.insert(rows, renderItem(item, depth, index, colors, rowHeight))
-      end
-
-      if #rows == 0 then
-        table.insert(rows, ui.label({
-          text = "No items",
-          color = colors.muted,
-          fontSize = 12,
-        }))
-      end
-
-      table.insert(children, ui.column({
-        width = 210,
-        minWidth = 200,
-        gap = 1,
-        padding = 3,
-      }, rows))
-    end
   end
 
   panel.render(ui.column({
@@ -612,11 +600,11 @@ render = function()
       flexGrow = 1,
       padding = 0,
     }, {
-      ui.row({
+      ui.column({
         width = "fill",
-        gap = 7,
-        align = "start",
-      }, children),
+        gap = 1,
+        padding = 3,
+      }, rows),
     }),
   }))
 end
