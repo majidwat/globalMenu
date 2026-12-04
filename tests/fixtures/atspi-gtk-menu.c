@@ -32,9 +32,30 @@ int main(int argc, char **argv) {
 
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     GtkWidget *menu_bar = gtk_menu_bar_new();
-    GtkWidget *item = gtk_menu_item_new_with_label("Activate Marker");
-    g_signal_connect(item, "activate", G_CALLBACK(on_activate), NULL);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu_bar), item);
+
+    GtkWidget *file_item = gtk_menu_item_new_with_label("File");
+    GtkWidget *file_menu = gtk_menu_new();
+    GtkWidget *tools_item = gtk_menu_item_new_with_label("Tools");
+    GtkWidget *tools_menu = gtk_menu_new();
+    GtkWidget *marker_item = gtk_menu_item_new_with_label("Activate Marker");
+    g_signal_connect(marker_item, "activate", G_CALLBACK(on_activate), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(tools_menu), marker_item);
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(tools_item), tools_menu);
+    gtk_menu_shell_append(GTK_MENU_SHELL(file_menu), tools_item);
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(file_item), file_menu);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu_bar), file_item);
+
+    const char *menu_names[] = { "Window", "Tools", "Table", "Help" };
+    for (guint index = 0; index < G_N_ELEMENTS(menu_names); index++) {
+        GtkWidget *top_item = gtk_menu_item_new_with_label(menu_names[index]);
+        GtkWidget *submenu = gtk_menu_new();
+        char *child_label = g_strdup_printf("%s Action", menu_names[index]);
+        GtkWidget *child = gtk_menu_item_new_with_label(child_label);
+        g_free(child_label);
+        gtk_menu_shell_append(GTK_MENU_SHELL(submenu), child);
+        gtk_menu_item_set_submenu(GTK_MENU_ITEM(top_item), submenu);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu_bar), top_item);
+    }
 
     GtkWidget *event_item = gtk_check_menu_item_new_with_label("Event Toggle");
     gtk_menu_shell_append(GTK_MENU_SHELL(menu_bar), event_item);
