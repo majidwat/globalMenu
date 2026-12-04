@@ -337,6 +337,14 @@ local function openRootSubmenu(item, index, rootItems, focusChild)
       or openPath[1] ~= item.id then
       return
     end
+    if focusChild then
+      local child = firstActionable(visibleItems(updated.children))
+      if child ~= nil then
+        focusedDepth = 2
+        focusedItemId = child.id
+        noctalia.state.set("globalmenu.focus", { depth = focusedDepth, itemId = focusedItemId })
+      end
+    end
 
     readPanelGeometry(function(rect, output)
       if not isOpen or openPath[1] ~= item.id or rect == nil or output == nil then return end
@@ -485,7 +493,11 @@ local function activateOrOpen(depth, item, index, items, focusChild)
       openRootSubmenu(item, itemIndex or 1, rootItems, focusChild)
     else
       setOpenPath(depth, item, focusChild == true)
-      noctalia.state.set("globalmenu.openRequest", { depth = depth, itemId = item.id })
+      noctalia.state.set("globalmenu.openRequest", {
+        depth = depth,
+        itemId = item.id,
+        focusChild = focusChild == true,
+      })
     end
   else
     activate(item)
