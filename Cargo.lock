@@ -767,6 +767,7 @@ dependencies = [
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
+ "tracing",
  "windows-sys",
 ]
 
@@ -970,8 +971,8 @@ dependencies = [
  "rustix",
  "serde",
  "serde_repr",
- "tracing",
  "tokio",
+ "tracing",
  "uds_windows",
  "uuid",
  "windows-sys",
