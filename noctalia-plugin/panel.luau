@@ -247,7 +247,7 @@ end
 
 local function popupRect(parentRect, output, index, items, childItems, cursor, rowHeight)
   local width = 240
-  local height = menuHeight(childItems, rowHeight)
+  local height = menuHeight(childItems, rowHeight, output.height - 32)
   local x = parentRect.x + parentRect.w
   if x + width > output.x + output.width then
     x = parentRect.x - width
