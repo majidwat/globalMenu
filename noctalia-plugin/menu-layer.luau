@@ -252,6 +252,9 @@ local function openChild(depth, item, index, items, state, focusChild)
     closeFrom(depth, state.windowId)
     return
   end
+  if noctalia.state.get("globalmenu.pending." .. tostring(depth)) == item.id then
+    return
+  end
 
   local previousId = noctalia.state.get("globalmenu.opened." .. tostring(depth))
   if previousId ~= nil and previousId ~= item.id then
