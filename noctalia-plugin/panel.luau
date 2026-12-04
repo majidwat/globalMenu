@@ -120,7 +120,7 @@ local function renderItem(item, index)
       text = label,
       color = item.enabled == false and "on_surface/0.4" or "on_surface",
       maxLines = 1,
-      maxWidth = 230,
+      maxWidth = 320,
     }),
   }
 
