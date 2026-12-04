@@ -59,7 +59,7 @@ local function render()
     table.insert(children, ui.row({
       key = "globalmenu-top-" .. tostring(item.id),
       align = "center",
-      paddingH = 8,
+      paddingH = 4,
       paddingV = 5,
       radius = 6,
       fill = active and "primary/0.16" or nil,
@@ -84,7 +84,7 @@ local function render()
   barWidget.setVisible(#children > 0)
   if #children > 0 then
     local container = barWidget.isVertical() and ui.column or ui.row
-    barWidget.render(container({ gap = 2, align = "center" }, children))
+    barWidget.render(container({ gap = 1, align = "center" }, children))
   end
 
   if errorMessage then
