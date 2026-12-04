@@ -68,6 +68,10 @@ local function hasChildren(item)
   return item ~= nil and type(item.children) == "table" and #item.children > 0
 end
 
+local function hasVisibleChildren(item)
+  return item ~= nil and #visibleItems(item.children) > 0
+end
+
 local function pathContains(path, itemId)
   for _, value in ipairs(path or {}) do
     if value == itemId then return true end
