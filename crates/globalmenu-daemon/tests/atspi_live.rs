@@ -84,10 +84,18 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
         .expect("AT-SPI DoAction must activate the GTK menu item");
 
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !marker.is_file() && Instant::now() < deadline {
+    let contents = loop {
+        if let Ok(contents) = fs::read_to_string(&marker)
+            && contents == "activated"
+        {
+            break contents;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "GTK activation marker was not fully written"
+        );
         thread::sleep(Duration::from_millis(50));
-    }
-    let contents = fs::read_to_string(&marker).expect("GTK activation marker must be written");
+    };
     assert_eq!(contents, "activated");
 
     let event_deadline = Instant::now() + Duration::from_secs(5);
