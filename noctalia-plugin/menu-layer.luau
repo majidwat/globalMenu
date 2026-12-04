@@ -1,0 +1,368 @@
+--!nonstrict
+-- Shared renderer for independently positioned cascading submenu layers.
+
+local M = {}
+local CLI = noctalia.expandPath("~/.local/bin/globalmenuctl")
+local LAYER_WIDTH = 240
+local MAX_HEIGHT = 320
+local ROW_HEIGHT = 30
+
+local function palette()
+  local dark = noctalia.isDarkMode()
+  return {
+    surface = noctalia.getColor("surface") or (dark and "#20242D" or "#FFFFFF"),
+    text = noctalia.getColor("on_surface") or (dark and "#EEF1F7" or "#202534"),
+    muted = noctalia.getColor("on_surface_variant") or (dark and "#A5ADBC" or "#697386"),
+    hover = noctalia.getColor("surface_container_high") or (dark and "#2B313D" or "#F0F3F8"),
+    active = noctalia.getColor("primary_container") or (dark and "#35445D" or "#E6EDFA"),
+    border = noctalia.getColor("outline_variant") or (dark and "#3A414F" or "#DCE2EC"),
+    separator = noctalia.getColor("outline_variant") or (dark and "#3A414F" or "#E3E7EE"),
+    accent = noctalia.getColor("primary") or (dark and "#A9C7FF" or "#315EA8"),
+  }
+end
+
+local function visibleItems(items)
+  local result = {}
+  for _, item in ipairs(items or {}) do
+    if type(item) == "table" and item.visible ~= false then
+      if item.kind == "section" then
+        for _, child in ipairs(visibleItems(item.children)) do
+          table.insert(result, child)
+        end
+      else
+        table.insert(result, item)
+      end
+    end
+  end
+  return result
+end
+
+local function hasChildren(item)
+  return item ~= nil and type(item.children) == "table" and #item.children > 0
+end
+
+local function isSubmenu(item)
+  return item ~= nil and (item.kind == "submenu" or hasChildren(item))
+end
+
+local function findItem(items, wantedId)
+  for _, item in ipairs(items or {}) do
+    if item.id == wantedId then return item end
+    local found = findItem(item.children, wantedId)
+    if found ~= nil then return found end
+  end
+  return nil
+end
+
+local function rowOffset(items, index)
+  local offset = 0
+  for i = 1, index - 1 do
+    offset = offset + (items[i].kind == "separator" and 8 or ROW_HEIGHT) + 1
+  end
+  return offset
+end
+
+local function menuHeight(items)
+  local height = 16
+  for _, item in ipairs(items or {}) do
+    height = height + (item.kind == "separator" and 8 or ROW_HEIGHT) + 1
+  end
+  return math.clamp(height, 34, MAX_HEIGHT)
+end
+
+local function closeNative(itemId, windowId)
+  if type(itemId) ~= "string" or type(windowId) ~= "string" then return end
+  noctalia.runAsync({ CLI, "close-submenu", windowId, itemId }, function(_result) end)
+end
+
+local function hideLayer(depth)
+  if depth >= 1 and depth <= 3 then
+    noctalia.layer.hide("submenu" .. tostring(depth))
+    noctalia.state.set("globalmenu.cascade." .. tostring(depth), nil)
+  end
+end
+
+local function closeFrom(depth, windowId)
+  for layerDepth = depth, 3 do
+    local openedId = noctalia.state.get("globalmenu.opened." .. tostring(layerDepth - 1))
+    if openedId ~= nil then
+      closeNative(openedId, windowId)
+      noctalia.state.set("globalmenu.opened." .. tostring(layerDepth - 1), nil)
+    end
+    hideLayer(layerDepth)
+  end
+end
+
+local function popupRect(parentRect, output, index, items, childItems)
+  local height = menuHeight(childItems)
+  local x = parentRect.x + parentRect.w
+  if x + LAYER_WIDTH > output.x + output.width then
+    x = parentRect.x - LAYER_WIDTH
+  end
+  x = math.clamp(x, output.x, output.x + output.width - LAYER_WIDTH)
+
+  local y = parentRect.y + 8 + rowOffset(items, index)
+  y = math.clamp(y, output.y, math.max(output.y, output.y + output.height - height))
+
+  return { x = x, y = y, w = LAYER_WIDTH, h = height }
+end
+
+local function configureLayer(depth, rect, output)
+  local id = "submenu" .. tostring(depth)
+  noctalia.layer.configure(id, {
+    layer = "overlay",
+    anchors = { "top", "left" },
+    width = rect.w,
+    height = rect.h,
+    margins = {
+      left = math.floor(rect.x - output.x),
+      top = math.floor(rect.y - output.y),
+    },
+    exclusiveZone = 0,
+    keyboard = "none",
+    clickThrough = false,
+    output = output.name,
+  })
+  noctalia.layer.show(id)
+end
+
+local function publishSnapshot(response)
+  if type(response) ~= "table" or response.result ~= "menu_snapshot" then return end
+  local current = noctalia.state.get("globalmenu.snapshot") or {}
+  current.menu = response
+  noctalia.state.set("globalmenu.snapshot", current)
+end
+
+local function requestChildren(item, state, callback)
+  if hasChildren(item) then
+    callback(item)
+    return
+  end
+  if type(item.id) ~= "string" or type(state.windowId) ~= "string" then return end
+
+  noctalia.runAsync({ CLI, "submenu", state.windowId, item.id }, function(result)
+    if result == nil or result.exitCode ~= 0 then return end
+    local response = noctalia.json.decode(result.stdout or "")
+    if type(response) ~= "table" or response.result ~= "menu_snapshot"
+      or type(response.data) ~= "table" or type(response.data.snapshot) ~= "table" then
+      return
+    end
+    publishSnapshot(response)
+    local updated = findItem(response.data.snapshot.items, item.id)
+    if updated ~= nil then callback(updated) end
+  end)
+end
+
+local function itemToggle(item)
+  local toggle = item and item.toggle
+  if type(toggle) ~= "table" then return nil, nil end
+  if type(toggle.check) == "table" then
+    return "check", toggle.check.checked == true
+  elseif type(toggle.radio) == "table" then
+    return "radio", toggle.radio.checked == true
+  end
+  return nil, nil
+end
+
+local function activate(item, state)
+  if item == nil or item.kind ~= "action" or item.action == nil
+    or item.enabled == false or state.windowId == nil then
+    return
+  end
+  noctalia.runAsync({ CLI, "activate", state.windowId, item.id }, function(result)
+    if result ~= nil and result.exitCode == 0 then
+      closeFrom(1, state.windowId)
+      noctalia.togglePanel("majidwat/globalmenu:menu")
+    end
+  end)
+end
+
+local function openChild(depth, item, index, items, state)
+  if not isSubmenu(item) or depth >= 3 then
+    closeFrom(depth + 1, state.windowId)
+    return
+  end
+
+  local previousId = noctalia.state.get("globalmenu.opened." .. tostring(depth))
+  if previousId ~= nil and previousId ~= item.id then
+    closeNative(previousId, state.windowId)
+    noctalia.state.set("globalmenu.opened." .. tostring(depth), nil)
+  end
+
+  requestChildren(item, state, function(updated)
+    if not hasChildren(updated) then
+      closeFrom(depth + 1, state.windowId)
+      return
+    end
+
+    local childDepth = depth + 1
+    local rect = popupRect(state.rect, state.output, index, items, visibleItems(updated.children))
+    local path = {}
+    for _, id in ipairs(state.path or {}) do table.insert(path, id) end
+    table.insert(path, item.id)
+
+    local childState = {
+      items = visibleItems(updated.children),
+      rect = rect,
+      output = state.output,
+      windowId = state.windowId,
+      path = path,
+      depth = childDepth,
+    }
+    noctalia.state.set("globalmenu.opened." .. tostring(depth), item.id)
+    noctalia.state.set("globalmenu.cascade." .. tostring(childDepth), childState)
+    noctalia.state.set("globalmenu.openPath", path)
+    noctalia.layer.configure("submenu" .. tostring(childDepth), {
+      layer = "overlay",
+      anchors = { "top", "left" },
+      width = rect.w,
+      height = rect.h,
+      margins = {
+        left = math.floor(rect.x - state.output.x),
+        top = math.floor(rect.y - state.output.y),
+      },
+      exclusiveZone = 0,
+      keyboard = "none",
+      clickThrough = false,
+      output = state.output.name,
+    })
+    noctalia.layer.show("submenu" .. tostring(childDepth))
+  end)
+end
+
+local function renderItem(depth, item, index, items, state, colors)
+  if item.kind == "separator" then
+    return ui.separator({
+      key = "cascade-separator-" .. tostring(depth) .. "-" .. tostring(index),
+      thickness = 1,
+      spacing = 3,
+      color = colors.separator,
+    })
+  end
+
+  local toggleKind, checked = itemToggle(item)
+  local focus = noctalia.state.get("globalmenu.focus")
+  local isFocused = focus ~= nil and focus.depth == depth and focus.itemId == item.id
+  local isOpen = noctalia.state.get("globalmenu.opened." .. tostring(depth)) == item.id
+  local enabled = item.enabled ~= false
+    and (isSubmenu(item) or (item.kind == "action" and item.action ~= nil))
+  local labelColor = enabled and colors.text or colors.muted
+  local marker = ""
+
+  if toggleKind == "check" then
+    marker = checked and "☑" or "☐"
+  elseif toggleKind == "radio" then
+    marker = checked and "●" or "○"
+  end
+
+  local children = {
+    ui.label({
+      text = marker,
+      width = 18,
+      fontSize = 13,
+      color = isFocused and colors.accent or labelColor,
+      textAlign = "center",
+    }),
+    ui.label({
+      text = item.label or "",
+      flexGrow = 1,
+      maxLines = 1,
+      color = labelColor,
+    }),
+  }
+
+  if type(item.accelerator) == "string" and item.accelerator ~= "" then
+    table.insert(children, ui.label({
+      text = item.accelerator,
+      fontSize = 11,
+      color = colors.muted,
+    }))
+  end
+
+  if isSubmenu(item) then
+    table.insert(children, ui.glyph({
+      name = "chevron-right",
+      size = 14,
+      color = colors.muted,
+    }))
+  end
+
+  return ui.row({
+    key = "cascade-item-" .. tostring(depth) .. "-" .. tostring(item.id or index),
+    width = "fill",
+    height = ROW_HEIGHT,
+    gap = 9,
+    align = "center",
+    paddingH = 9,
+    paddingV = 1,
+    radius = 7,
+    fill = (isFocused or isOpen) and colors.active or nil,
+    opacity = enabled and 1 or 0.62,
+    onHover = function(hovered)
+      if hovered ~= "true" then return end
+      noctalia.state.set("globalmenu.focus", { depth = depth, itemId = item.id })
+      local path = {}
+      for _, id in ipairs(state.path or {}) do table.insert(path, id) end
+      if isSubmenu(item) then
+        table.insert(path, item.id)
+      end
+      noctalia.state.set("globalmenu.openPath", path)
+      if isSubmenu(item) then
+        openChild(depth, item, index, items, state)
+      else
+        closeFrom(depth + 1, state.windowId)
+      end
+    end,
+    onClick = function()
+      if isSubmenu(item) then
+        openChild(depth, item, index, items, state)
+      else
+        activate(item, state)
+      end
+    end,
+    tooltip = item.label,
+  }, children)
+end
+
+function M.start(depth)
+  local stateKey = "globalmenu.cascade." .. tostring(depth)
+  local function render()
+    local state = noctalia.state.get(stateKey)
+    if type(state) ~= "table" then
+      layer.render(ui.column({ width = "fill", height = "fill" }, {}))
+      return
+    end
+
+    local colors = palette()
+    local items = visibleItems(state.items)
+    local rows = {}
+    for index, item in ipairs(items) do
+      table.insert(rows, renderItem(depth, item, index, items, state, colors))
+    end
+    if #rows == 0 then
+      table.insert(rows, ui.label({ text = "No items", color = colors.muted, fontSize = 12 }))
+    end
+
+    layer.render(ui.column({
+      width = "fill",
+      height = "fill",
+      fill = colors.surface,
+      radius = 10,
+      border = colors.border,
+      borderWidth = 1,
+      padding = 5,
+      gap = 0,
+    }, {
+      ui.scroll({ width = "fill", height = "fill", padding = 0 }, {
+        ui.column({ width = "fill", gap = 1, padding = 3 }, rows),
+      }),
+    }))
+  end
+
+  noctalia.state.watch(stateKey, render)
+  noctalia.state.watch("globalmenu.focus", render)
+  noctalia.state.watch("globalmenu.opened." .. tostring(depth), render)
+  render()
+end
+
+return M
