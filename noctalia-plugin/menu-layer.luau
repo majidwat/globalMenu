@@ -119,9 +119,14 @@ end
 local function closeFrom(depth, windowId)
   for layerDepth = depth, 3 do
     local openedId = noctalia.state.get("globalmenu.opened." .. tostring(layerDepth))
+    local pendingId = noctalia.state.get("globalmenu.pending." .. tostring(layerDepth))
     if openedId ~= nil then
       closeNative(openedId, windowId)
       noctalia.state.set("globalmenu.opened." .. tostring(layerDepth), nil)
+    end
+    if pendingId ~= nil then
+      if pendingId ~= openedId then closeNative(pendingId, windowId) end
+      noctalia.state.set("globalmenu.pending." .. tostring(layerDepth), nil)
     end
     hideLayer(layerDepth)
   end
@@ -247,7 +252,11 @@ local function openChild(depth, item, index, items, state, focusChild)
   end
 
   closeFrom(depth + 1, state.windowId)
+  noctalia.state.set("globalmenu.pending." .. tostring(depth), item.id)
   requestChildren(item, state, function(updated)
+    if noctalia.state.get("globalmenu.pending." .. tostring(depth)) == item.id then
+      noctalia.state.set("globalmenu.pending." .. tostring(depth), nil)
+    end
     if not hasChildren(updated) then
       closeFrom(depth, state.windowId)
       return
