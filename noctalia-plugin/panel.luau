@@ -122,7 +122,7 @@ local function getColumns()
 
   for _, itemId in ipairs(openPath) do
     local parent = findInColumn(visibleItems(sourceItems), itemId)
-    if parent == nil or (not hasChildren(parent)
+    if parent == nil or (not hasVisibleChildren(parent)
       and not pendingSubmenus[itemId] and not openedSubmenus[itemId]) then
       break
     end
