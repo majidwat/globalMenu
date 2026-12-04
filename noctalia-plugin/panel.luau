@@ -244,7 +244,7 @@ local function popupRect(parentRect, output, index, items, childItems, cursor, r
     x = parentRect.x - width
   end
   x = math.clamp(x, output.x, math.max(output.x, output.x + output.width - width))
-  local y = cursor and cursor.y - 15 or parentRect.y + 8 + rowOffset(items, index, rowHeight)
+  local y = cursor and cursor.y - (rowHeight / 2) or parentRect.y + 8 + rowOffset(items, index, rowHeight)
   y = math.clamp(y, output.y, math.max(output.y, output.y + output.height - height))
   return { x = x, y = y, w = width, h = height }
 end
