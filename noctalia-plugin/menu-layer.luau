@@ -257,7 +257,7 @@ local function openChild(depth, item, index, items, state, focusChild)
       return
     end
 
-    readCursorPosition(function(cursor)
+    local function placePopup(cursor)
       local currentPath = noctalia.state.get("globalmenu.openPath")
       if noctalia.state.get("globalmenu.panelOpen") ~= true
         or not pathContains(currentPath, item.id) then
@@ -303,7 +303,12 @@ local function openChild(depth, item, index, items, state, focusChild)
         output = state.output.name,
       })
       noctalia.layer.show("submenu" .. tostring(depth))
-    end)
+    end
+    if focusChild then
+      placePopup(nil)
+    else
+      readCursorPosition(placePopup)
+    end
   end)
 end
 
