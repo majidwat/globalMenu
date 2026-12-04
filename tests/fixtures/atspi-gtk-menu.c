@@ -58,7 +58,7 @@ int main(int argc, char **argv) {
     }
 
     GtkWidget *event_item = gtk_check_menu_item_new_with_label("Event Toggle");
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu_bar), event_item);
+    gtk_menu_shell_append(GTK_MENU_SHELL(file_menu), event_item);
     g_timeout_add(500, toggle_active, event_item);
     gtk_box_pack_start(GTK_BOX(box), menu_bar, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(window), box);
