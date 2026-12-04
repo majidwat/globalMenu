@@ -265,10 +265,10 @@ local function openChild(depth, item, index, items, state, focusChild)
   closeFrom(depth + 1, state.windowId)
   noctalia.state.set("globalmenu.pending." .. tostring(depth), item.id)
   requestChildren(item, state, function(updated)
-    if noctalia.state.get("globalmenu.pending." .. tostring(depth)) == item.id then
-      noctalia.state.set("globalmenu.pending." .. tostring(depth), nil)
-    end
     if not hasChildren(updated) then
+      if noctalia.state.get("globalmenu.pending." .. tostring(depth)) == item.id then
+        noctalia.state.set("globalmenu.pending." .. tostring(depth), nil)
+      end
       noctalia.state.set("globalmenu.openPath", state.path or {})
       closeFrom(depth, state.windowId)
       return
@@ -276,6 +276,10 @@ local function openChild(depth, item, index, items, state, focusChild)
     local currentPath = noctalia.state.get("globalmenu.openPath")
     if noctalia.state.get("globalmenu.panelOpen") ~= true
       or not pathContains(currentPath, item.id) then
+      if noctalia.state.get("globalmenu.pending." .. tostring(depth)) == item.id then
+        noctalia.state.set("globalmenu.pending." .. tostring(depth), nil)
+      end
+      closeNative(item.id, state.windowId)
       return
     end
 
@@ -283,6 +287,10 @@ local function openChild(depth, item, index, items, state, focusChild)
       local currentPath = noctalia.state.get("globalmenu.openPath")
       if noctalia.state.get("globalmenu.panelOpen") ~= true
         or not pathContains(currentPath, item.id) then
+        if noctalia.state.get("globalmenu.pending." .. tostring(depth)) == item.id then
+          noctalia.state.set("globalmenu.pending." .. tostring(depth), nil)
+        end
+        closeNative(item.id, state.windowId)
         return
       end
       local childDepth = depth + 1
@@ -308,6 +316,7 @@ local function openChild(depth, item, index, items, state, focusChild)
         depth = childDepth,
       }
       noctalia.state.set("globalmenu.opened." .. tostring(depth), item.id)
+      noctalia.state.set("globalmenu.pending." .. tostring(depth), nil)
       noctalia.state.set("globalmenu.cascade." .. tostring(depth), childState)
       noctalia.state.set("globalmenu.openPath", path)
       noctalia.layer.configure("submenu" .. tostring(depth), {
