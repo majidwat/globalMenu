@@ -40,6 +40,11 @@ cp "$DAEMON" "$BIN_DIR/globalmenu-daemon"
 cp "$CTL" "$BIN_DIR/globalmenuctl"
 chmod 755 "$BIN_DIR/globalmenu-daemon" "$BIN_DIR/globalmenuctl"
 
+printf 'Installing the Hyprland startup helper...\n'
+curl -fsSL "https://raw.githubusercontent.com/$REPO/main/packaging/globalmenu-start.sh" \
+  -o "$BIN_DIR/globalmenu-start"
+chmod 755 "$BIN_DIR/globalmenu-start"
+
 printf 'Installing the user service...\n'
 curl -fsSL "https://raw.githubusercontent.com/$REPO/main/packaging/systemd/user/globalmenu-daemon.service" \
   -o "$UNIT_DIR/globalmenu-daemon.service"
@@ -48,7 +53,8 @@ systemctl --user daemon-reload
 if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
   systemctl --user import-environment HYPRLAND_INSTANCE_SIGNATURE
 fi
-systemctl --user enable --now globalmenu-daemon.service
+systemctl --user enable globalmenu-daemon.service
+systemctl --user restart globalmenu-daemon.service
 
 printf '\nGlobalMenu binaries and user service installed.\n'
 printf 'Checking daemon status...\n'
