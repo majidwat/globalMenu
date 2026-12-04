@@ -57,18 +57,31 @@ local function handleDaemonEvent(event)
   if event == nil or event.event == nil then
     return
   end
-  if event.event == "focus_changed"
-    or event.event == "menu_updated"
-    or event.event == "provider_status"
-    or event.event == "window_closed"
-  then
+
+  if event.event == "focus_changed" then
     refresh()
+  elseif event.event == "menu_updated" then
+    -- GetMenu itself publishes menu_updated. Consume the event directly instead
+    -- of requesting another snapshot (which would create an infinite refresh loop).
+    local data = event.data
+    local current = noctalia.state.get("globalmenu.snapshot")
+    if data ~= nil and current ~= nil and current.window_id == data.window_id then
+      current.menu = {
+        result = "menu_snapshot",
+        data = { snapshot = data.snapshot },
+      }
+      noctalia.state.set("globalmenu.snapshot", current)
+      noctalia.state.set("globalmenu.error", nil)
+    end
+  elseif event.event == "window_closed" then
+    local current = noctalia.state.get("globalmenu.snapshot")
+    if current ~= nil and current.window_id == event.data.window_id then
+      refresh()
+    end
   elseif event.event == "menu_activation_requested" then
     noctalia.state.set("globalmenu.activationRequest", event.data)
-    refresh()
   end
 end
-
 local function startEventStream()
   if eventStreamStarted then
     return
