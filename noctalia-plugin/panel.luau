@@ -375,7 +375,7 @@ local function openRootSubmenu(item, index, rootItems, focusChild)
       local function placePopup(cursor)
         if not isOpen or openPath[1] ~= item.id then return end
         local children = visibleItems(updated.children)
-        local density = noctalia.getConfig("density") or "comfortable"
+        local density = noctalia.getConfig("density") or "compact"
         local rowHeight = density == "compact" and 27 or 30
         local popup = popupRect(rect, output, index, rootItems, children, cursor, rowHeight)
         noctalia.state.set("globalmenu.opened.1", item.id)
