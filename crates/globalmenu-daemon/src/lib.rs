@@ -411,7 +411,7 @@ impl DaemonHandler {
                     );
                     if best_candidate
                         .as_ref()
-                        .map_or(true, |(best_rank, _)| rank > *best_rank)
+                        .is_none_or(|(best_rank, _)| rank > *best_rank)
                     {
                         best_candidate = Some((rank, snapshot));
                     }
