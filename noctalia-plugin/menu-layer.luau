@@ -252,8 +252,12 @@ local function openChild(depth, item, index, items, state, focusChild)
     closeFrom(depth, state.windowId)
     return
   end
-  if noctalia.state.get("globalmenu.pending." .. tostring(depth)) == item.id then
-    return
+  local pendingKey = "globalmenu.pending." .. tostring(depth)
+  local pendingId = noctalia.state.get(pendingKey)
+  if pendingId == item.id then return end
+  if pendingId ~= nil then
+    closeNative(pendingId, state.windowId)
+    noctalia.state.set(pendingKey, nil)
   end
 
   local previousId = noctalia.state.get("globalmenu.opened." .. tostring(depth))
@@ -263,7 +267,7 @@ local function openChild(depth, item, index, items, state, focusChild)
   end
 
   closeFrom(depth + 1, state.windowId)
-  noctalia.state.set("globalmenu.pending." .. tostring(depth), item.id)
+  noctalia.state.set(pendingKey, item.id)
   requestChildren(item, state, function(updated)
     if not hasChildren(updated) then
       if noctalia.state.get("globalmenu.pending." .. tostring(depth)) == item.id then
