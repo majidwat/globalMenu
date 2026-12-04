@@ -115,7 +115,7 @@ fn discovers_and_activates_a_real_gtk_accessible_menu_item() {
             .unwrap_or_else(|| panic!("{label} must be exposed as a native submenu"));
         let expanded = provider
             .open_submenu(&window, &submenu.id)
-            .unwrap_or_else(|error| panic!("opening {label} must succeed: {error}"))
+            .unwrap_or_else(|error| panic!("opening {label} must succeed: {error:?}"))
             .unwrap_or_else(|| panic!("{label} must return an expanded snapshot"));
         let action_label = format!("{label} Action");
         assert!(
