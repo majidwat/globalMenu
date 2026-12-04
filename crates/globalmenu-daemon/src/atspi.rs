@@ -1004,6 +1004,22 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_accessible_objects_receive_unique_menu_item_ids() {
+        let records = vec![
+            record("MenuBar", "Main", None),
+            record("MenuItem", "File", Some(0)),
+            record("MenuItem", "File", Some(0)),
+        ];
+
+        let items = build_menu_items(&records, None);
+        assert_eq!(items.len(), 2);
+        assert_ne!(items[0].id, items[1].id);
+        assert!(items[1].id.ends_with("#1"));
+        assert_eq!(items[0].action.as_ref().unwrap().action_id,
+                   items[1].action.as_ref().unwrap().action_id);
+    }
+
+    #[test]
     fn recognizes_camel_case_popup_menu_role() {
         assert_eq!(atspi_role_kind("PopupMenu"), AtspiRoleKind::Menu);
         assert_eq!(atspi_role_kind("MenuBar"), AtspiRoleKind::MenuBar);
