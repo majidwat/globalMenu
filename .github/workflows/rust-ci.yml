@@ -121,7 +121,7 @@ jobs:
           root = pathlib.Path(".")
           manifest = tomllib.loads((root / "noctalia-plugin/plugin.toml").read_text())
           assert manifest["plugin_api"] == 54
-          for entry_type in ("widget", "panel", "service"):
+          for entry_type in ("widget", "panel", "layer", "service"):
               for entry in manifest.get(entry_type, []):
                   assert (root / "noctalia-plugin" / entry["entry"]).is_file()
           json.loads((root / "config/globalmenu.example.json").read_text())
