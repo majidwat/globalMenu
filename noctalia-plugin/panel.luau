@@ -346,8 +346,14 @@ local function openRootSubmenu(item, index, rootItems, focusChild)
   closeCascadeFrom(1)
 
   requestDynamicSubmenu(item, function(updated)
-    if not isOpen or updated == nil or not hasChildren(updated)
-      or openPath[1] ~= item.id then
+    if not isOpen or openPath[1] ~= item.id then return end
+    if updated == nil or not hasChildren(updated) then
+      openPath = {}
+      focusedDepth = 1
+      focusedItemId = item.id
+      noctalia.state.set("globalmenu.openPath", openPath)
+      noctalia.state.set("globalmenu.focus", { depth = focusedDepth, itemId = focusedItemId })
+      closeCascadeFrom(1)
       return
     end
     if focusChild then
