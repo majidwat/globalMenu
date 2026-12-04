@@ -210,7 +210,23 @@ local function menuHeight(items)
   return math.clamp(height, 34, 320)
 end
 
-local function popupRect(parentRect, output, index, items, childItems)
+local function readCursorPosition(callback)
+  local accepted = noctalia.runAsync({ "hyprctl", "-j", "cursorpos" }, function(result)
+    if result == nil or result.exitCode ~= 0 then
+      callback(nil)
+      return
+    end
+    local position = noctalia.json.decode(result.stdout or "")
+    if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number" then
+      callback(position)
+    else
+      callback(nil)
+    end
+  end)
+  if not accepted then callback(nil) end
+end
+
+local function popupRect(parentRect, output, index, items, childItems, cursor)
   local width = 240
   local height = menuHeight(childItems)
   local x = parentRect.x + parentRect.w
@@ -218,7 +234,7 @@ local function popupRect(parentRect, output, index, items, childItems)
     x = parentRect.x - width
   end
   x = math.clamp(x, output.x, math.max(output.x, output.x + output.width - width))
-  local y = parentRect.y + 8 + rowOffset(items, index)
+  local y = cursor and cursor.y - 15 or parentRect.y + 8 + rowOffset(items, index)
   y = math.clamp(y, output.y, math.max(output.y, output.y + output.height - height))
   return { x = x, y = y, w = width, h = height }
 end
@@ -326,10 +342,13 @@ local function openRootSubmenu(item, index, rootItems)
       if not isOpen or openPath[1] ~= item.id or rect == nil or output == nil then return end
       panelRect = rect
       outputGeometry = output
-      local children = visibleItems(updated.children)
-      local popup = popupRect(rect, output, index, rootItems, children)
-      noctalia.state.set("globalmenu.opened.1", item.id)
-      configureSubmenuLayer(1, children, popup, output, { item.id })
+      readCursorPosition(function(cursor)
+        if not isOpen or openPath[1] ~= item.id then return end
+        local children = visibleItems(updated.children)
+        local popup = popupRect(rect, output, index, rootItems, children, cursor)
+        noctalia.state.set("globalmenu.opened.1", item.id)
+        configureSubmenuLayer(1, children, popup, output, { item.id })
+      end)
     end)
   end)
 end
