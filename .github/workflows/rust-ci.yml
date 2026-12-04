@@ -109,6 +109,8 @@ jobs:
       - name: Audit locked dependencies
         run: cargo audit --file Cargo.lock
 
+      - name: Validate installer and startup helper syntax
+        run: bash -n install.sh packaging/globalmenu-start.sh
       - name: Validate Noctalia plugin manifest and example config
         run: |
           python3 - <<'PY'
