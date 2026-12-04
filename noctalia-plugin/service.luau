@@ -5,6 +5,7 @@
 local refreshPending = false
 local refreshAgain = false
 local eventStreamStarted = false
+local CLI = noctalia.expandPath("~/.local/bin/globalmenuctl")
 local refresh
 
 local function publishError(message)
@@ -25,7 +26,7 @@ refresh = function()
     return
   end
   refreshPending = true
-  local accepted = noctalia.runAsync({ "globalmenuctl", "snapshot" }, function(result)
+  local accepted = noctalia.runAsync({ CLI, "snapshot" }, function(result)
     if result.exitCode ~= 0 then
       publishError(result.stderr ~= "" and result.stderr or "Global Menu daemon is unavailable.")
       finishRefresh()
@@ -45,7 +46,7 @@ refresh = function()
     noctalia.state.set("globalmenu.snapshot", snapshot)
     noctalia.state.set("globalmenu.error", nil)
     finishRefresh()
-  end, 6000)
+  end)
   if not accepted then
     publishError("Could not start globalmenuctl. Check that it is installed and in PATH.")
     finishRefresh()
@@ -73,7 +74,7 @@ local function startEventStream()
     return
   end
   local accepted = noctalia.runStream(
-    "while true; do globalmenuctl events; sleep 1; done",
+    'while true; do "' .. CLI .. '" events; sleep 1; done',
     function(line)
       local event, decodeError = noctalia.json.decode(line)
       if event == nil then
