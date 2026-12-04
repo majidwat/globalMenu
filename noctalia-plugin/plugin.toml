@@ -25,7 +25,7 @@ key = "density"
 type = "select"
 label_key = "settings.density.label"
 description_key = "settings.density.description"
-default = "comfortable"
+default = "compact"
 options = [
   { value = "comfortable", label_key = "settings.density.comfortable" },
   { value = "compact", label_key = "settings.density.compact" },
