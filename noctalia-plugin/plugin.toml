@@ -39,13 +39,49 @@ hover_highlight = false
 [[panel]]
 id = "menu"
 entry = "panel.luau"
-width = 660
+width = 260
 height = "content"
 max_height = 320
 placement = "attached"
 open_near_click = true
 keyboard_focus = "exclusive"
 capture_keys = ["Left", "Right", "Up", "Down", "Return"]
+
+[[layer]]
+id = "submenu1"
+entry = "submenu1.luau"
+layer = "overlay"
+anchors = ["top", "left"]
+width = 240
+height = 320
+keyboard = "none"
+click_through = false
+output = "focused"
+visible = false
+
+[[layer]]
+id = "submenu2"
+entry = "submenu2.luau"
+layer = "overlay"
+anchors = ["top", "left"]
+width = 240
+height = 320
+keyboard = "none"
+click_through = false
+output = "focused"
+visible = false
+
+[[layer]]
+id = "submenu3"
+entry = "submenu3.luau"
+layer = "overlay"
+anchors = ["top", "left"]
+width = 240
+height = 320
+keyboard = "none"
+click_through = false
+output = "focused"
+visible = false
 
 [[service]]
 id = "service"
