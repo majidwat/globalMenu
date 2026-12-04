@@ -747,6 +747,7 @@ function onClose()
   focusedItemId = nil
   noctalia.state.set("globalmenu.openPath", {})
   noctalia.state.set("globalmenu.focus", nil)
+  noctalia.state.set("globalmenu.openRequest", nil)
   noctalia.state.set("globalmenu.panelOpen", false)
 end
 
