@@ -15,7 +15,7 @@ use globalmenu_core::{
 };
 use serde_json::Value;
 use std::{
-    collections::HashSet,
+    collections::{HashSet, VecDeque},
     future::Future,
     sync::{
         Arc,
@@ -427,10 +427,10 @@ async fn snapshot_for_pid(
             format!("read application accessibility tree: {e}"),
         )
     })?;
-    let mut stack = Vec::new();
+    let mut stack = VecDeque::new();
     let mut visited_objects = HashSet::<(String, String)>::new();
     let mut budget = TraversalBudget::default();
-    for object_ref in root_children.into_iter().take(MAX_NODES).rev() {
+    for object_ref in root_children.into_iter().take(MAX_NODES) {
         if object_ref.is_null() {
             continue;
         }
@@ -446,11 +446,11 @@ async fn snapshot_for_pid(
             .into_accessible_proxy(connection.connection())
             .await
         {
-            stack.push((proxy, None, bus_name, object_path, 0usize));
+            stack.push_back((proxy, None, bus_name, object_path, 0usize));
         }
     }
 
-    while let Some((accessible, parent, bus_name, object_path, depth)) = stack.pop() {
+    while let Some((accessible, parent, bus_name, object_path, depth)) = stack.pop_front() {
         if !budget.take(depth) {
             break;
         }
@@ -513,7 +513,7 @@ async fn snapshot_for_pid(
                 continue;
             }
             if let Ok(proxy) = child.into_accessible_proxy(connection.connection()).await {
-                stack.push((proxy, Some(index), child_bus, child_path, depth + 1));
+                stack.push_back((proxy, Some(index), child_bus, child_path, depth + 1));
             }
         }
     }
@@ -578,7 +578,7 @@ fn action_ref(record: &AccessibleRecord, preferred: &[&str]) -> Option<ActionRef
 }
 
 fn submenu_action_ref(record: &AccessibleRecord) -> Option<ActionRef> {
-    let mut action = action_ref(record, &["open", "show"])?;
+    let mut action = action_ref(record, &["open", "show", "click", "activate", "press"])?;
     if let Some(close) = action_ref(record, &["close", "hide", "collapse"]) {
         let close_name = close
             .target
